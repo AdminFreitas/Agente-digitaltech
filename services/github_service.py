@@ -15,15 +15,15 @@ from pathlib import Path
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=ENV_PATH)
 
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+DIGITALTECH_GITHUB_TOKEN = os.getenv("DIGITALTECH_GITHUB_TOKEN", "").strip()
 GITHUB_OWNER = os.getenv("GITHUB_OWNER", "").strip()
-GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
+DIGITALTECH_GITHUB_REPOSITORY = os.getenv("DIGITALTECH_GITHUB_REPOSITORY", "").strip()
 GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main").strip()
 GITHUB_CONTENT_PATH = os.getenv("GITHUB_CONTENT_PATH", "content").strip().strip("/")
 
 # Monta o nome completo do repositório
-if GITHUB_OWNER and GITHUB_REPOSITORY:
-    GITHUB_REPO = f"{GITHUB_OWNER}/{GITHUB_REPOSITORY}"
+if GITHUB_OWNER and DIGITALTECH_GITHUB_REPOSITORY:
+    GITHUB_REPO = f"{GITHUB_OWNER}/{DIGITALTECH_GITHUB_REPOSITORY}"
 else:
     GITHUB_REPO = "AdminFreitas/digitaltech"  # fallback de segurança
 
@@ -46,16 +46,16 @@ _TIPOS_CONTEUDO = {
 print(f"[GitHub Service] Repositório alvo: {GITHUB_REPO}")
 print(f"[GitHub Service] Branch: {GITHUB_BRANCH}")
 print(f"[GitHub Service] Diretório base de conteúdo: {GITHUB_CONTENT_PATH}")
-print(f"[GitHub Service] Token carregado: {'SIM' if GITHUB_TOKEN else 'NÃO — VERIFIQUE O .ENV!'}")
+print(f"[GitHub Service] Token carregado: {'SIM' if DIGITALTECH_GITHUB_TOKEN else 'NÃO — VERIFIQUE O .ENV!'}")
 
 
 def _headers() -> dict:
-    if not GITHUB_TOKEN:
-        raise RuntimeError("GITHUB_TOKEN não configurado. Verifique o arquivo .env na raiz do projeto.")
+    if not DIGITALTECH_GITHUB_TOKEN:
+        raise RuntimeError("DIGITALTECH_GITHUB_TOKEN não configurado. Verifique o arquivo .env na raiz do projeto.")
 
     # Fine-Grained PATs usam 'Bearer', Classic PATs aceitam 'token' ou 'Bearer'
     return {
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Authorization": f"Bearer {DIGITALTECH_GITHUB_TOKEN}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
@@ -77,7 +77,7 @@ def testar_conexao() -> dict:
     Testa se o token consegue ler o repositório.
     Retorna dict com status e mensagem.
     """
-    if not GITHUB_TOKEN:
+    if not DIGITALTECH_GITHUB_TOKEN:
         return {"ok": False, "erro": "Token não configurado no .env"}
 
     url = f"https://api.github.com/repos/{GITHUB_REPO}"
@@ -117,8 +117,8 @@ def _publicar_conteudo(tipo: str, slug: str, conteudo_markdown: str, titulo: str
     if tipo not in _TIPOS_CONTEUDO:
         raise ValueError(f"Tipo de conteúdo inválido: '{tipo}'. Use 'artigos' ou 'noticias'.")
 
-    if not GITHUB_TOKEN:
-        raise RuntimeError("GITHUB_TOKEN não configurado. Verifique o .env na raiz do projeto.")
+    if not DIGITALTECH_GITHUB_TOKEN:
+        raise RuntimeError("DIGITALTECH_GITHUB_TOKEN não configurado. Verifique o .env na raiz do projeto.")
 
     config = _TIPOS_CONTEUDO[tipo]
     url = _url_arquivo(slug, tipo=tipo)
@@ -227,7 +227,7 @@ def publicar_noticia(slug: str, conteudo_markdown: str, titulo: str) -> dict:
 
 def artigo_existe(slug: str) -> bool:
     """Verifica se um artigo com este slug já existe no repositório."""
-    if not GITHUB_TOKEN:
+    if not DIGITALTECH_GITHUB_TOKEN:
         return False
 
     with httpx.Client(timeout=10.0) as client:
@@ -237,7 +237,7 @@ def artigo_existe(slug: str) -> bool:
 
 def noticia_existe(slug: str) -> bool:
     """Verifica se uma notícia com este slug já existe no repositório."""
-    if not GITHUB_TOKEN:
+    if not DIGITALTECH_GITHUB_TOKEN:
         return False
 
     with httpx.Client(timeout=10.0) as client:

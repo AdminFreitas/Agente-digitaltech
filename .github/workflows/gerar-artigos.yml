@@ -31,9 +31,9 @@ env:
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 
   # --- GitHub (publicação) ---
-  GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+  DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
   GITHUB_OWNER: "AdminFreitas"
-  GITHUB_REPOSITORY: "digitaltech"
+  DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
 
   # --- Imagens ---
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
