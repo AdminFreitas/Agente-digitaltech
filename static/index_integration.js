@@ -1,11 +1,13 @@
 /* ================================================================
    INTEGRAÇÃO API — Agente Digital Tech
-   Cole este script NO FINAL do <body> do seu index.html,
-   ou substitua as funções equivalentes no arquivo original.
+   Cole este script NO FINAL do <body> do seu index.html, depois do
+   <script> principal (ele sobrescreve algumas funções do painel).
    ================================================================ */
 
-const API_BASE = '';  // Mesma origem (FastAPI serve o static). 
-                      // Em dev separado: 'http://localhost:8000'
+// Mesma origem por padrão (útil se o FastAPI também servir o /static).
+// Se a API rodar separada durante o desenvolvimento, troque para
+// 'http://localhost:8000' (sem barra no final).
+const API_BASE = 'http://localhost:8000';
 
 // ------------------------------------------------------------------
 // Helpers HTTP
@@ -46,8 +48,13 @@ async function loadStateFromAPI() {
     try {
         // Carrega todos os conteúdos (artigos + notícias)
         state.items = await apiGet('/api/conteudos');
-        // Carrega categorias dinamicamente
-        state.categories = await apiGet('/api/categorias');
+
+        // /api/categorias devolve objetos completos {id,nome,slug,parent_id}
+        // (útil para outras telas) -- mas os <select> do painel esperam uma
+        // lista simples de strings. Extraímos o nome aqui.
+        const categoriasApi = await apiGet('/api/categorias');
+        state.categories = categoriasApi.map(c => c.nome).filter(Boolean);
+
         // Atualiza dashboard
         await refreshDashboard();
         // Renderiza página atual
@@ -60,30 +67,27 @@ async function loadStateFromAPI() {
 }
 
 // ------------------------------------------------------------------
-// 2. Dashboard: mantém o refresh de stats para uso futuro, mas não
-//    sobrescreve renderDashboard() — ver nota abaixo.
+// 2. Dashboard: NÃO sobrescrevemos renderDashboard() aqui de propósito.
+//    A função original (em index.html) já lê os contadores direto de
+//    state.items, que loadStateFromAPI() preenche com dados reais da API
+//    -- então Artigos/Notícias/Em revisão/Publicados já saem corretos
+//    sozinhos, sem precisar duplicar o template e sem risco de truncar
+//    seções (Hub de Atalhos, atividade recente etc.) por engano.
+//    state.dashboard fica disponível caso você queira usar as contagens
+//    vindas de /api/dashboard em algum lugar específico no futuro.
 // ------------------------------------------------------------------
 async function refreshDashboard() {
     try {
         const stats = await apiGet('/api/dashboard');
-        // Atualiza contadores que o renderDashboard() usa
         state.dashboard = stats;
     } catch (e) {
         console.warn('Dashboard stats não disponíveis', e);
     }
 }
 
-// Nota: NÃO sobrescrevemos window.renderDashboard aqui. A função original
-// já usa state.items (que loadStateFromAPI() preenche com dados reais da
-// API), então os contadores de Artigos/Notícias/Em revisão já saem corretos
-// sozinhos — e mantemos os demais cards, seções e o Hub de Atalhos que a
-// versão anterior deste arquivo estava descartando ao sobrescrever a função
-// inteira.
-
 // ------------------------------------------------------------------
 // 3. SUBSTITUIÇÃO: listagem com filtros via API
 // ------------------------------------------------------------------
-const _originalFilterLibrary = window.filterLibrary;
 window.filterLibrary = async function(type) {
     const label = type === 'artigos' ? 'artigo' : 'noticia';
     const q = (document.getElementById('library-search')?.value || '').toLowerCase();
@@ -93,7 +97,6 @@ window.filterLibrary = async function(type) {
     const sort = document.getElementById('library-sort-filter')?.value || 'recent';
 
     try {
-        // Monta query string
         const params = new URLSearchParams();
         params.set('tipo', label);
         if (status) params.set('status', status);
@@ -104,8 +107,8 @@ window.filterLibrary = async function(type) {
 
         const filtered = await apiGet(`/api/conteudos?${params.toString()}`);
         const table = document.getElementById('library-table');
-        if (table) table.innerHTML = filtered.length ? renderRows(filtered) 
-            : '<p style="padding:20px;color:var(--text-tertiary)">Nenhum conteúdo corresponde aos filtros atuais.</p>';
+        if (table) table.innerHTML = filtered.length ? renderRows(filtered)
+            : '<div class="empty-state">Nenhum conteúdo corresponde aos filtros atuais.</div>';
         const count = document.getElementById('library-count');
         if (count) count.textContent = filtered.length + ' itens';
     } catch (e) {
@@ -115,22 +118,26 @@ window.filterLibrary = async function(type) {
 
 // ------------------------------------------------------------------
 // 4. SUBSTITUIÇÃO: salvar conteúdo (criar ou editar)
+//    Agora aceita (publish, statusOverride) -- os botões do formulário
+//    chamam saveContent(false), saveContent(true,'revisao') e
+//    saveContent(true,'publicado'); antes esses argumentos eram
+//    ignorados e os três botões faziam a mesma coisa (usavam sempre o
+//    valor do <select> de status).
 // ------------------------------------------------------------------
-const _originalSaveContent = window.saveContent;
-window.saveContent = async function() {
+window.saveContent = async function(publish, statusOverride) {
     const get = id => document.getElementById(id)?.value;
     const payload = {
-        titulo: get('form-titulo')?.trim(),
-        resumo: get('form-resumo')?.trim(),
-        conteudo: get('form-conteudo')?.trim(),
+        titulo: (get('form-titulo') || '').trim(),
+        resumo: (get('form-resumo') || '').trim(),
+        conteudo: get('form-conteudo') || '',
         categoria: get('form-categoria') || '',
         tags: (get('form-tags') || '').split(',').map(t => t.trim()).filter(Boolean),
-        status: get('form-status') || 'rascunho',
+        status: statusOverride || get('form-status') || 'rascunho',
         tipo: (state.editingType === 'notícia' || state.activeForm === 'notícia') ? 'noticia' : 'artigo',
-        imagem_url: get('form-featured-url')?.trim() || null,
-        seo_title: get('seo-title')?.trim() || null,
-        seo_description: get('seo-description')?.trim() || null,
-        slug: get('form-slug')?.trim() || null,
+        imagem_url: (get('form-featured-url') || '').trim() || null,
+        seo_title: (get('seo-title') || '').trim() || null,
+        seo_description: (get('seo-description') || '').trim() || null,
+        slug: (get('form-slug') || '').trim() || null,
     };
 
     if (!payload.titulo) {
@@ -140,17 +147,16 @@ window.saveContent = async function() {
 
     try {
         if (state.editingId) {
-            // Atualiza existente
             await apiPatch(`/api/conteudos/${state.editingId}`, payload);
             showToast('Conteúdo atualizado com sucesso!', 'success');
         } else {
-            // Cria novo
             await apiPost('/api/conteudos', payload);
             showToast('Conteúdo criado com sucesso!', 'success');
         }
-        // Recarrega e volta para a biblioteca
+        const tipoAlvo = payload.tipo;
+        state.editingId = null;
         await loadStateFromAPI();
-        navigateTo(state.editingType === 'notícia' ? 'noticias' : 'artigos');
+        navigateTo(tipoAlvo === 'noticia' ? 'noticias' : 'artigos');
     } catch (e) {
         showToast('Erro ao salvar: ' + e.message, 'error');
     }
@@ -159,7 +165,6 @@ window.saveContent = async function() {
 // ------------------------------------------------------------------
 // 5. SUBSTITUIÇÃO: excluir item
 // ------------------------------------------------------------------
-const _originalDeleteItem = window.deleteItem;
 window.deleteItem = async function(id) {
     if (!confirm('Tem certeza que deseja excluir este conteúdo?')) return;
     try {
@@ -174,16 +179,23 @@ window.deleteItem = async function(id) {
 
 // ------------------------------------------------------------------
 // 6. SUBSTITUIÇÃO: editar item (carrega do servidor)
+//    Corrigido: antes os set() rodavam ANTES de navigateTo(), ou seja,
+//    antes do formulário existir no DOM -- eram um no-op. Agora
+//    navegamos primeiro (o que renderiza o formulário) e só depois
+//    preenchemos os campos que o renderForm() do index.html não sabe
+//    montar sozinho a partir do item vindo da API (conteudo completo,
+//    imagem, SEO). Também disparamos os updates de preview, que antes
+//    nunca eram chamados aqui.
 // ------------------------------------------------------------------
-const _originalEditItem = window.editItem;
 window.editItem = async function(id) {
     try {
         const item = await apiGet(`/api/conteudos/${id}`);
         state.editingId = item.id;
         state.editingType = item.tipo === 'noticia' ? 'notícia' : 'artigo';
 
-        // Preenche formulário (ajuste os IDs se necessário)
-        const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+        navigateTo(state.editingType === 'notícia' ? 'publicar-noticia' : 'publicar');
+
+        const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val || ''; };
         set('form-titulo', item.titulo);
         set('form-resumo', item.resumo);
         set('form-conteudo', item.conteudo);
@@ -195,7 +207,15 @@ window.editItem = async function(id) {
         set('seo-title', item.seo_title);
         set('seo-description', item.seo_description);
 
-        navigateTo(state.editingType === 'notícia' ? 'publicar-noticia' : 'publicar');
+        // O form-slug já veio preenchido: marca como "manual" para o
+        // syncSlug() do index.html não sobrescrevê-lo ao focar o título.
+        const slugField = document.getElementById('form-slug');
+        if (slugField && item.slug) slugField.dataset.manual = '1';
+
+        if (typeof updatePreview === 'function') updatePreview();
+        if (typeof previewFeatured === 'function') previewFeatured();
+        if (typeof updateSEOPreview === 'function') updateSEOPreview();
+        if (typeof updateLivePublicationPreview === 'function') updateLivePublicationPreview();
     } catch (e) {
         showToast('Erro ao carregar edição: ' + e.message, 'error');
     }
@@ -203,43 +223,49 @@ window.editItem = async function(id) {
 
 // ------------------------------------------------------------------
 // 7. SUBSTITUIÇÃO: gerar artigo com IA
+//    ATENÇÃO: /api/artigos/gerar ainda não existe no api.py (fase
+//    seguinte, roteado para pipeline/gerar_artigos.py). Até lá este
+//    botão específico vai mostrar um toast de erro -- o resto do
+//    painel (listar/criar/editar/excluir/publicar) não depende disso.
 // ------------------------------------------------------------------
-const _originalGerarArtigo = window.gerarArtigo;
 window.gerarArtigo = async function() {
-    const tema = prompt('Qual o tema do artigo?', 'Pipeline de Dados Moderno');
-    if (!tema) return;
+    const tema = document.getElementById('artigo-tema')?.value.trim();
+    if (!tema) { showToast('Informe o tema do artigo.', 'warning'); return; }
     showToast('Gerando artigo com IA...', 'info');
     try {
         await apiPost('/api/artigos/gerar', {
             tema,
-            categoria: 'Tecnologia',
-            publicar_imediatamente: false
+            categoria: document.getElementById('artigo-categoria')?.value || 'Tecnologia',
+            tom: document.getElementById('artigo-tom')?.value,
+            tamanho: document.getElementById('artigo-tamanho')?.value,
+            publicar_imediatamente: document.getElementById('artigo-publicar')?.checked ?? false
         });
         showToast('Artigo gerado e enviado para revisão!', 'success');
         await loadStateFromAPI();
-        renderPage('artigos');
+        navigateTo('artigos');
     } catch (e) {
-        showToast('Erro na geração: ' + e.message, 'error');
+        showToast('Geração com IA ainda não disponível no backend: ' + e.message, 'error');
     }
 };
 
 // ------------------------------------------------------------------
 // 8. SUBSTITUIÇÃO: gerar notícia com IA
+//    Mesma ressalva: /api/noticias/gerar ainda não existe no api.py.
 // ------------------------------------------------------------------
-const _originalGerarNoticia = window.gerarNoticia;
 window.gerarNoticia = async function() {
-    const tema = prompt('Qual o tema da notícia?', 'Novidades do Ecossistema de IA');
+    const tema = document.getElementById('noticia-tema')?.value.trim();
     showToast('Gerando notícia com IA...', 'info');
     try {
         await apiPost('/api/noticias/gerar', {
-            categoria: 'Tecnologia',
-            publicar_imediatamente: false
+            tema: tema || null,
+            categoria: document.getElementById('noticia-categoria')?.value || 'Tecnologia',
+            publicar_imediatamente: document.getElementById('noticia-publicar')?.checked ?? false
         });
         showToast('Notícia gerada e enviada para revisão!', 'success');
         await loadStateFromAPI();
-        renderPage('noticias');
+        navigateTo('noticias');
     } catch (e) {
-        showToast('Erro na geração: ' + e.message, 'error');
+        showToast('Geração com IA ainda não disponível no backend: ' + e.message, 'error');
     }
 };
 
@@ -273,18 +299,10 @@ window.checkHealthReal = async function() {
 };
 
 // ------------------------------------------------------------------
-// 11. INICIALIZAÇÃO: troca o load inicial
+// 11. INICIALIZAÇÃO: troca o load inicial (mockado) pelo real
 // ------------------------------------------------------------------
-// Remove dados mockados do state.items se existirem
-if (window.state && Array.isArray(window.state.items)) {
-    // Guarda categorias padrão se necessário
-}
-
-// Sobrescreve a inicialização da página para carregar da API
-const _oldDOMLoaded = window.onload;
 window.addEventListener('DOMContentLoaded', async () => {
     await loadStateFromAPI();
-    // Health check periódico real (a cada 30s)
     setInterval(checkHealthReal, 30000);
     checkHealthReal();
 });

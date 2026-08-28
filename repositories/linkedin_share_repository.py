@@ -1,86 +1,85 @@
 """
-linkedin_share_repository.py — Acesso a dados de linkedin_shares
+linkedin_share_repository.py — Acesso ao banco de dados para linkedin_shares
 
-Responsabilidade única:
-- CRUD e consultas sobre a tabela linkedin_shares.
-
-Não é responsabilidade deste módulo:
-- Chamar a API do LinkedIn (isso é publisher.py).
-- Decidir QUANDO publicar (isso é social_service.py).
+Grava e consulta o rastreamento de publicações de artigos no LinkedIn,
+seguindo o mesmo padrão de acesso (SQLAlchemy Session + text()) usado em
+artigo_repository.py.
 """
 
-from datetime import datetime
-from typing import Optional
-
-import psycopg2
-import psycopg2.extras
+from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 
 class LinkedInShareRepository:
-    def __init__(self, connection):
-        # Reaproveita a mesma conexão/pool usada pelos outros repositories
-        self._conn = connection
+    def __init__(self, db: Session):
+        self.db = db
 
-    def buscar_pendentes(self, limite: int = 2) -> list[dict]:
-        """
-        Retorna artigos já publicados no blog que ainda não têm
-        registro em linkedin_shares (ou seja: nunca foram enviados
-        ao LinkedIn).
+    def buscar_pendentes(self, limite: int = 2):
+        """Artigos publicados no blog que ainda não têm registro em
+        linkedin_shares (nunca foram enviados ao LinkedIn)."""
 
-        Parâmetros:
-            limite: quantos artigos retornar por chamada (evita
-                    estourar o limite diário de posts do LinkedIn).
-        """
-        sql = """
-            SELECT a.id, a.titulo, a.slug, a.resumo
-            FROM artigos a
-            LEFT JOIN linkedin_shares ls ON ls.artigo_id = a.id
-            WHERE a.status = 'publicado'
-              AND ls.artigo_id IS NULL
-            ORDER BY a.data_publicacao DESC
-            LIMIT %s;
-        """
-        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(sql, (limite,))
-            return cur.fetchall()
+        return self.db.execute(
+            text("""
+                SELECT
+                    a.id,
+                    a.titulo,
+                    a.slug,
+                    a.resumo,
+                    a.imagem_url
+                FROM artigos a
+                LEFT JOIN linkedin_shares ls
+                    ON ls.artigo_id = a.id
+                WHERE a.status = 'publicado'
+                  AND ls.artigo_id IS NULL
+                ORDER BY a.data_publicacao DESC
+                LIMIT :limite
+            """),
+            {"limite": limite},
+        ).fetchall()
 
     def marcar_pendente(self, artigo_id: int) -> None:
-        """
-        Reserva a linha antes de tentar publicar, evitando que o
-        agente publique o mesmo artigo duas vezes se rodar em
-        paralelo ou for chamado de novo por engano.
-        """
-        sql = """
-            INSERT INTO linkedin_shares (artigo_id, status)
-            VALUES (%s, 'pendente')
-            ON CONFLICT (artigo_id) DO NOTHING;
-        """
-        with self._conn.cursor() as cur:
-            cur.execute(sql, (artigo_id,))
-        self._conn.commit()
+        """Reserva a linha antes de tentar publicar."""
+
+        self.db.execute(
+            text("""
+                INSERT INTO linkedin_shares (artigo_id, status)
+                VALUES (:artigo_id, 'pendente')
+                ON CONFLICT (artigo_id) DO NOTHING
+            """),
+            {"artigo_id": artigo_id},
+        )
+        self.db.commit()
 
     def marcar_publicado(self, artigo_id: int, post_id: str) -> None:
-        sql = """
-            UPDATE linkedin_shares
-            SET status = 'publicado',
-                post_id = %s,
-                publicado_em = NOW(),
-                atualizado_em = NOW()
-            WHERE artigo_id = %s;
-        """
-        with self._conn.cursor() as cur:
-            cur.execute(sql, (post_id, artigo_id))
-        self._conn.commit()
+        self.db.execute(
+            text("""
+                UPDATE linkedin_shares
+                SET status = 'publicado',
+                    post_id = :post_id,
+                    publicado_em = NOW(),
+                    atualizado_em = NOW()
+                WHERE artigo_id = :artigo_id
+            """),
+            {
+                "post_id": post_id,
+                "artigo_id": artigo_id,
+            },
+        )
+        self.db.commit()
 
     def marcar_erro(self, artigo_id: int, mensagem: str) -> None:
-        sql = """
-            UPDATE linkedin_shares
-            SET status = 'erro',
-                tentativas = tentativas + 1,
-                mensagem_erro = %s,
-                atualizado_em = NOW()
-            WHERE artigo_id = %s;
-        """
-        with self._conn.cursor() as cur:
-            cur.execute(sql, (mensagem, artigo_id))
-        self._conn.commit()
+        self.db.execute(
+            text("""
+                UPDATE linkedin_shares
+                SET status = 'erro',
+                    tentativas = tentativas + 1,
+                    mensagem_erro = :mensagem,
+                    atualizado_em = NOW()
+                WHERE artigo_id = :artigo_id
+            """),
+            {
+                "mensagem": mensagem,
+                "artigo_id": artigo_id,
+            },
+        )
+        self.db.commit()

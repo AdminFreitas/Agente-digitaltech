@@ -1,8 +1,16 @@
 """
 artigo_repository.py — Acesso ao banco de dados para artigos
 
-Grava e consulta artigos direto na tabela `artigos` do Neon
-(o mesmo banco que o site DigitalTech lê).
+Grava e consulta artigos direto na tabela `artigos` do Neon (o mesmo banco
+que o site DigitalTech lê).
+
+Alterações nesta versão (rodada de integração com o painel):
+  - COLUNAS_ATUALIZAVEIS ganhou categoria_id, conteudo_md, conteudo_html e
+    tempo_leitura -- antes, uma edição de conteúdo ou categoria feita pelo
+    painel era aceita pela API mas descartada silenciosamente aqui dentro,
+    porque essas colunas não estavam na allowlist.
+  - atualizar() agora recalcula conteudo_html e tempo_leitura sempre que
+    conteudo_md é enviado, do mesmo jeito que criar() já fazia.
 """
 
 import os
@@ -11,6 +19,17 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 AUTOR_ID_AGENTE = int(os.getenv("AGENTE_AUTOR_ID", "2"))
+
+# Colunas que atualizar() aceita alterar. Uma allowlist explícita evita que
+# um payload malicioso injete nomes de coluna arbitrários na query (SQL
+# Injection [Injeção de SQL] por nome de coluna, não só por valor).
+COLUNAS_ATUALIZAVEIS = {
+    "titulo", "slug", "resumo", "status", "categoria_id",
+    "conteudo_md", "conteudo_html", "tempo_leitura",
+    "imagem_url", "imagem_autor", "imagem_link",
+    "imagem_fonte", "imagem_query", "imagem_alt",
+    "meta_title", "meta_description",
+}
 
 
 def _calcular_tempo_leitura(texto_markdown: str) -> int:
@@ -32,6 +51,16 @@ class ArtigoRepository:
         resultado = self.db.execute(
             text("SELECT id FROM categorias WHERE nome ILIKE :nome OR slug = :slug LIMIT 1"),
             {"nome": nome_categoria, "slug": slug},
+        ).fetchone()
+        return resultado[0] if resultado else None
+
+    def buscar_categoria_nome(self, categoria_id: int) -> str | None:
+        """Busca o nome de uma categoria pelo ID -- usado para montar o
+        front matter do Markdown publicado no GitHub e para normalizar
+        a saída da API (o painel espera `categoria` como texto)."""
+        resultado = self.db.execute(
+            text("SELECT nome FROM categorias WHERE id = :id"),
+            {"id": categoria_id},
         ).fetchone()
         return resultado[0] if resultado else None
 
@@ -98,22 +127,57 @@ class ArtigoRepository:
         self.db.commit()
         return resultado.fetchone()[0]
 
+    def atualizar(self, artigo_id: int, dados: dict) -> None:
+        """Atualiza campos de um artigo existente.
+
+        `dados` é um dict {coluna: valor}. Só colunas em
+        COLUNAS_ATUALIZAVEIS são aceitas -- qualquer outra chave é ignorada
+        silenciosamente por segurança (evita SQL Injection por nome de
+        coluna vindo de um payload externo).
+
+        Se `conteudo_md` estiver presente, `conteudo_html` e
+        `tempo_leitura` são recalculados automaticamente (mesma lógica de
+        criar()), para não deixar o HTML publicado e o tempo de leitura
+        dessincronizados do markdown editado no painel.
+        """
+        dados = dict(dados)
+        if dados.get("conteudo_md") is not None:
+            dados["conteudo_html"] = markdown.markdown(dados["conteudo_md"])
+            dados["tempo_leitura"] = _calcular_tempo_leitura(dados["conteudo_md"])
+
+        campos_validos = {k: v for k, v in dados.items() if k in COLUNAS_ATUALIZAVEIS}
+        if not campos_validos:
+            return
+
+        set_clause = ", ".join(f"{campo} = :{campo}" for campo in campos_validos)
+        campos_validos["id"] = artigo_id
+
+        self.db.execute(
+            text(f"UPDATE artigos SET {set_clause}, atualizado_em = NOW() WHERE id = :id"),
+            campos_validos,
+        )
+        self.db.commit()
+
+    def excluir(self, artigo_id: int) -> None:
+        """Remove um artigo do banco."""
+        self.db.execute(
+            text("DELETE FROM artigos WHERE id = :id"),
+            {"id": artigo_id},
+        )
+        self.db.commit()
+
     def publicar(self, artigo_id: int) -> None:
-        """Muda o status de um artigo existente para 'publicado'."""
+        """Muda o status de um artigo existente para 'publicado'.
+
+        Mantido como atalho semântico -- equivalente a
+        atualizar(artigo_id, {"status": "publicado"}), mas mais legível
+        onde só o status importa (ex.: pipeline de geração automática).
+        """
         self.db.execute(
             text("UPDATE artigos SET status = 'publicado', atualizado_em = NOW() WHERE id = :id"),
             {"id": artigo_id},
         )
         self.db.commit()
-
-    def buscar_categoria_nome(self, categoria_id: int) -> str | None:
-        """Busca o nome de uma categoria pelo ID -- usado para montar o
-        front matter do Markdown publicado no GitHub."""
-        resultado = self.db.execute(
-            text("SELECT nome FROM categorias WHERE id = :id"),
-            {"id": categoria_id},
-        ).fetchone()
-        return resultado[0] if resultado else None
 
     def buscar_por_id(self, artigo_id: int):
         return self.db.execute(
@@ -128,12 +192,12 @@ class ArtigoRepository:
     def listar_todos(self, limite: int = 50):
         return self.db.execute(
             text("""
-                SELECT a.id, a.slug, a.titulo, c.nome AS categoria,
-                       a.status, a.data_publicacao
+                SELECT a.id, a.slug, a.titulo, a.resumo, a.imagem_url,
+                       c.nome AS categoria, a.status,
+                       a.data_publicacao, a.criado_em AS created_at
                 FROM artigos a
                 LEFT JOIN categorias c ON c.id = a.categoria_id
                 ORDER BY a.criado_em DESC LIMIT :limite
             """),
             {"limite": limite},
         ).fetchall()
-    
