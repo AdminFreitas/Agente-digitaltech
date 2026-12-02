@@ -35,7 +35,7 @@ OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 
 # ── Modelos por provedor ───────────────────────────────────────────────────
-GROQ_MODEL         = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 GROK_MODEL         = os.getenv("GROK_MODEL", "grok-4.1-fast")
 GEMINI_MODEL       = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 HUGGINGFACE_MODEL  = os.getenv("HUGGINGFACE_MODEL", "Qwen/Qwen3-8B")
@@ -526,6 +526,26 @@ def _construir_fallback_chain() -> list:
     return chain
 
 
+
+def _erro_transitorio(erro: Exception) -> bool:
+    """Identifica falhas temporárias que justificam nova tentativa antes do fallback."""
+    mensagem = str(erro).lower()
+    marcadores = (
+        "408", "409", "425", "429", "500", "502", "503", "504",
+        "timeout", "timed out", "temporarily unavailable",
+        "connection reset", "connection refused", "server disconnected",
+        "remote protocol error",
+    )
+    return any(marcador in mensagem for marcador in marcadores)
+
+
+def _aguardar_retry(tentativa: int) -> None:
+    """Backoff curto para não repetir imediatamente chamadas limitadas ou indisponíveis."""
+    espera = min(5 * tentativa, 15)
+    print(f"[LLM] Aguardando {espera}s antes de repetir a chamada...")
+    time.sleep(espera)
+
+
 PROVEDORES = _construir_fallback_chain()
 
 
@@ -544,7 +564,10 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
             except Exception as e:
                 tempo_total = time.monotonic() - inicio
                 print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {e}")
-                erros.append(f"{nome}: {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
+                    _aguardar_retry(tentativa)
+                    continue
                 break
 
             preview = texto[:500].replace("\n", "\\n")
@@ -578,6 +601,9 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
             except Exception as e:
                 print(f"[LLM] (gerar_texto) {nome} falhou: {e}")
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
+                    _aguardar_retry(tentativa)
+                    continue
                 break
 
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
@@ -603,6 +629,9 @@ def gerar_texto_com_metadados(prompt: str, tentativas_por_provedor: int = 2) -> 
             except Exception as e:
                 print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {e}")
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
+                    _aguardar_retry(tentativa)
+                    continue
                 break
 
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
