@@ -233,6 +233,9 @@ def gerar_e_processar_noticia(
             )
         except Exception as e:
             print(f"[Pipeline] FALHA ao publicar notícia no GitHub: {e}")
+            raise RuntimeError(
+                f"Falha ao publicar notícia '{artigo['slug']}' no GitHub"
+            ) from e
         else:
             # A publicação no GitHub já foi confirmada.
             # O status no Neon não depende de um deploy separado.
