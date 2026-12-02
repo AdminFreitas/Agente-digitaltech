@@ -2,89 +2,130 @@ name: Gerar Artigos DigitalTech
 
 on:
   schedule:
-    - cron: "0 9,17 * * *"   # 06h e 14h BRT (UTC-3)
+    # UTC: 09:17 e 17:17 (06:17 e 14:17 BRT)
+    - cron: "17 9,17 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: digitaltech-gerar-artigos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 env:
-  # --- Aplicação ---
-  SECRET_KEY: ${{ secrets.SECRET_KEY }}
+  PYTHONUNBUFFERED: "1"
 
-  # --- Banco de dados ---
-  DATABASE_URL: ${{ secrets.DATABASE_URL }}
-  DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-
-  # --- Provedores de IA ---
-  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-  GROK_API_KEY: ${{ secrets.GROK_API_KEY }}
-  XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-  DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-  HF_TOKEN: ${{ secrets.HF_TOKEN }}
-  HUGGINGFACE_API_KEY: ${{ secrets.HUGGINGFACE_API_KEY }}
-  KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
-  MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
-  MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-  COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
-  TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
-  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-
-  # --- GitHub (publicação) ---
-  DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+  # Banco e publicação
+  DATABASE_URL: \${{ secrets.DATABASE_URL }}
+  DB_PASSWORD: \${{ secrets.DB_PASSWORD }}
+  DIGITALTECH_GITHUB_TOKEN: \${{ secrets.DIGITALTECH_PAT }}
   GITHUB_OWNER: "AdminFreitas"
   DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
 
-  # --- Imagens ---
-  UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
-  PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-  PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+  # IA: Groq como primeiro fallback; Ollama local não é usado no runner hospedado
+  GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+  GROQ_MODEL: "openai/gpt-oss-120b"
+  GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+  GEMINI_MODEL: "gemini-3.6-flash"
+  FALLBACK_ORDER: "groq,gemini,deepseek,openai,claude,grok,perplexity,huggingface,mistral,cohere,together,kimi,openrouter"
 
-  # --- Pesquisa na web ---
-  NEWSAPI_KEY: ${{ secrets.NEWSAPI_KEY }}
-  TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+  OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
+  ANTHROPIC_API_KEY: \${{ secrets.ANTHROPIC_API_KEY }}
+  DEEPSEEK_API_KEY: \${{ secrets.DEEPSEEK_API_KEY }}
+  GROK_API_KEY: \${{ secrets.GROK_API_KEY }}
+  PERPLEXITY_API_KEY: \${{ secrets.PERPLEXITY_API_KEY }}
+  HUGGINGFACE_API_KEY: \${{ secrets.HUGGINGFACE_API_KEY }}
+  HF_TOKEN: \${{ secrets.HF_TOKEN }}
+  MISTRAL_API_KEY: \${{ secrets.MISTRAL_API_KEY }}
+  COHERE_API_KEY: \${{ secrets.COHERE_API_KEY }}
+  TOGETHER_API_KEY: \${{ secrets.TOGETHER_API_KEY }}
+  KIMI_API_KEY: \${{ secrets.KIMI_API_KEY }}
+  MOONSHOT_API_KEY: \${{ secrets.MOONSHOT_API_KEY }}
+  OPENROUTER_API_KEY: \${{ secrets.OPENROUTER_API_KEY }}
 
-  # --- Memória do agente ---
-  SUPERMEMORY_API_KEY: ${{ secrets.SUPERMEMORY_API_KEY }}
+  # Imagens e pesquisa
+  UNSPLASH_ACCESS_KEY: \${{ secrets.UNSPLASH_ACCESS_KEY }}
+  PEXELS_API_KEY: \${{ secrets.PEXELS_API_KEY }}
+  PIXABAY_API_KEY: \${{ secrets.PIXABAY_API_KEY }}
+  NEWSAPI_KEY: \${{ secrets.NEWSAPI_KEY }}
+  TAVILY_API_KEY: \${{ secrets.TAVILY_API_KEY }}
 
-  # --- Redes sociais (futuro) ---
-  LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
-  LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
-  EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
-  WHATSAPP_ACCESS_TOKEN: ${{ secrets.WHATSAPP_ACCESS_TOKEN }}
-  FACEBOOK_ACCESS_TOKEN: ${{ secrets.FACEBOOK_ACCESS_TOKEN }}
-  FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
-  INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
-  INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
-  X_API_SECRET: ${{ secrets.X_API_SECRET }}
-  X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-  X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
-  X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
-  X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
-
-  # --- Segurança ---
-  ALLOWED_API_KEYS: ${{ secrets.ALLOWED_API_KEYS }}
+  # Redes sociais (mantidas para os módulos existentes)
+  LINKEDIN_ACCESS_TOKEN: \${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+  LINKEDIN_CLIENT_SECRET: \${{ secrets.LINKEDIN_CLIENT_SECRET }}
+  EMAIL_PASSWORD: \${{ secrets.EMAIL_PASSWORD }}
+  WHATSAPP_ACCESS_TOKEN: \${{ secrets.WHATSAPP_ACCESS_TOKEN }}
+  FACEBOOK_ACCESS_TOKEN: \${{ secrets.FACEBOOK_ACCESS_TOKEN }}
+  FACEBOOK_APP_SECRET: \${{ secrets.FACEBOOK_APP_SECRET }}
+  INSTAGRAM_ACCESS_TOKEN: \${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+  INSTAGRAM_APP_SECRET: \${{ secrets.INSTAGRAM_APP_SECRET }}
+  X_API_SECRET: \${{ secrets.X_API_SECRET }}
+  X_ACCESS_TOKEN: \${{ secrets.X_ACCESS_TOKEN }}
+  X_ACCESS_TOKEN_SECRET: \${{ secrets.X_ACCESS_TOKEN_SECRET }}
+  X_BEARER_TOKEN: \${{ secrets.X_BEARER_TOKEN }}
+  X_CLIENT_SECRET: \${{ secrets.X_CLIENT_SECRET }}
 
 jobs:
   gerar:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-          cache: 'pip'
+          python-version: "3.11"
+          cache: pip
 
       - name: Instalar dependências
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Gerar artigo
-        run: python rodar_agente.py --artigo
+      - name: Validar configuração obrigatória
+        run: |
+          python - <<'PY'
+          import os
+          import sys
 
-      - name: Gerar notícia
-        if: always()
-        run: python rodar_agente.py --noticia
+          required = ["DATABASE_URL", "DIGITALTECH_GITHUB_TOKEN"]
+          missing = [name for name in required if not os.getenv(name)]
+          providers = [
+              "GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY",
+              "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GROK_API_KEY",
+              "PERPLEXITY_API_KEY", "HUGGINGFACE_API_KEY", "MISTRAL_API_KEY",
+              "COHERE_API_KEY", "TOGETHER_API_KEY", "KIMI_API_KEY",
+              "MOONSHOT_API_KEY", "OPENROUTER_API_KEY",
+          ]
+          configured = [name for name in providers if os.getenv(name)]
+          if missing:
+              print("ERRO: Secrets obrigatórios ausentes: " + ", ".join(missing))
+              sys.exit(1)
+          if not configured:
+              print("ERRO: nenhum provedor de IA possui chave configurada.")
+              sys.exit(1)
+          print("Configuração básica presente.")
+          print("Provedores com chave configurada: " + ", ".join(configured))
+          PY
+
+      - name: Verificar conexão com Neon
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine(
+              os.environ["DATABASE_URL"],
+              pool_pre_ping=True,
+              connect_args={"connect_timeout": 15},
+          )
+          with engine.connect() as connection:
+              connection.execute(text("SELECT 1"))
+          engine.dispose()
+          print("Conexão com o banco confirmada.")
+          PY
+
+      - name: Gerar e publicar artigo
+        run: python rodar_agente.py --artigo
