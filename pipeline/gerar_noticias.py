@@ -238,8 +238,10 @@ def gerar_e_processar_noticia(
             ) from e
         else:
             # A publicação no GitHub já foi confirmada.
-            # O status no Neon não depende de um deploy separado.
-            repo.publicar(noticia_id)
+            # Atualiza o status em uma sessão curta e independente;
+            # nenhuma sessão fica reutilizada depois de ser fechada.
+            with _sessao_curta() as db:
+                NoticiaRepository(db).publicar(noticia_id)
             resultado["status"] = "publicado"
 
     return resultado

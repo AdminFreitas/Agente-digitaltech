@@ -116,7 +116,7 @@ jobs:
           print("Provedores com chave configurada: " + ", ".join(configured))
           PY
 
-      - name: Verificar conexão com Neon
+      - name: Verificar conexão, schema e permissão de escrita no Neon
         run: |
           python - <<'PY'
           import os
@@ -127,10 +127,92 @@ jobs:
               pool_pre_ping=True,
               connect_args={"connect_timeout": 15},
           )
-          with engine.connect() as connection:
-              connection.execute(text("SELECT 1"))
-          engine.dispose()
-          print("Conexão com o banco confirmada.")
+          try:
+              # Tudo ocorre em uma transação; a tabela temporária é removida
+              # automaticamente no COMMIT e nenhum registro permanente muda.
+              with engine.begin() as connection:
+                  connection.execute(text("SELECT 1"))
+
+                  obrigatorias = [
+                      "public.noticias",
+                      "public.artigos",
+                      "public.categorias",
+                      "public.autores",
+                      "public.imagens",
+                  ]
+                  ausentes = []
+                  for tabela in obrigatorias:
+                      existe = connection.execute(
+                          text("SELECT to_regclass(:nome) IS NOT NULL"),
+                          {"nome": tabela},
+                      ).scalar()
+                      if not existe:
+                          ausentes.append(tabela)
+
+                  if ausentes:
+                      raise RuntimeError(
+                          "DATABASE_URL aponta para um schema incompatível. "
+                          "Tabelas ausentes: " + ", ".join(ausentes)
+                      )
+
+                  autor_ok = connection.execute(
+                      text(
+                          "SELECT EXISTS (SELECT 1 FROM public.autores "
+                          "WHERE id = 2 AND ativo = true)"
+                      )
+                  ).scalar()
+                  if not autor_ok:
+                      raise RuntimeError(
+                          "O autor padrão do agente (AGENTE_AUTOR_ID=2) "
+                          "não existe ou está inativo em public.autores."
+                      )
+
+                  permissoes = [
+                      ("public.noticias", "SELECT"),
+                      ("public.noticias", "INSERT"),
+                      ("public.noticias", "UPDATE"),
+                      ("public.artigos", "SELECT"),
+                      ("public.artigos", "INSERT"),
+                      ("public.artigos", "UPDATE"),
+                      ("public.categorias", "SELECT"),
+                      ("public.autores", "SELECT"),
+                      ("public.imagens", "SELECT"),
+                      ("public.imagens", "INSERT"),
+                  ]
+                  negadas = []
+                  for tabela, permissao in permissoes:
+                      ok = connection.execute(
+                          text(
+                              "SELECT has_table_privilege("
+                              "current_user, :tabela, :permissao)"
+                          ),
+                          {"tabela": tabela, "permissao": permissao},
+                      ).scalar()
+                      if not ok:
+                          negadas.append(f"{permissao} em {tabela}")
+
+                  if negadas:
+                      raise RuntimeError(
+                          "O usuário de DATABASE_URL não tem permissões: "
+                          + ", ".join(negadas)
+                      )
+
+                  connection.execute(
+                      text(
+                          "CREATE TEMP TABLE __digitaltech_write_probe "
+                          "(id integer PRIMARY KEY) ON COMMIT DROP"
+                      )
+                  )
+                  connection.execute(
+                      text("INSERT INTO __digitaltech_write_probe (id) VALUES (1)")
+                  )
+          finally:
+              engine.dispose()
+
+          print(
+              "Neon OK: conexão, tabelas, autor padrão, permissões e "
+              "teste transacional de escrita confirmados."
+          )
           PY
 
       - name: Gerar e publicar notícia
