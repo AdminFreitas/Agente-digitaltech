@@ -15,12 +15,12 @@ permissions:
 jobs:
   validar-openrouter:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       OPENROUTER_MODEL: "baidu/ernie-5.5-flash-preview:free"
       OPENROUTER_FALLBACK_MODELS: "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
-      OPENROUTER_MAX_TOKENS: "512"
+      OPENROUTER_MAX_TOKENS: "1800"
       FALLBACK_ORDER: "openrouter"
     steps:
       - name: Baixar código
@@ -34,19 +34,27 @@ jobs:
       - name: Instalar dependências
         run: pip install -r requirements.txt
 
-      - name: Validar resposta real da OpenRouter
+      - name: Validar geração completa de artigo sem gravar no banco
         run: |
           python - <<'PY'
-          from services.llm_service import gerar_texto_com_metadados
+          from agents.editor import gerar_artigo_base
 
-          resultado = gerar_texto_com_metadados(
-              "Responda em português brasileiro com uma frase curta confirmando que a geração de texto está funcionando."
+          artigo = gerar_artigo_base(
+              "Como otimizar consultas SQL em PostgreSQL",
+              "Banco de Dados",
+              briefing=None,
           )
-          texto = resultado.get("texto", "").strip()
-          if not texto:
-              raise SystemExit("OpenRouter retornou resposta vazia.")
-          print(f"Provedor: {resultado['provedor']}")
-          print(f"Modelo configurado: {resultado['modelo']}")
-          print(f"Caracteres recebidos: {len(texto)}")
-          print(f"Resposta: {texto}")
+          corpo = artigo.get("conteudo_markdown", "").strip()
+          palavras = len(corpo.split())
+          if not artigo.get("titulo") or not artigo.get("slug"):
+              raise SystemExit("O editor não retornou título ou slug.")
+          if palavras < 250:
+              raise SystemExit(f"Artigo curto demais para publicação: {palavras} palavras.")
+          if "[IMAGEM]" in corpo or "[/IMAGEM]" in corpo:
+              raise SystemExit("Marcadores internos de imagem foram expostos no texto.")
+          print(f"Provedor: {artigo['provedor_llm']}")
+          print(f"Modelo: {artigo['modelo_llm']}")
+          print(f"Título: {artigo['titulo']}")
+          print(f"Palavras no corpo: {palavras}")
+          print(f"Slug: {artigo['slug']}")
           PY
