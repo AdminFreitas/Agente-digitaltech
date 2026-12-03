@@ -186,11 +186,13 @@ def _tentar_gemini(prompt: str) -> str:
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_API_KEY nao configurada")
     from google import genai
-    client = genai.Client(api_key=GEMINI_KEY)
-    resp = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=prompt,
-    )
+    # Fecha as conexões HTTP do SDK após cada chamada para evitar
+    # recursos abertos entre etapas do pipeline no runner do GitHub.
+    with genai.Client(api_key=GEMINI_KEY) as client:
+        resp = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+        )
     if not resp.text:
         raise RuntimeError("Resposta vazia do Gemini")
     return resp.text
@@ -257,7 +259,7 @@ def _tentar_groq(prompt: str) -> str:
                 "model": GROQ_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.7,
-                "max_tokens": 2000,
+                "max_completion_tokens": 4096,
             },
             timeout=120,
         )
