@@ -18,7 +18,7 @@ Os eventos `push` em `main` só executam as rotinas de produção quando a mensa
 - `GEMINI_API_KEY` e `GROQ_API_KEY` são atualmente fornecidas aos workflows. O limite TPM da Groq deve avançar para o próximo provedor sem retry curto.
 
 ## Provedores de IA e deduplicação
-A OpenRouter usa o modelo `openrouter/free` por padrão, com `OPENROUTER_MAX_TOKENS=1800`. O roteador escolhe um modelo gratuito compatível; a disponibilidade e os limites de uso dependem dos modelos gratuitos ativos.
+A OpenRouter usa `google/gemma-4-26b-a4b-it:free` por padrão, com `OPENROUTER_MAX_TOKENS=1800` e raciocínio desativado na requisição para preservar o orçamento de saída textual. O modelo é gratuito, mas continua sujeito aos limites de uso do provedor.
 
 
 - A cadeia de fallback prioriza Groq, Gemini e OpenRouter. OpenRouter usa `OPENROUTER_MAX_TOKENS=1000` por padrão, limitado a 1.100 para respeitar a capacidade de reserva atualmente observada.
