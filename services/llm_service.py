@@ -47,9 +47,9 @@ MISTRAL_MODEL      = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 COHERE_MODEL       = os.getenv("COHERE_MODEL", "command-r")
 TOGETHER_MODEL     = os.getenv("TOGETHER_MODEL", "meta-llama/Llama-3.3-70B-Instruct-Turbo")
 KIMI_MODEL         = os.getenv("KIMI_MODEL", "moonshot-v1-8k")
-OPENROUTER_MODEL   = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct")
-# A conta atual só consegue reservar cerca de 1.210 tokens por solicitação.
-OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "1000")), 1100))
+OPENROUTER_MODEL   = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+# Usa o roteador gratuito para não depender de saldo pré-pago na OpenRouter.
+OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "1800")), 2000))
 
 # ── Ordem de fallback ──────────────────────────────────────────────────────
 FALLBACK_ORDER = os.getenv(
