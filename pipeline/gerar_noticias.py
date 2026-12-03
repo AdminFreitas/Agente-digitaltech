@@ -36,6 +36,10 @@ from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
 
+
+class SemNoticiaNova(ValueError):
+    """Condição esperada: não há notícia nova para publicar nesta execução."""
+
 TIMEOUT_DOWNLOAD_IMAGEM = 10  # segundos
 USER_AGENT_DOWNLOAD = "Mozilla/5.0 (compatible; DigitalTechBot/1.0; +https://www.digitaltech.digital/)"
 
@@ -128,7 +132,7 @@ def gerar_e_processar_noticia(
     """
     candidatos_brutos = pesquisador.pesquisar_noticias()
     if not candidatos_brutos:
-        raise ValueError("Nenhuma notícia encontrada nos feeds RSS configurados")
+        raise SemNoticiaNova("Nenhuma notícia encontrada nos feeds RSS configurados")
 
     with _sessao_curta() as db:
         titulos_existentes = NoticiaRepository(db).listar_titulos_recentes(limite=100)
@@ -137,7 +141,7 @@ def gerar_e_processar_noticia(
     pauta = editor_chefe.montar_pauta(candidatos_brutos, categoria, titulos_existentes=titulos_existentes)
 
     if not pauta:
-        raise ValueError("Todas as notícias encontradas já foram publicadas ou são duplicadas entre si")
+        raise SemNoticiaNova("Todas as notícias encontradas já foram publicadas ou são duplicadas entre si")
 
     artigo = None
     item_escolhido = None
@@ -161,7 +165,7 @@ def gerar_e_processar_noticia(
         break
 
     if artigo is None:
-        raise ValueError("Todos os itens tentados da pauta já foram publicados antes")
+        raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
 
     # ↓ mais duas chamadas lentas ao LLM — ainda sem sessão de banco aberta
     artigo = revisor.revisar_artigo(artigo)
