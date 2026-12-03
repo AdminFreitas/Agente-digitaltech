@@ -34,7 +34,7 @@ env:
   GROQ_MODEL: "openai/gpt-oss-120b"
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
-  FALLBACK_ORDER: "groq,gemini,deepseek,openai,claude,grok,perplexity,huggingface,mistral,cohere,together,kimi,openrouter"
+  FALLBACK_ORDER: "groq,gemini,openrouter,huggingface,mistral,deepseek,openai,claude,grok,perplexity,cohere,together,kimi"
 
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -50,6 +50,7 @@ env:
   KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
   MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  OPENROUTER_MAX_TOKENS: "1000"
 
   # Imagens e pesquisa
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}

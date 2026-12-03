@@ -48,6 +48,8 @@ COHERE_MODEL       = os.getenv("COHERE_MODEL", "command-r")
 TOGETHER_MODEL     = os.getenv("TOGETHER_MODEL", "meta-llama/Llama-3.3-70B-Instruct-Turbo")
 KIMI_MODEL         = os.getenv("KIMI_MODEL", "moonshot-v1-8k")
 OPENROUTER_MODEL   = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct")
+# A conta atual só consegue reservar cerca de 1.210 tokens por solicitação.
+OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "1000")), 1100))
 
 # ── Ordem de fallback ──────────────────────────────────────────────────────
 FALLBACK_ORDER = os.getenv(
@@ -472,7 +474,7 @@ def _tentar_openrouter(prompt: str) -> str:
                 "model": OPENROUTER_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.7,
-                "max_tokens": 2000,
+                "max_tokens": OPENROUTER_MAX_TOKENS,
             },
             timeout=120,
         )
