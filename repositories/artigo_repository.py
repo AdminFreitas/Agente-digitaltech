@@ -14,6 +14,8 @@ Alterações nesta versão (rodada de integração com o painel):
 """
 
 import os
+import re
+import unicodedata
 import markdown
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -41,18 +43,54 @@ class ArtigoRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def buscar_categoria_id(self, nome_categoria: str) -> int | None:
-        """Resolve o nome/slug de uma categoria para seu ID na tabela `categorias`.
+    @staticmethod
+    def _normalizar_categoria(valor: str) -> str:
+        """Normaliza acentos, caixa e pontuação para comparar categorias."""
+        texto = unicodedata.normalize("NFKD", (valor or "").strip().lower())
+        texto = "".join(
+            caractere for caractere in texto
+            if not unicodedata.combining(caractere)
+        )
+        return " ".join(re.findall(r"[a-z0-9]+", texto))
 
-        ATENCAO: assume colunas `nome` e `slug` em `categorias` -- confirme
-        com \\d categorias no banco real e ajuste se os nomes forem outros.
-        """
-        slug = nome_categoria.lower().strip().replace(" ", "-")
-        resultado = self.db.execute(
-            text("SELECT id FROM categorias WHERE nome ILIKE :nome OR slug = :slug LIMIT 1"),
-            {"nome": nome_categoria, "slug": slug},
-        ).fetchone()
-        return resultado[0] if resultado else None
+    def buscar_categoria_id(self, nome_categoria: str) -> int | None:
+        """Resolve nome ou slug sem depender de acentuação idêntica."""
+        alvo = self._normalizar_categoria(nome_categoria)
+        if not alvo:
+            return None
+
+        # A lista de categorias é pequena; comparar em Python evita exigir
+        # a extensão PostgreSQL unaccent e funciona em qualquer instalação.
+        categorias = self.db.execute(
+            text("SELECT id, nome, slug FROM categorias WHERE ativo = true")
+        ).fetchall()
+
+        for categoria in categorias:
+            nome_normalizado = self._normalizar_categoria(categoria.nome)
+            slug_normalizado = self._normalizar_categoria(
+                (categoria.slug or "").replace("-", " ")
+            )
+            if alvo in (nome_normalizado, slug_normalizado):
+                return categoria.id
+
+        # Permite pequenas diferenças de escrita sem escolher uma categoria
+        # arbitrária quando a correspondência for fraca.
+        tokens_alvo = set(alvo.split())
+        melhor_id = None
+        melhor_score = 0.0
+        for categoria in categorias:
+            nome_normalizado = self._normalizar_categoria(categoria.nome)
+            tokens_categoria = set(nome_normalizado.split())
+            if not tokens_alvo or not tokens_categoria:
+                continue
+            score = len(tokens_alvo & tokens_categoria) / len(
+                tokens_alvo | tokens_categoria
+            )
+            if score > melhor_score:
+                melhor_id = categoria.id
+                melhor_score = score
+
+        return melhor_id if melhor_score >= 0.5 else None
 
     def buscar_categoria_nome(self, categoria_id: int) -> str | None:
         """Busca o nome de uma categoria pelo ID -- usado para montar o
