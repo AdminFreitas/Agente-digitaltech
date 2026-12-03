@@ -45,7 +45,7 @@ class HardeningTests(unittest.TestCase):
                     "choices": [{"message": {"content": "Resposta de teste"}}],
                 }
 
-        with patch("httpx.post", return_value=FakeResponse()) as post:
+        with patch("services.llm_service.OPENROUTER_KEY", "test-key"), patch("httpx.post", return_value=FakeResponse()) as post:
             self.assertEqual(_tentar_openrouter("prompt de teste"), "Resposta de teste")
 
         payload = post.call_args.kwargs["json"]
@@ -70,7 +70,7 @@ class HardeningTests(unittest.TestCase):
                     "choices": [{"finish_reason": "length", "message": {"content": ""}}],
                 }
 
-        with patch("httpx.post", return_value=FakeResponse()):
+        with patch("services.llm_service.OPENROUTER_KEY", "test-key"), patch("httpx.post", return_value=FakeResponse()):
             with self.assertRaisesRegex(RuntimeError, "reasoning_tokens=100"):
                 _tentar_openrouter("prompt de teste")
 
