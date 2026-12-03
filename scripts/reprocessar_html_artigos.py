@@ -10,6 +10,7 @@ if str(ROOT) not in sys.path:
 from sqlalchemy import text
 
 from config.database import SessionLocal
+from agents.editor import _normalizar_markdown_escapado
 from repositories.artigo_repository import _renderizar_markdown
 
 
@@ -28,12 +29,13 @@ def main() -> None:
         ).fetchall()
 
         for row in rows:
-            html = _renderizar_markdown(row.conteudo_md)
-            if html == (row.conteudo_html or ""):
+            markdown = _normalizar_markdown_escapado(row.conteudo_md)
+            html = _renderizar_markdown(markdown)
+            if markdown == (row.conteudo_md or "") and html == (row.conteudo_html or ""):
                 continue
             db.execute(
-                text("UPDATE artigos SET conteudo_html = :html WHERE id = :id"),
-                {"html": html, "id": row.id},
+                text("UPDATE artigos SET conteudo_md = :markdown, conteudo_html = :html WHERE id = :id"),
+                {"markdown": markdown, "html": html, "id": row.id},
             )
             atualizados += 1
 
