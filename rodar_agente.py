@@ -33,7 +33,7 @@ from config.database import SessionLocal
 from agents import pesquisador
 from repositories.artigo_repository import ArtigoRepository
 from pipeline.gerar_artigos import gerar_e_processar_artigo
-from pipeline.gerar_noticias import gerar_e_processar_noticia
+from pipeline.gerar_noticias import SemNoticiaNova, gerar_e_processar_noticia
 
 
 PUBLICAR_IMEDIATAMENTE = True
@@ -144,7 +144,7 @@ def rodar_noticia(publicar: bool | None = None) -> bool:
 
         return True
 
-    except ValueError as e:
+    except SemNoticiaNova as e:
         _log(f"Sem notícia nova: {e}")
         return True
 
