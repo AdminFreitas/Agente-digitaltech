@@ -1,0 +1,40 @@
+"""Regera o HTML dos artigos publicados usando o renderer Markdown oficial do agente."""
+
+from sqlalchemy import text
+
+from config.database import SessionLocal
+from repositories.artigo_repository import _renderizar_markdown
+
+
+def main() -> None:
+    if SessionLocal is None:
+        raise RuntimeError("DATABASE_URL não configurada.")
+
+    atualizados = 0
+    with SessionLocal() as db:
+        rows = db.execute(
+            text(
+                "SELECT id, conteudo_md, conteudo_html "
+                "FROM artigos "
+                "WHERE status = 'publicado' AND conteudo_md IS NOT NULL"
+            )
+        ).fetchall()
+
+        for row in rows:
+            html = _renderizar_markdown(row.conteudo_md)
+            if html == (row.conteudo_html or ""):
+                continue
+            db.execute(
+                text("UPDATE artigos SET conteudo_html = :html WHERE id = :id"),
+                {"html": html, "id": row.id},
+            )
+            atualizados += 1
+
+        db.commit()
+
+    print(f"Artigos publicados verificados: {len(rows)}")
+    print(f"HTML corrigido em: {atualizados}")
+
+
+if __name__ == "__main__":
+    main()
