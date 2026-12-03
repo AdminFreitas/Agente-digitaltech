@@ -259,7 +259,9 @@ def _tentar_groq(prompt: str) -> str:
                 "model": GROQ_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.7,
-                "max_completion_tokens": 4096,
+                # 2.048 tokens bastam para os formatos de conteúdo do agente
+                # e reduzem o pico de reserva contra o limite TPM da conta.
+                "max_completion_tokens": 2048,
             },
             timeout=120,
         )
@@ -532,6 +534,21 @@ def _construir_fallback_chain() -> list:
 def _erro_transitorio(erro: Exception) -> bool:
     """Identifica falhas temporárias que justificam nova tentativa antes do fallback."""
     mensagem = str(erro).lower()
+
+    # Um 429 por tokens-per-minute não será liberado em 5–10 segundos.
+    # Repetir imediatamente só consome mais chamadas; nesse caso, avance
+    # para o próximo provedor da cadeia (por exemplo, Gemini).
+    limite_tpm = (
+        "429" in mensagem
+        and (
+            "tokens per minute" in mensagem
+            or "tokens-per-minute" in mensagem
+            or " tpm" in mensagem
+        )
+    )
+    if limite_tpm:
+        return False
+
     marcadores = (
         "408", "409", "425", "429", "500", "502", "503", "504",
         "timeout", "timed out", "temporarily unavailable",
