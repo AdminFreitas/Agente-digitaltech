@@ -62,7 +62,7 @@ OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "180
 # ── Ordem de fallback ──────────────────────────────────────────────────────
 FALLBACK_ORDER = os.getenv(
     "FALLBACK_ORDER",
-    "ollama,gemini,groq,openai,claude,deepseek,grok,perplexity,huggingface,mistral,cohere,together,kimi,openrouter"
+    "ollama,groq,openrouter,gemini,openai,claude,deepseek,grok,perplexity,huggingface,mistral,cohere,together,kimi"
 )
 FALLBACK_LIST = [p.strip().lower() for p in FALLBACK_ORDER.split(",") if p.strip()]
 
