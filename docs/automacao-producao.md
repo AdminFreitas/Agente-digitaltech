@@ -18,6 +18,8 @@ Os eventos `push` em `main` só executam as rotinas de produção quando a mensa
 - `GEMINI_API_KEY` e `GROQ_API_KEY` são atualmente fornecidas aos workflows. O limite TPM da Groq deve avançar para o próximo provedor sem retry curto.
 
 ## Provedores de IA e deduplicação
+Os workflows de geração de notícias e artigos compartilham o mesmo grupo de concorrência (`digitaltech-geracao-conteudo`). Assim, não executam chamadas de IA em paralelo, reduzindo colisões nos limites TPM e de requisições dos provedores.
+
 A OpenRouter usa `baidu/ernie-5.5-flash-preview:free` como modelo primário e tenta, em sequência, `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-26b-a4b-it:free` e `openrouter/free` quando o provedor atual falha. A requisição desativa raciocínio para preservar a saída textual. Todos são modelos gratuitos, sujeitos a limites e disponibilidade dos provedores. A rotina `Validar OpenRouter gratuito` executa uma chamada real isolada, sem gravar conteúdo no Neon.
 
 
