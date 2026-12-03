@@ -11,6 +11,19 @@ if str(ROOT) not in sys.path:
 
 
 class HardeningTests(unittest.TestCase):
+    def test_news_source_lookup_skips_empty_url(self):
+        from repositories.noticia_repository import NoticiaRepository
+
+        class FakeDB:
+            called = False
+            def execute(self, *_args, **_kwargs):
+                self.called = True
+                raise AssertionError("Não deveria consultar o banco com URL vazia")
+
+        db = FakeDB()
+        self.assertIsNone(NoticiaRepository(db).buscar_por_url_fonte(""))
+        self.assertFalse(db.called)
+
     def test_openrouter_max_tokens_stays_within_current_budget(self):
         from services.llm_service import OPENROUTER_MAX_TOKENS
 
