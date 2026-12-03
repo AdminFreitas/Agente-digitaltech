@@ -50,7 +50,8 @@ env:
   KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
   MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-  OPENROUTER_MAX_TOKENS: "1000"
+  OPENROUTER_MODEL: "openrouter/free"
+  OPENROUTER_MAX_TOKENS: "1800"
 
   # Imagens e pesquisa
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
