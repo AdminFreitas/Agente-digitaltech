@@ -27,9 +27,12 @@ class HardeningTests(unittest.TestCase):
     def test_openrouter_uses_free_router_and_safe_token_limit(self):
         from services.llm_service import OPENROUTER_MODEL, OPENROUTER_MAX_TOKENS
 
-        self.assertEqual(OPENROUTER_MODEL, "google/gemma-4-26b-a4b-it:free")
+        self.assertEqual(OPENROUTER_MODEL, "baidu/ernie-5.5-flash-preview:free")
         self.assertGreaterEqual(OPENROUTER_MAX_TOKENS, 256)
         self.assertLessEqual(OPENROUTER_MAX_TOKENS, 2000)
+        from services.llm_service import OPENROUTER_FALLBACK_MODELS
+        self.assertIn("nvidia/nemotron-3.5-lightning:free", OPENROUTER_FALLBACK_MODELS)
+        self.assertIn("google/gemma-4-26b-a4b-it:free", OPENROUTER_FALLBACK_MODELS)
 
     def test_openrouter_disables_reasoning_and_extracts_text(self):
         from unittest.mock import patch
@@ -41,7 +44,7 @@ class HardeningTests(unittest.TestCase):
 
             def json(self):
                 return {
-                    "model": "google/gemma-4-26b-a4b-it:free",
+                    "model": "baidu/ernie-5.5-flash-preview:free",
                     "choices": [{"message": {"content": "Resposta de teste"}}],
                 }
 
@@ -50,7 +53,42 @@ class HardeningTests(unittest.TestCase):
 
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["reasoning"], {"effort": "none", "exclude": True})
-        self.assertEqual(payload["model"], "google/gemma-4-26b-a4b-it:free")
+        self.assertEqual(payload["model"], "baidu/ernie-5.5-flash-preview:free")
+
+    def test_openrouter_falls_back_after_upstream_429(self):
+        from unittest.mock import patch
+        import httpx
+        from services.llm_service import _tentar_openrouter
+
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {
+                    "model": "nvidia/nemotron-3.5-lightning:free",
+                    "choices": [{"message": {"content": "Resposta do segundo modelo"}}],
+                }
+
+        throttled = httpx.Response(
+            429,
+            request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+            json={"error": {"message": "temporarily rate-limited upstream"}},
+        )
+        with patch("services.llm_service.OPENROUTER_KEY", "test-key"), \
+             patch("services.llm_service.OPENROUTER_FALLBACK_MODELS", ["nvidia/nemotron-3.5-lightning:free"]), \
+             patch("httpx.post", side_effect=[throttled, FakeResponse()]) as post:
+            self.assertEqual(_tentar_openrouter("prompt"), "Resposta do segundo modelo")
+
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(
+            post.call_args_list[0].kwargs["json"]["model"],
+            "baidu/ernie-5.5-flash-preview:free",
+        )
+        self.assertEqual(
+            post.call_args_list[1].kwargs["json"]["model"],
+            "nvidia/nemotron-3.5-lightning:free",
+        )
 
     def test_openrouter_rejects_empty_content_with_diagnostics(self):
         from unittest.mock import patch
@@ -70,7 +108,7 @@ class HardeningTests(unittest.TestCase):
                     "choices": [{"finish_reason": "length", "message": {"content": ""}}],
                 }
 
-        with patch("services.llm_service.OPENROUTER_KEY", "test-key"), patch("httpx.post", return_value=FakeResponse()):
+        with patch("services.llm_service.OPENROUTER_KEY", "test-key"), patch("services.llm_service.OPENROUTER_FALLBACK_MODELS", []), patch("httpx.post", return_value=FakeResponse()):
             with self.assertRaisesRegex(RuntimeError, "reasoning_tokens=100"):
                 _tentar_openrouter("prompt de teste")
 
@@ -107,6 +145,12 @@ class HardeningTests(unittest.TestCase):
         from services.llm_service import _erro_transitorio
 
         self.assertTrue(_erro_transitorio(RuntimeError("HTTP 429: rate limit")))
+
+    def test_openrouter_upstream_429_skips_same_model_retry(self):
+        from services.llm_service import _erro_transitorio
+
+        erro = RuntimeError("HTTP 429: Provider returned error; temporarily rate-limited upstream")
+        self.assertFalse(_erro_transitorio(erro))
 
     def test_database_module_imports_without_database_config(self):
         old_cwd = os.getcwd()

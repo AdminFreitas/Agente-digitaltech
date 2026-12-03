@@ -47,8 +47,16 @@ MISTRAL_MODEL      = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 COHERE_MODEL       = os.getenv("COHERE_MODEL", "command-r")
 TOGETHER_MODEL     = os.getenv("TOGETHER_MODEL", "meta-llama/Llama-3.3-70B-Instruct-Turbo")
 KIMI_MODEL         = os.getenv("KIMI_MODEL", "moonshot-v1-8k")
-OPENROUTER_MODEL   = os.getenv("OPENROUTER_MODEL", "google/gemma-4-26b-a4b-it:free")
-# Usa o roteador gratuito para não depender de saldo pré-pago na OpenRouter.
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+OPENROUTER_FALLBACK_MODELS = [
+    model.strip()
+    for model in os.getenv(
+        "OPENROUTER_FALLBACK_MODELS",
+        "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free",
+    ).split(",")
+    if model.strip()
+]
+# O limite é configurável, com teto defensivo para controlar a saída.
 OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "1800")), 2000))
 
 # ── Ordem de fallback ──────────────────────────────────────────────────────
@@ -462,59 +470,79 @@ def _tentar_openrouter(prompt: str) -> str:
     import httpx
 
     base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
-    try:
-        resp = httpx.post(
-            f"{base_url}/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {OPENROUTER_KEY}",
-                "Content-Type": "application/json",
-                "HTTP-Referer": os.getenv("OPENROUTER_SITE_URL", "https://digitaltech.digital"),
-                "X-Title": os.getenv("OPENROUTER_APP_NAME", "DigitalTech Agent"),
-            },
-            json={
-                "model": OPENROUTER_MODEL,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.7,
-                "max_tokens": OPENROUTER_MAX_TOKENS,
-                # O modelo Gemma 4 aceita controle de raciocínio. Desativá-lo
-                # evita que todo o orçamento de saída seja consumido por
-                # tokens internos, deixando a resposta visível em content.
-                "reasoning": {"effort": "none", "exclude": True},
-            },
-            timeout=120,
-        )
-        resp.raise_for_status()
-        payload = resp.json()
-        choices = payload.get("choices") or []
-        if not choices:
-            raise RuntimeError(
-                f"resposta sem choices (model={payload.get('model', OPENROUTER_MODEL)})"
-            )
+    modelos = []
+    for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
+        if modelo and modelo not in modelos:
+            modelos.append(modelo)
 
-        choice = choices[0] or {}
-        message = choice.get("message") or {}
-        content = message.get("content")
-        if isinstance(content, list):
-            content = "".join(
-                part.get("text", "")
-                for part in content
-                if isinstance(part, dict) and part.get("type") == "text"
+    erros = []
+    for modelo in modelos:
+        try:
+            resp = httpx.post(
+                f"{base_url}/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {OPENROUTER_KEY}",
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": os.getenv("OPENROUTER_SITE_URL", "https://digitaltech.digital"),
+                    "X-Title": os.getenv("OPENROUTER_APP_NAME", "DigitalTech Agent"),
+                },
+                json={
+                    "model": modelo,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.7,
+                    "max_tokens": OPENROUTER_MAX_TOKENS,
+                    # Evita consumir todo o limite de saída com raciocínio interno.
+                    "reasoning": {"effort": "none", "exclude": True},
+                },
+                timeout=120,
             )
+            resp.raise_for_status()
+            payload = resp.json()
+            choices = payload.get("choices") or []
+            if not choices:
+                raise RuntimeError("resposta sem choices")
 
-        if not isinstance(content, str) or not content.strip():
-            usage = payload.get("usage") or {}
-            details = usage.get("completion_tokens_details") or {}
-            raise RuntimeError(
-                "resposta vazia do OpenRouter "
-                f"(model={payload.get('model', OPENROUTER_MODEL)}, "
-                f"finish_reason={choice.get('finish_reason')}, "
-                f"completion_tokens={usage.get('completion_tokens')}, "
-                f"reasoning_tokens={details.get('reasoning_tokens')})"
-            )
+            choice = choices[0] or {}
+            message = choice.get("message") or {}
+            content = message.get("content")
+            if isinstance(content, list):
+                content = "".join(
+                    part.get("text", "")
+                    for part in content
+                    if isinstance(part, dict) and part.get("type") == "text"
+                )
 
-        return content.strip()
-    except httpx.HTTPStatusError as e:
-        raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:300]}")
+            if not isinstance(content, str) or not content.strip():
+                usage = payload.get("usage") or {}
+                details = usage.get("completion_tokens_details") or {}
+                raise RuntimeError(
+                    "resposta vazia "
+                    f"(finish_reason={choice.get('finish_reason')}, "
+                    f"completion_tokens={usage.get('completion_tokens')}, "
+                    f"reasoning_tokens={details.get('reasoning_tokens')})"
+                )
+
+            modelo_real = payload.get("model") or modelo
+            MODELO_POR_PROVEDOR["OpenRouter"] = modelo_real
+            print(f"[LLM] OpenRouter respondeu com {modelo_real}")
+            return content.strip()
+
+        except httpx.HTTPStatusError as e:
+            detalhe = f"HTTP {e.response.status_code}: {e.response.text[:300]}"
+            erros.append(f"{modelo}: {detalhe}")
+            print(f"[LLM] OpenRouter {modelo} falhou: {detalhe}; tentando próximo modelo gratuito")
+            # Chave inválida é um problema comum à conta inteira; não adianta
+            # repetir a mesma autenticação em outros modelos.
+            if e.response.status_code == 401:
+                raise RuntimeError(detalhe) from e
+        except Exception as e:
+            erros.append(f"{modelo}: {e}")
+            print(f"[LLM] OpenRouter {modelo} falhou: {e}; tentando próximo modelo gratuito")
+
+    raise RuntimeError(
+        "Todos os modelos gratuitos configurados na OpenRouter falharam: "
+        + " | ".join(erros)
+    )
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -573,6 +601,11 @@ def _erro_transitorio(erro: Exception) -> bool:
     # Um 429 por tokens-per-minute não será liberado em 5–10 segundos.
     # Repetir imediatamente só consome mais chamadas; nesse caso, avance
     # para o próximo provedor da cadeia (por exemplo, Gemini).
+    # Um 429 do provedor upstream gratuito não será liberado em 5 segundos;
+    # _tentar_openrouter já tentou os demais modelos antes de chegar aqui.
+    if "temporarily rate-limited upstream" in mensagem:
+        return False
+
     limite_tpm = (
         "429" in mensagem
         and (
