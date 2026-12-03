@@ -71,6 +71,8 @@ def gerar_artigo_base(
         corpo_validado,
     )
 
+    corpo_validado = _remover_marcadores_imagem(corpo_validado)
+
     return {
         "slug": _gerar_slug(dados["titulo"]),
         "titulo": dados["titulo"],
@@ -632,6 +634,16 @@ def _validar_links(corpo_markdown: str, urls_permitidas: set[str]) -> str:
         return texto_link
 
     return _RE_LINK_MD.sub(_substituir, corpo_markdown)
+
+
+def _remover_marcadores_imagem(corpo_markdown: str) -> str:
+    """Remove instruções internas de imagem antes de publicar o artigo."""
+    texto = _RE_BLOCO_IMAGEM.sub("", corpo_markdown or "")
+    # Remove também marcadores soltos ou incompletos que não casaram com
+    # o bloco completo, para nunca expor instruções internas ao leitor.
+    texto = re.sub(r"\[/?IMAGEM(?::[^\]]*)?\]", "", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\n{3,}", "\n\n", texto)
+    return texto.strip()
 
 
 def _validar_blocos_imagem(corpo_markdown: str) -> str:
