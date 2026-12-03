@@ -1,0 +1,51 @@
+name: Validar OpenRouter gratuito
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/llm_service.py"
+      - ".github/workflows/validar-openrouter.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validar-openrouter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_MODEL: "google/gemma-4-26b-a4b-it:free"
+      OPENROUTER_MAX_TOKENS: "512"
+      FALLBACK_ORDER: "openrouter"
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Validar resposta real da OpenRouter
+        run: |
+          python - <<'PY'
+          from services.llm_service import gerar_texto_com_metadados
+
+          resultado = gerar_texto_com_metadados(
+              "Responda em português brasileiro com uma frase curta confirmando que a geração de texto está funcionando."
+          )
+          texto = resultado.get("texto", "").strip()
+          if not texto:
+              raise SystemExit("OpenRouter retornou resposta vazia.")
+          print(f"Provedor: {resultado['provedor']}")
+          print(f"Modelo configurado: {resultado['modelo']}")
+          print(f"Caracteres recebidos: {len(texto)}")
+          print(f"Resposta: {texto}")
+          PY
