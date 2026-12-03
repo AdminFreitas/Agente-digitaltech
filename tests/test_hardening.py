@@ -74,6 +74,27 @@ class HardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "reasoning_tokens=100"):
                 _tentar_openrouter("prompt de teste")
 
+    def test_editor_removes_image_instruction_blocks_before_publication(self):
+        from agents.editor import _remover_marcadores_imagem
+
+        source = (
+            "## Conteúdo\nTexto útil.\n\n"
+            "[IMAGEM]\ntipo: diagrama\nassunto: Fluxo\n"
+            "motivo: Explicar o fluxo\n[/IMAGEM]\n"
+        )
+        cleaned = _remover_marcadores_imagem(source)
+        self.assertIn("Texto útil.", cleaned)
+        self.assertNotIn("[IMAGEM]", cleaned)
+        self.assertNotIn("assunto: Fluxo", cleaned)
+
+    def test_editor_removes_orphan_image_markers(self):
+        from agents.editor import _remover_marcadores_imagem
+
+        self.assertEqual(
+            _remover_marcadores_imagem("Texto [IMAGEM: diagrama] final."),
+            "Texto  final.",
+        )
+
     def test_groq_tpm_limit_skips_short_retry(self):
         from services.llm_service import _erro_transitorio
 
