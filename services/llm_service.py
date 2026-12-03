@@ -47,7 +47,7 @@ MISTRAL_MODEL      = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 COHERE_MODEL       = os.getenv("COHERE_MODEL", "command-r")
 TOGETHER_MODEL     = os.getenv("TOGETHER_MODEL", "meta-llama/Llama-3.3-70B-Instruct-Turbo")
 KIMI_MODEL         = os.getenv("KIMI_MODEL", "moonshot-v1-8k")
-OPENROUTER_MODEL   = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+OPENROUTER_MODEL   = os.getenv("OPENROUTER_MODEL", "google/gemma-4-26b-a4b-it:free")
 # Usa o roteador gratuito para não depender de saldo pré-pago na OpenRouter.
 OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "1800")), 2000))
 
@@ -460,6 +460,7 @@ def _tentar_openrouter(prompt: str) -> str:
     if not OPENROUTER_KEY:
         raise RuntimeError("OPENROUTER_API_KEY nao configurada")
     import httpx
+
     base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
     try:
         resp = httpx.post(
@@ -467,7 +468,7 @@ def _tentar_openrouter(prompt: str) -> str:
             headers={
                 "Authorization": f"Bearer {OPENROUTER_KEY}",
                 "Content-Type": "application/json",
-                "HTTP-Referer": os.getenv("OPENROUTER_SITE_URL", ""),
+                "HTTP-Referer": os.getenv("OPENROUTER_SITE_URL", "https://digitaltech.digital"),
                 "X-Title": os.getenv("OPENROUTER_APP_NAME", "DigitalTech Agent"),
             },
             json={
@@ -475,13 +476,45 @@ def _tentar_openrouter(prompt: str) -> str:
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.7,
                 "max_tokens": OPENROUTER_MAX_TOKENS,
+                # O modelo Gemma 4 aceita controle de raciocínio. Desativá-lo
+                # evita que todo o orçamento de saída seja consumido por
+                # tokens internos, deixando a resposta visível em content.
+                "reasoning": {"effort": "none", "exclude": True},
             },
             timeout=120,
         )
         resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
+        payload = resp.json()
+        choices = payload.get("choices") or []
+        if not choices:
+            raise RuntimeError(
+                f"resposta sem choices (model={payload.get('model', OPENROUTER_MODEL)})"
+            )
+
+        choice = choices[0] or {}
+        message = choice.get("message") or {}
+        content = message.get("content")
+        if isinstance(content, list):
+            content = "".join(
+                part.get("text", "")
+                for part in content
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+
+        if not isinstance(content, str) or not content.strip():
+            usage = payload.get("usage") or {}
+            details = usage.get("completion_tokens_details") or {}
+            raise RuntimeError(
+                "resposta vazia do OpenRouter "
+                f"(model={payload.get('model', OPENROUTER_MODEL)}, "
+                f"finish_reason={choice.get('finish_reason')}, "
+                f"completion_tokens={usage.get('completion_tokens')}, "
+                f"reasoning_tokens={details.get('reasoning_tokens')})"
+            )
+
+        return content.strip()
     except httpx.HTTPStatusError as e:
-        raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:200]}")
+        raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:300]}")
 
 
 # ────────────────────────────────────────────────────────────────────────────
