@@ -39,6 +39,14 @@ def _calcular_tempo_leitura(texto_markdown: str) -> int:
     return max(1, round(palavras / 200))
 
 
+def _renderizar_markdown(conteudo_markdown: str) -> str:
+    """Renderiza Markdown com suporte a blocos de código e tabelas."""
+    return markdown.markdown(
+        conteudo_markdown or "",
+        extensions=["fenced_code", "tables", "sane_lists"],
+    )
+
+
 class ArtigoRepository:
     def __init__(self, db: Session):
         self.db = db
@@ -120,7 +128,7 @@ class ArtigoRepository:
         imagem_alt: str | None = None,
     ) -> int:
         """Salva um novo artigo. Retorna o ID gerado."""
-        conteudo_html = markdown.markdown(conteudo_markdown)
+        conteudo_html = _renderizar_markdown(conteudo_markdown)
         tempo_leitura = _calcular_tempo_leitura(conteudo_markdown)
 
         resultado = self.db.execute(
@@ -180,7 +188,7 @@ class ArtigoRepository:
         """
         dados = dict(dados)
         if dados.get("conteudo_md") is not None:
-            dados["conteudo_html"] = markdown.markdown(dados["conteudo_md"])
+            dados["conteudo_html"] = _renderizar_markdown(conteudo_markdown)
             dados["tempo_leitura"] = _calcular_tempo_leitura(dados["conteudo_md"])
 
         campos_validos = {k: v for k, v in dados.items() if k in COLUNAS_ATUALIZAVEIS}
