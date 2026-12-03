@@ -44,7 +44,7 @@ class HardeningTests(unittest.TestCase):
 
             def json(self):
                 return {
-                    "model": "google/gemma-4-26b-a4b-it:free",
+                    "model": "baidu/ernie-5.5-flash-preview:free",
                     "choices": [{"message": {"content": "Resposta de teste"}}],
                 }
 
@@ -53,7 +53,7 @@ class HardeningTests(unittest.TestCase):
 
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["reasoning"], {"effort": "none", "exclude": True})
-        self.assertEqual(payload["model"], "google/gemma-4-26b-a4b-it:free")
+        self.assertEqual(payload["model"], "baidu/ernie-5.5-flash-preview:free")
 
     def test_openrouter_falls_back_after_upstream_429(self):
         from unittest.mock import patch
