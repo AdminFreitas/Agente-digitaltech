@@ -11,6 +11,19 @@ if str(ROOT) not in sys.path:
 
 
 class HardeningTests(unittest.TestCase):
+    def test_groq_tpm_limit_skips_short_retry(self):
+        from services.llm_service import _erro_transitorio
+
+        erro = RuntimeError(
+            "HTTP 429: Rate limit reached on tokens per minute (TPM)"
+        )
+        self.assertFalse(_erro_transitorio(erro))
+
+    def test_other_transient_429_remains_retryable(self):
+        from services.llm_service import _erro_transitorio
+
+        self.assertTrue(_erro_transitorio(RuntimeError("HTTP 429: rate limit")))
+
     def test_database_module_imports_without_database_config(self):
         old_cwd = os.getcwd()
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -39,7 +52,7 @@ class HardeningTests(unittest.TestCase):
             os.chdir(old_cwd)
 
     def test_slug_generation_removes_accents_and_symbols(self):
-        from services.gemini_service import _gerar_slug
+        from services.llm_service import _gerar_slug
 
         slug = _gerar_slug("Olá, mundo! 2026 — Segurança")
         self.assertEqual(slug, "ola-mundo-2026-seguranca")
