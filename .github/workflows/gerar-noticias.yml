@@ -1,6 +1,11 @@
 name: Gerar Notícias DigitalTech
 
 on:
+  # Permite uma execução de produção quando o commit de recuperação é integrado.
+  # O job ignora qualquer outro push sem a marca [production-publish].
+  push:
+    branches:
+      - main
   schedule:
     # UTC: 07:07, 11:07, 15:07 e 19:07 (04:07, 08:07, 12:07 e 16:07 BRT)
     - cron: "7 7,11,15,19 * * *"
@@ -74,6 +79,7 @@ env:
 
 jobs:
   gerar:
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[production-publish]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
