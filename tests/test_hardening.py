@@ -126,6 +126,26 @@ class HardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "reasoning_tokens=100"):
                 _tentar_openrouter("prompt de teste")
 
+    def test_editor_normalizes_escaped_markdown_and_removes_duplicate_h1(self):
+        from agents.editor import _normalizar_markdown_escapado
+
+        source = r'# Título principal\n\n## Introdução\n\nTexto com "aspas".'
+        normalized = _normalizar_markdown_escapado(source)
+        self.assertEqual(
+            normalized,
+            '## Introdução\n\nTexto com "aspas".',
+        )
+        self.assertNotIn(r'\n', normalized)
+
+    def test_editor_preserves_literal_backslash_n_inside_multiline_code(self):
+        from agents.editor import _normalizar_markdown_escapado
+
+        source = "## Exemplo\n\nUse a sequência \\n como escape."
+        self.assertEqual(
+            _normalizar_markdown_escapado(source),
+            source,
+        )
+
     def test_editor_removes_image_instruction_blocks_before_publication(self):
         from agents.editor import _remover_marcadores_imagem
 

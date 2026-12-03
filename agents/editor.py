@@ -62,8 +62,11 @@ def gerar_artigo_base(
         contexto="artigo",
     )
 
+    corpo_normalizado = _normalizar_markdown_escapado(dados["corpo"])
+    corpo_normalizado = _remover_h1_inicial(corpo_normalizado)
+
     corpo_validado = _validar_links(
-        dados["corpo"],
+        corpo_normalizado,
         urls_permitidas,
     )
 
@@ -111,7 +114,9 @@ def gerar_noticia_base(
         contexto="noticia",
     )
 
-    corpo_validado = _validar_links(dados["corpo"], urls_permitidas)
+    corpo_normalizado = _normalizar_markdown_escapado(dados["corpo"])
+    corpo_normalizado = _remover_h1_inicial(corpo_normalizado)
+    corpo_validado = _validar_links(corpo_normalizado, urls_permitidas)
 
     return {
         "slug": _gerar_slug(dados["titulo"]),
@@ -634,6 +639,27 @@ def _validar_links(corpo_markdown: str, urls_permitidas: set[str]) -> str:
         return texto_link
 
     return _RE_LINK_MD.sub(_substituir, corpo_markdown)
+
+
+def _remover_h1_inicial(corpo_markdown: str) -> str:
+    """Remove o H1 do corpo; o título principal já é renderizado pelo site."""
+    linhas = (corpo_markdown or "").strip().splitlines()
+    if linhas and re.match(r"^#\s+\S", linhas[0]):
+        linhas = linhas[1:]
+        while linhas and not linhas[0].strip():
+            linhas.pop(0)
+    return "\n".join(linhas).strip()
+
+
+def _normalizar_markdown_escapado(corpo_markdown: str) -> str:
+    """Converte Markdown serializado com \\n literal em Markdown multilinha."""
+    texto = corpo_markdown or ""
+    if "\\n" in texto and "\n" not in texto:
+        texto = texto.replace("\\r\\n", "\n")
+        texto = texto.replace("\\n", "\n")
+        texto = texto.replace('\\"', '"')
+        texto = _remover_h1_inicial(texto)
+    return texto.strip()
 
 
 def _remover_marcadores_imagem(corpo_markdown: str) -> str:
