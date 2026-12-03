@@ -147,6 +147,18 @@ def gerar_e_processar_noticia(
     item_escolhido = None
 
     for item in pauta[:max_tentativas]:
+        # Evita gerar novamente uma notícia cuja URL original já foi
+        # processada, mesmo que o LLM produza outro título ou slug.
+        with _sessao_curta() as db:
+            noticia_da_fonte = NoticiaRepository(db).buscar_por_url_fonte(item.link)
+
+        if noticia_da_fonte:
+            print(
+                f"[Pipeline] Fonte já cadastrada (slug={noticia_da_fonte.slug}, "
+                f"status={noticia_da_fonte.status}); ignorando '{item.link}'."
+            )
+            continue
+
         # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
         candidato_artigo = editor.gerar_noticia_base(
             {"titulo": item.titulo, "resumo": item.resumo, "fonte": item.fonte, "link": item.link},
