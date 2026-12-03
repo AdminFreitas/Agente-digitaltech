@@ -50,6 +50,12 @@ jobs:
               raise SystemExit("O editor não retornou título ou slug.")
           if palavras < 250:
               raise SystemExit(f"Artigo curto demais para publicação: {palavras} palavras.")
+          if r"\n\n" in corpo or r"\n" in corpo:
+              raise SystemExit("O Markdown ainda contém quebras de linha escapadas como texto.")
+          if "\n" not in corpo:
+              raise SystemExit("O artigo não contém quebras de linha Markdown reais.")
+          if corpo.lstrip().startswith("# "):
+              raise SystemExit("O corpo contém H1 duplicado; o título já é exibido pelo site.")
           if "[IMAGEM]" in corpo or "[/IMAGEM]" in corpo:
               raise SystemExit("Marcadores internos de imagem foram expostos no texto.")
           print(f"Provedor: {artigo['provedor_llm']}")
