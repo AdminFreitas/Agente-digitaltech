@@ -27,9 +27,52 @@ class HardeningTests(unittest.TestCase):
     def test_openrouter_uses_free_router_and_safe_token_limit(self):
         from services.llm_service import OPENROUTER_MODEL, OPENROUTER_MAX_TOKENS
 
-        self.assertEqual(OPENROUTER_MODEL, "openrouter/free")
+        self.assertEqual(OPENROUTER_MODEL, "google/gemma-4-26b-a4b-it:free")
         self.assertGreaterEqual(OPENROUTER_MAX_TOKENS, 256)
         self.assertLessEqual(OPENROUTER_MAX_TOKENS, 2000)
+
+    def test_openrouter_disables_reasoning_and_extracts_text(self):
+        from unittest.mock import patch
+        from services.llm_service import _tentar_openrouter
+
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {
+                    "model": "google/gemma-4-26b-a4b-it:free",
+                    "choices": [{"message": {"content": "Resposta de teste"}}],
+                }
+
+        with patch("httpx.post", return_value=FakeResponse()) as post:
+            self.assertEqual(_tentar_openrouter("prompt de teste"), "Resposta de teste")
+
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["reasoning"], {"effort": "none", "exclude": True})
+        self.assertEqual(payload["model"], "google/gemma-4-26b-a4b-it:free")
+
+    def test_openrouter_rejects_empty_content_with_diagnostics(self):
+        from unittest.mock import patch
+        from services.llm_service import _tentar_openrouter
+
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {
+                    "model": "google/gemma-4-26b-a4b-it:free",
+                    "usage": {
+                        "completion_tokens": 100,
+                        "completion_tokens_details": {"reasoning_tokens": 100},
+                    },
+                    "choices": [{"finish_reason": "length", "message": {"content": ""}}],
+                }
+
+        with patch("httpx.post", return_value=FakeResponse()):
+            with self.assertRaisesRegex(RuntimeError, "reasoning_tokens=100"):
+                _tentar_openrouter("prompt de teste")
 
     def test_groq_tpm_limit_skips_short_retry(self):
         from services.llm_service import _erro_transitorio
