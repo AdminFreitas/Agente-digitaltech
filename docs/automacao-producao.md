@@ -17,6 +17,11 @@ Os eventos `push` em `main` só executam as rotinas de produção quando a mensa
 - Pelo menos uma chave de provedor de IA configurada. A cadeia de fallback é definida por `FALLBACK_ORDER`.
 - `GEMINI_API_KEY` e `GROQ_API_KEY` são atualmente fornecidas aos workflows. O limite TPM da Groq deve avançar para o próximo provedor sem retry curto.
 
+## Provedores de IA e deduplicação
+
+- A cadeia de fallback prioriza Groq, Gemini e OpenRouter. OpenRouter usa `OPENROUTER_MAX_TOKENS=1000` por padrão, limitado a 1.100 para respeitar a capacidade de reserva atualmente observada.
+- Antes de chamar o LLM, o pipeline de notícias consulta `url_fonte` no Neon para não reescrever uma matéria já processada com outro título ou slug.
+
 ## Confirmação de publicação
 
 A notícia só deve ser marcada como publicada depois da confirmação do commit no repositório do site. O campo `noticias.publicado_github_em` registra o momento dessa confirmação.
