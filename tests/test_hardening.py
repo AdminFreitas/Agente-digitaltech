@@ -11,6 +11,20 @@ if str(ROOT) not in sys.path:
 
 
 class HardeningTests(unittest.TestCase):
+    def test_article_markdown_renderer_converts_code_blocks_and_tables(self):
+        from repositories.artigo_repository import _renderizar_markdown
+
+        source = (
+            "## Exemplo\n\n"
+            "```python\nprint('ok')\n```\n\n"
+            "| Campo | Valor |\n|---|---|\n| status | publicado |"
+        )
+        html = _renderizar_markdown(source)
+        self.assertIn("<pre><code", html)
+        self.assertIn('class="language-python"', html)
+        self.assertIn("<table>", html)
+        self.assertIn("<td>publicado</td>", html)
+
     def test_news_source_lookup_skips_empty_url(self):
         from repositories.noticia_repository import NoticiaRepository
 
