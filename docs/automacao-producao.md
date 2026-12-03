@@ -23,7 +23,7 @@ Os workflows de geração de notícias e artigos compartilham o mesmo grupo de c
 A OpenRouter usa `baidu/ernie-5.5-flash-preview:free` como modelo primário e tenta, em sequência, `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-26b-a4b-it:free` e `openrouter/free` quando o provedor atual falha. A requisição desativa raciocínio para preservar a saída textual. Todos são modelos gratuitos, sujeitos a limites e disponibilidade dos provedores. A rotina `Validar OpenRouter gratuito` executa uma chamada real isolada, sem gravar conteúdo no Neon.
 
 
-- A cadeia de fallback prioriza Groq, Gemini e OpenRouter. OpenRouter usa `OPENROUTER_MAX_TOKENS=1000` por padrão, limitado a 1.100 para respeitar a capacidade de reserva atualmente observada.
+- A cadeia de fallback prioriza Groq e OpenRouter; Gemini fica como alternativa seguinte, pois o limite gratuito diário foi atingido durante a validação. A OpenRouter usa Baidu ERNIE 5.5 Flash Preview (free) como modelo primário, com alternativas gratuitas da NVIDIA, Google e o roteador OpenRouter. O limite de saída padrão é `OPENROUTER_MAX_TOKENS=1800`.
 - Antes de chamar o LLM, o pipeline de notícias consulta `url_fonte` no Neon para não reescrever uma matéria já processada com outro título ou slug.
 
 ## Confirmação de publicação
