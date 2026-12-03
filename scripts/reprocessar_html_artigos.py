@@ -10,7 +10,7 @@ if str(ROOT) not in sys.path:
 from sqlalchemy import text
 
 from config.database import SessionLocal
-from agents.editor import _normalizar_markdown_escapado
+from agents.editor import _normalizar_markdown_escapado, _remover_marcadores_imagem
 from repositories.artigo_repository import _renderizar_markdown
 
 
@@ -30,6 +30,7 @@ def main() -> None:
 
         for row in rows:
             markdown = _normalizar_markdown_escapado(row.conteudo_md)
+            markdown = _remover_marcadores_imagem(markdown)
             html = _renderizar_markdown(markdown)
             if markdown == (row.conteudo_md or "") and html == (row.conteudo_html or ""):
                 continue
