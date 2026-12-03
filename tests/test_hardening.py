@@ -11,6 +11,12 @@ if str(ROOT) not in sys.path:
 
 
 class HardeningTests(unittest.TestCase):
+    def test_openrouter_max_tokens_stays_within_current_budget(self):
+        from services.llm_service import OPENROUTER_MAX_TOKENS
+
+        self.assertGreaterEqual(OPENROUTER_MAX_TOKENS, 256)
+        self.assertLessEqual(OPENROUTER_MAX_TOKENS, 1100)
+
     def test_groq_tpm_limit_skips_short_retry(self):
         from services.llm_service import _erro_transitorio
 
