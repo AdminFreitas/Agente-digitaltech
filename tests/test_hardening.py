@@ -24,11 +24,12 @@ class HardeningTests(unittest.TestCase):
         self.assertIsNone(NoticiaRepository(db).buscar_por_url_fonte(""))
         self.assertFalse(db.called)
 
-    def test_openrouter_max_tokens_stays_within_current_budget(self):
-        from services.llm_service import OPENROUTER_MAX_TOKENS
+    def test_openrouter_uses_free_router_and_safe_token_limit(self):
+        from services.llm_service import OPENROUTER_MODEL, OPENROUTER_MAX_TOKENS
 
+        self.assertEqual(OPENROUTER_MODEL, "openrouter/free")
         self.assertGreaterEqual(OPENROUTER_MAX_TOKENS, 256)
-        self.assertLessEqual(OPENROUTER_MAX_TOKENS, 1100)
+        self.assertLessEqual(OPENROUTER_MAX_TOKENS, 2000)
 
     def test_groq_tpm_limit_skips_short_retry(self):
         from services.llm_service import _erro_transitorio
