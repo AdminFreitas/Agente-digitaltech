@@ -250,7 +250,7 @@ class NoticiaRepository:
     def publicar(self, noticia_id: int) -> None:
         """Muda o status de uma notícia existente para 'publicado'."""
         self.db.execute(
-            text("UPDATE noticias SET status = 'publicado', atualizado_em = NOW() WHERE id = :id"),
+            text("UPDATE noticias SET status = 'publicado', publicado_github_em = NOW(), atualizado_em = NOW() WHERE id = :id"),
             {"id": noticia_id},
         )
         self.db.commit()
