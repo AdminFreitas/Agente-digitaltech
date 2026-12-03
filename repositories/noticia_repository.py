@@ -265,6 +265,20 @@ class NoticiaRepository:
             text("SELECT * FROM noticias WHERE slug = :slug"), {"slug": slug}
         ).fetchone()
 
+    def buscar_por_url_fonte(self, url_fonte: str):
+        """Evita reprocessar a mesma matéria RSS com título/slug reescritos."""
+        url = (url_fonte or "").strip()
+        if not url:
+            return None
+        return self.db.execute(
+            text(
+                "SELECT id, slug, status FROM noticias "
+                "WHERE url_fonte = :url_fonte "
+                "ORDER BY criado_em DESC LIMIT 1"
+            ),
+            {"url_fonte": url},
+        ).fetchone()
+
     def buscar_por_rss_guid(self, rss_guid: str):
         """Usado para checar duplicidade por GUID do RSS antes de gerar o
         texto todo de novo (mais barato que checar só por slug depois)."""
