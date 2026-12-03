@@ -50,7 +50,7 @@ env:
   KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
   MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-  OPENROUTER_MODEL: "openrouter/free"
+  OPENROUTER_MODEL: "google/gemma-4-26b-a4b-it:free"
   OPENROUTER_MAX_TOKENS: "1800"
 
   # Imagens e pesquisa
