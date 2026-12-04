@@ -1,7 +1,8 @@
 """
-Publicação isolada de um único artigo já publicado no LinkedIn.
+Publicação de um único artigo já publicado no LinkedIn.
 A cópia social e o link rastreável são montados a partir do artigo do Neon.
 """
+import re
 from urllib.parse import urlencode, quote
 
 from config.database import SessionLocal
@@ -16,31 +17,64 @@ SLUG_ARTIGO_INICIAL = (
 
 
 def _titulo_publicacao(artigo: dict) -> str:
-    """Prefere o H1 editorial quando o título de banco foi truncado."""
+    """Prefere o H1 editorial quando o título armazenado foi truncado."""
     for linha in (artigo.get("conteudo_md") or "").splitlines():
         if linha.startswith("# "):
             return linha[2:].strip()
     return artigo["titulo"].strip().rstrip(".")
 
 
+def _limpar_markdown(texto: str) -> str:
+    texto = re.sub(r"^#{1,6}\s*", "", texto, flags=re.MULTILINE)
+    texto = re.sub(r"^\s*[-*+]\s+", "", texto, flags=re.MULTILINE)
+    texto = re.sub(r"\*\*(.*?)\*\*", r"\1", texto)
+    texto = re.sub(r"\*(.*?)\*", r"\1", texto)
+    texto = texto.replace(chr(96), "")
+    texto = re.sub(r"\[(.*?)\]\((.*?)\)", r"\1", texto)
+    texto = re.sub(r"\n{3,}", "\n\n", texto)
+    return texto.strip()
+
+
+def _extrair_intro(conteudo_md: str, limite: int = 360) -> str:
+    """Extrai apenas o início editorial útil; nunca despeja o artigo inteiro."""
+    blocos = re.split(r"\n\s*\n", conteudo_md or "")
+    for bloco in blocos:
+        limpo = _limpar_markdown(bloco)
+        if not limpo or limpo.startswith("|"):
+            continue
+        if len(limpo) < 45:
+            continue
+        return limpo[:limite].rsplit(" ", 1)[0].rstrip(" ,;:") + ("…" if len(limpo) > limite else "")
+    return ""
+
+
 def _texto_social(artigo: dict) -> str:
-    """Adaptação editorial do artigo para o primeiro post nativo."""
+    """Copy curta e contextual, sem nova chamada a LLM nem consumo de quota Gemini."""
     if artigo["slug"] == SLUG_ARTIGO_INICIAL:
         return (
-            "Uma conta AWS pode continuar cobrando por recursos que já perderam sua utilidade.\n\n"
-            "Neste guia do DigitalTech, mostramos como padronizar tags de ciclo de vida "
-            "(Owner e TTL), validar dependências e combinar AWS Lambda com EventBridge "
-            "para identificar e remover recursos órfãos com critérios claros.\n\n"
-            "Esse controle ajuda a reduzir desperdício e manter a infraestrutura organizada. "
-            "A validação das dependências vem antes de qualquer remoção.\n\n"
-            "Como sua equipe identifica e trata recursos esquecidos na nuvem?\n\n"
-            "Acesse o DigitalTech para explorar outros guias práticos de tecnologia e siga "
-            "o perfil para acompanhar as próximas publicações.\n\n"
-            "#AWS #CloudComputing #FinOps"
+            "Recursos esquecidos na AWS podem continuar gerando custos mesmo quando "
+            "já não entregam valor.\n\n"
+            "O guia mostra como combinar tags Owner e TTL com AWS Lambda e EventBridge "
+            "para localizar recursos candidatos à remoção e aplicar critérios de ciclo "
+            "de vida antes de qualquer exclusão.\n\n"
+            "A ideia é reduzir desperdício sem remover recursos que ainda tenham "
+            "dependências importantes.\n\n"
+            "Como sua equipe controla recursos sem uso na nuvem?\n\n"
+            "Acesse o DigitalTech para conhecer outros guias práticos e siga o perfil "
+            "para acompanhar as próximas publicações.\n\n"
+            "#AWS #FinOps #CloudComputing"
         )
 
-    # Para artigos futuros, mantém o conteúdo editorial original como fonte.
-    return artigo.get("conteudo_md") or artigo.get("resumo") or ""
+    intro = _extrair_intro(artigo.get("conteudo_md") or "")
+    partes = []
+    if intro:
+        partes.append(intro)
+    partes.append(
+        "No DigitalTech você encontra outros conteúdos práticos sobre tecnologia. "
+        "Acesse o site e siga o perfil para acompanhar os próximos artigos."
+    )
+    partes.append("#Tecnologia #Desenvolvimento")
+    return "\n\n".join(partes)
 
 
 def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
@@ -88,13 +122,12 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             imagem_url=artigo["imagem_url"],
             imagem_alt_text=artigo["imagem_alt"] or titulo,
         )
-        repo.marcar_publicado(
-            publicacao_id, resultado["post_id"], resultado["texto"]
-        )
-
         post_url = (
             "https://www.linkedin.com/feed/update/"
             + quote(resultado["post_id"], safe=":")
+        )
+        repo.marcar_publicado(
+            publicacao_id, resultado["post_id"], resultado["texto"], post_url
         )
         return {
             "ok": True,
