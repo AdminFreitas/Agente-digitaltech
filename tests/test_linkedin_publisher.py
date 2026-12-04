@@ -85,7 +85,7 @@ class LinkedInPublisherTests(unittest.TestCase):
              patch.object(publisher, "_fazer_upload_imagem", return_value="urn:li:image:456"), \
              patch.object(publisher, "_headers", return_value={}), \
              patch.object(publisher.requests, "post", return_value=FakeResponse()):
-            with self.assertRaisesRegex(RuntimeError, "resultado indeterminado"):
+            with self.assertRaisesRegex(RuntimeError, "Resultado indeterminado"):
                 publisher.publicar_post(
                     titulo="Título",
                     url="https://digitaltech.digital/artigos/exemplo",
