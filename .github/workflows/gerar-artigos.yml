@@ -67,6 +67,8 @@ env:
 
   # Redes sociais (mantidas para os módulos existentes)
   LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+  LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
+  LINKEDIN_API_VERSION: "202611"
   LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
   EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
   WHATSAPP_ACCESS_TOKEN: ${{ secrets.WHATSAPP_ACCESS_TOKEN }}
