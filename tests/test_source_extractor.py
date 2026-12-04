@@ -57,5 +57,44 @@ class SourceExtractorTests(unittest.TestCase):
         self.assertEqual(result["erro_extracao"], "conteudo_principal_nao_identificado")
 
 
+    def test_http_download_uses_validated_ip_and_original_tls_hostname(self):
+        from unittest.mock import Mock
+
+        records = [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("93.184.216.34", 443))
+        ]
+        raw_socket = Mock()
+        tls_socket = Mock()
+        context = Mock()
+        context.wrap_socket.return_value = tls_socket
+
+        response = Mock()
+        response.status = 200
+        response.getheader.side_effect = lambda name, default=None: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Length": "4",
+        }.get(name, default)
+        response.headers.get_content_charset.return_value = "utf-8"
+        response.read.side_effect = [b"html", b""]
+
+        connection = Mock()
+        connection.getresponse.return_value = response
+
+        with patch.object(source_extractor.socket, "getaddrinfo", return_value=records) as resolver, \
+             patch.object(source_extractor.socket, "create_connection", return_value=raw_socket) as connector, \
+             patch.object(source_extractor.ssl, "create_default_context", return_value=context), \
+             patch.object(source_extractor.http.client, "HTTPSConnection", return_value=connection) as https:
+            html, final_url = source_extractor._baixar_html_seguro("https://example.com/article")
+
+        self.assertEqual(html, "html")
+        self.assertEqual(final_url, "https://example.com/article")
+        resolver.assert_called_once_with("example.com", 443, type=source_extractor.socket.SOCK_STREAM)
+        connector.assert_called_once_with(("93.184.216.34", 443), timeout=source_extractor.TIMEOUT_SECONDS)
+        context.wrap_socket.assert_called_once_with(raw_socket, server_hostname="example.com")
+        self.assertEqual(https.call_args.kwargs["host"], "example.com")
+        self.assertIs(connection.sock, tls_socket)
+        connection.close.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
