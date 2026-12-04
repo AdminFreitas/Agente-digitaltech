@@ -1,0 +1,44 @@
+# sociais/ — Distribuição automática de artigos do DigitalTech
+
+> Documentação normativa para o agente **Agente-digitaltech**. O agente DEVE ler e obedecer estes arquivos
+> antes de gerar ou publicar qualquer conteúdo em rede social.
+
+Última revisão geral: **2026-12-04**
+
+## Como ler os rótulos de confiança
+
+Todo fato nestes documentos recebe um rótulo. O agente **só pode tratar como regra obrigatória** o que for `[OFICIAL]`.
+
+| Rótulo | Significado |
+|---|---|
+| `[OFICIAL]` | Está escrito na documentação oficial da plataforma (fonte e data de leitura indicadas). |
+| `[PROJETO]` | Decisão do projeto DigitalTech (regra interna, obrigatória para o agente). |
+| `[BOA-PRÁTICA]` | Recomendação editorial comum, sem garantia da plataforma. |
+| `[HIPÓTESE]` | Algo plausível que o agente deve **testar** com métricas, nunca tratar como verdade. |
+| `[A-VALIDAR]` | Não foi confirmado numa fonte oficial nesta revisão. Confirmar antes de implementar. |
+
+## Índice
+
+| Arquivo | Conteúdo |
+|---|---|
+| `ESTRATEGIA-GERAL.md` | Objetivo, escopo, o que é possível e o que NÃO é (leitura obrigatória) |
+| `AUDITORIA-DO-REPOSITORIO.md` | O que o código atual faz de fato e os problemas encontrados |
+| `POLITICA-GLOBAL-DE-SEGURANCA.md` | Regras que valem para todas as redes (anti-bloqueio, anti-duplicação, kill switch) |
+| `FLUXO-DE-DISTRIBUICAO.md` | Pipeline do artigo à publicação, máquina de estados, quality gates automáticos |
+| `PADRAO-DE-CONTEUDO.md` | Como adaptar o artigo para cada rede, imagens, UTM, proibições |
+| `METRICAS-E-ANALISE.md` | O que medir, como o agente aprende horários/formatos sem inventar |
+| `sql/001_social_distribuicao.sql` | Modelagem PostgreSQL (substitui `linkedin_shares` por tabela multi-rede) |
+| `<rede>/DIRETRIZES-E-POLITICAS.md` | Regras e limites da rede (evitar bloqueio) |
+| `<rede>/ALGORITMO-E-DISTRIBUICAO.md` | Como a rede entrega conteúdo, formatos, horários (o "SEO" da rede) |
+| `<rede>/API-E-AUTOMACAO.md` | API oficial, permissões, limites, viabilidade de publicação 100% automática |
+
+## Resumo de viabilidade (publicação 100% automática, sem aprovação humana)
+
+| Rede | Viável hoje? | Motivo central |
+|---|---|---|
+| LinkedIn | Sim (perfil pessoal) | `w_member_social` permite postar como membro; precisa trocar `article` por `image` post |
+| Facebook | Sim (Página) | Pages API publica foto + texto; precisa Página e token de Página |
+| Instagram | Sim (conta profissional própria) | Standard Access basta para conta própria |
+| X | Sim, com custo por post | API paga por uso; post com URL custa 13x mais que sem URL |
+| Pinterest | Sim, **após aprovar Standard access** | Em Trial os Pins ficam visíveis só ao criador |
+| TikTok | **Não, de forma oficial e pública** | Sem auditoria, só `SELF_ONLY`; ferramenta para contas próprias é "não aceitável" |
