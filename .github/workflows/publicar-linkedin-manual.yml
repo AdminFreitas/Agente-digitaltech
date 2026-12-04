@@ -36,7 +36,7 @@ jobs:
       - name: Checkout do código de publicação
         uses: actions/checkout@v4
         with:
-          ref: fix/linkedin-image-post
+          ref: ${{ github.ref }}
 
       - name: Configurar Python
         uses: actions/setup-python@v5
