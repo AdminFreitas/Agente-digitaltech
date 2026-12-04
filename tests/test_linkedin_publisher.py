@@ -103,5 +103,40 @@ class LinkedInPublisherTests(unittest.TestCase):
         self.assertEqual(resultado["erros"], [])
 
 
+    def test_payload_includes_editorial_markdown_as_plain_text(self):
+        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"):
+            payload = publisher.montar_payload_post(
+                titulo="Pipeline CI/CD com Docker imutável e Notary v2",
+                url="https://digitaltech.digital/artigos/exemplo",
+                resumo="Resumo editorial.",
+                image_urn="urn:li:image:456",
+                conteudo_md=(
+                    "## Imagens imutáveis\n\n"
+                    "Imagens Docker imutáveis garantem reprodutibilidade.\n\n"
+                    "A assinatura com **Notary v2** permite verificar artefatos."
+                ),
+            )
+
+        self.assertIn("Imagens imutáveis", payload["commentary"])
+        self.assertIn("Imagens Docker imutáveis garantem reprodutibilidade.", payload["commentary"])
+        self.assertIn("Notary v2", payload["commentary"])
+        self.assertNotIn("##", payload["commentary"])
+        self.assertIn("Leia o artigo completo:", payload["commentary"])
+
+    def test_payload_respects_linkedin_commentary_limit_and_preserves_link(self):
+        url = "https://digitaltech.digital/artigos/exemplo"
+        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"):
+            payload = publisher.montar_payload_post(
+                titulo="Título",
+                url=url,
+                resumo="Resumo",
+                image_urn="urn:li:image:456",
+                conteudo_md="Conteúdo editorial. " * 500,
+            )
+
+        self.assertLessEqual(len(payload["commentary"]), publisher.MAX_COMMENTARY_CHARS)
+        self.assertIn(url, payload["commentary"])
+
+
 if __name__ == "__main__":
     unittest.main()
