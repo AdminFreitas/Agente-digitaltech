@@ -137,7 +137,7 @@ def _markdown_para_texto(conteudo_md: str) -> str:
     )
     parser = _TextoHTML()
     parser.feed(html)
-    texto = parser.text()
+    texto = parser.texto()
     texto = re.sub(r"\n{3,}", "\n\n", texto)
     return texto.strip()
 
