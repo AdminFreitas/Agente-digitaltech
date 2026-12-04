@@ -41,4 +41,4 @@ Todo fato nestes documentos recebe um rótulo. O agente **só pode tratar como r
 | Instagram | Sim (conta profissional própria) | Standard Access basta para conta própria |
 | X | Sim, com custo por post | API paga por uso; post com URL custa 13x mais que sem URL |
 | Pinterest | Sim, **após aprovar Standard access** | Em Trial os Pins ficam visíveis só ao criador |
-| TikTok | **Não, de forma oficial e pública** | Sem auditoria, só `SELF_ONLY`; ferramenta para contas próprias é "não aceitável" |
+| TikTok | **Não como rotina pública 100% autônoma no estado atual** | Sem auditoria, Direct Post fica privado; o fluxo exige consentimento explícito do criador. Fotos e vídeos são suportados após cumprir os requisitos oficiais. |
