@@ -27,7 +27,7 @@ Portanto, não foi copiado outro agregador completo nem outro publicador social.
 - Uso: extrair texto principal e metadados da URL original após o candidato passar pelas verificações de duplicidade.
 - Não grava texto extraído no Neon.
 - Se a extração falhar, o pipeline continua usando o resumo RSS.
-- O download tem limites de tamanho, timeout, redirecionamentos controlados e bloqueio de endereços locais/privados.
+- O download tem limites de tamanho, timeout, redirecionamentos controlados e bloqueio de endereços locais/privados. O socket conecta diretamente ao IP público validado, mantendo o hostname original para o cabeçalho Host e a validação TLS; isso evita uma segunda resolução DNS no momento da conexão.
 
 ### Agent Skills editoriais
 
