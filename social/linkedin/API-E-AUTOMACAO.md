@@ -57,6 +57,12 @@ Para publicar com token já emitido, são obrigatórios:
 
 A permissão de escrita para perfil pessoal é `w_member_social`. A permissão de leitura `r_member_social` é restrita e não deve ser presumida.
 
+## Frequência operacional do projeto
+
+- O limite interno do LinkedIn é **2 posts por dia**, alinhado às duas janelas diárias atuais de publicação de artigos do agente.
+- As janelas do agente estão separadas por aproximadamente oito horas; o limite é uma decisão operacional do DigitalTech, não uma cota oficial do LinkedIn.
+- O repositório de publicações impede duplicidade por artigo/conta e serializa as reservas para respeitar o teto.
+
 ## Resposta e falhas
 
 - Sucesso esperado: HTTP 201 e header `x-restli-id`.
