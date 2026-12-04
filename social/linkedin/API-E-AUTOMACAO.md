@@ -1,60 +1,91 @@
 # LinkedIn — API e automação
 
-## Viabilidade de publicação 100% automática: SIM (perfil pessoal) `[OFICIAL]`
-`w_member_social` permite postar em nome do membro autenticado; posts de imagem são suportados
-(Posts API, learn.microsoft.com, atualizada 13/05/2026).
+## Formato de publicação adotado
 
-## Correção do problema original
-Hoje: `content.article` + `thumbnail` → cartão de link pequeno. A doc diz que no article post a API
-**não faz scraping da URL**; o parceiro informa `thumbnail`, `title` e `description`.
+O agente publica artigos como **posts de imagem nativa**, não como cartões de artigo.
 
-Mudar para **post de imagem**: upload (Images API, já implementado em `_fazer_upload_imagem`) e
-publicar com `content.media` + link no `commentary`:
+Fluxo implementado em `social/linkedin/publisher.py`:
+
+1. Baixa a imagem de destaque do artigo.
+2. Converte formatos não suportados para PNG quando possível.
+3. Inicializa o upload pela Images API.
+4. Envia os bytes da imagem e recebe um `urn:li:image:{id}`.
+5. Cria o post pela Posts API usando `content.media.id`.
+6. Inclui título, resumo e URL completa do artigo em `commentary`.
+
+Payload de referência:
 
 ```json
 {
   "author": "urn:li:person:XXXX",
-  "commentary": "<gancho>\n\n<pontos>\n\nLeia: https://digitaltech.digital/artigos/<slug>?utm_source=linkedin&...",
+  "commentary": "Título\n\nResumo\n\nLeia o artigo completo: https://digitaltech.digital/artigos/slug",
   "visibility": "PUBLIC",
-  "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
-  "content": {"media": {"id": "urn:li:image:XXXX"}},
+  "distribution": {
+    "feedDistribution": "MAIN_FEED",
+    "targetEntities": [],
+    "thirdPartyDistributionChannels": []
+  },
+  "content": {
+    "media": {
+      "id": "urn:li:image:XXXX",
+      "altText": "Descrição acessível da imagem"
+    }
+  },
   "lifecycleState": "PUBLISHED",
   "isReshareDisabledByAuthor": false
 }
 ```
-- A doc mostra `content.media.id` no exemplo de vídeo e diz que post de imagem usa o `urn:li:image:{id}`
-  da Images API. O exemplo exato de imagem e o campo de texto alternativo (`altText`): `[A-VALIDAR]` no schema
-  (post-api-schema). **Teste com um post real antes de ativar.**
-- Sucesso: **201** + header `x-restli-id` com o ID do post. `[OFICIAL]`
-- Caracteres especiais no `commentary` seguem o formato "little text": `[A-VALIDAR]`.
 
-## URGENTE: versão da API `[OFICIAL]`
-O código usa `LINKEDIN_API_VERSION = "202601"`; a doc avisa que será **desativada em 15/01/2027**.
-Migrar para versão atual (`YYYYMM`) e retestar upload + post.
+O campo `altText` é opcional. O payload é montado por `montar_payload_post()`, que pode ser testado sem chamadas externas.
+
+## Versão da API
+
+A configuração padrão do projeto é `LINKEDIN_API_VERSION=202611`, configurável por variável de ambiente.
+
+- A versão `202601` será desativada em 15/01/2027.
+- A versão `202611` consta como ativa na tabela oficial de migrações e tem sunset em 16/11/2027.
+- Toda chamada versionada envia `LinkedIn-Version` e `X-Restli-Protocol-Version: 2.0.0`.
 
 ## Autenticação
-- OAuth 2.0 3-legged; guardar expiração do token e alertar antes (validade exata `[A-VALIDAR]`).
-- `LINKEDIN_PERSON_URN` obrigatório (`urn:li:person:{id}`).
-- `r_member_social` é **restrito** (só usuários aprovados) `[OFICIAL]` → métricas do post podem não estar
-  disponíveis; planejar medição por UTM/analytics do site (ver `../METRICAS-E-ANALISE.md`).
 
-## Limites e erros `[OFICIAL]`
-| HTTP | Significado | Ação do agente |
-|---|---|---|
-| 400 | URN/campo inválido, texto longo | `erro_permanente` |
-| 401 | Token vazio/expirado | circuit breaker |
-| 403 | Permissão insuficiente | circuit breaker |
-| 409 | Conflito de escrita | retry |
-| 429 | Limite excedido | backoff |
-| 5xx | Falha do LinkedIn | retry + reconciliação |
+Para publicar com token já emitido, são obrigatórios:
 
-Cotas numéricas: `[A-VALIDAR]` no portal do desenvolvedor. Teto do projeto: 1 post/dia.
+- `LINKEDIN_ACCESS_TOKEN`
+- `LINKEDIN_PERSON_URN`, no formato `urn:li:person:{id}`
+
+`LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` e `LINKEDIN_REDIRECT_URI` pertencem ao fluxo OAuth e não são exigidos em cada publicação quando o access token já existe.
+
+A permissão de escrita para perfil pessoal é `w_member_social`. A permissão de leitura `r_member_social` é restrita e não deve ser presumida.
+
+## Resposta e falhas
+
+- Sucesso esperado: HTTP 201 e header `x-restli-id`.
+- Se houver resposta 2xx sem `x-restli-id`, o publisher sinaliza resultado indeterminado. Não tratar como publicação confirmada; verificar a conta antes de tentar novamente.
+- 401/403: verificar token e permissões.
+- 429: respeitar limites e aplicar backoff.
+- 5xx: tratar como falha externa; reconciliar antes de repetir para evitar duplicidade.
+
+## Dependências
+
+O publisher usa `requests` para HTTP e `Pillow` para conversão de imagens não suportadas diretamente.
 
 ## Testes
-- Unitário: montagem do payload (sem rede).
-- Integração: 1 post de teste e remoção via `DELETE /rest/posts/{urn}` (204).
-- Falhas: imagem inexistente, WebP (já convertido), texto longo, 401, 429, queda após o 201.
 
-## Fontes
-learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api (2026-12-04) ·
-news.linkedin.com/2026/ImprovingTheFeed (2026-12-04)
+`tests/test_linkedin_publisher.py` cobre:
+
+- Estrutura de post de imagem nativa (`content.media`).
+- Presença do link do artigo no texto.
+- Validação de título, URL e Image URN.
+- Resposta da API com `x-restli-id`.
+- Resposta 2xx sem identificador externo.
+- Validação de configuração com token existente, sem exigir credenciais OAuth.
+
+Os testes não publicam conteúdo real. A publicação real permanece desativada até validar credenciais, Person URN e permissões.
+
+## Fontes oficiais
+
+- Posts API: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api
+- Images API: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/community-management/shares/images-api
+- Post API Schema: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/post-api-schema
+- Versioning: https://learn.microsoft.com/en-us/linkedin/marketing/versioning
+- Migration status: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/migrations
