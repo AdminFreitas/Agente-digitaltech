@@ -61,7 +61,7 @@ class SourceExtractorTests(unittest.TestCase):
         from unittest.mock import Mock
 
         records = [
-            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("93.184.216.34", 443))
+            (source_extractor.socket.AF_INET, source_extractor.socket.SOCK_STREAM, source_extractor.socket.IPPROTO_TCP, "", ("93.184.216.34", 443))
         ]
         raw_socket = Mock()
         tls_socket = Mock()
