@@ -1,19 +1,8 @@
 name: Testes do publicador LinkedIn
 
 on:
-  push:
-    branches:
-      - fix/linkedin-image-post
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "social/linkedin/**"
-      - "repositories/social_publication_repository.py"
-      - "social/social_service.py"
-      - "tests/test_linkedin_publisher.py"
-      - "requirements.txt"
-      - ".github/workflows/test-linkedin.yml"
+  # Execução somente sob demanda; não iniciar baterias de teste a cada push/PR.
+  workflow_dispatch:
 
 permissions:
   contents: read
