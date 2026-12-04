@@ -41,7 +41,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             imagem_url=artigo["imagem_url"],
             imagem_alt_text=artigo["imagem_alt"] or artigo["titulo"],
         )
-        texto_publicado = "\\n\\n".join(
+        texto_publicado = "\n\n".join(
             parte for parte in (
                 artigo["titulo"], artigo["resumo"], artigo["conteudo_md"], url_artigo
             ) if parte
