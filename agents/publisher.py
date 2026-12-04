@@ -103,7 +103,9 @@ def publicar(db, artigo_id: int) -> dict:
 
     Levanta ValueError se o artigo não existir, já estiver publicado,
     ou não possuir campos essenciais. Deixa subir qualquer erro do
-    GitHub sem marcar como publicado.
+    GitHub sem marcar como publicado. Depois de confirmar a publicação
+    no site e no Neon, dispara a distribuição social. Falhas sociais
+    ficam registradas e não revertem o artigo já publicado.
     """
     repo = ArtigoRepository(db)
     artigo_db = repo.buscar_por_id(artigo_id)
@@ -178,12 +180,35 @@ def publicar(db, artigo_id: int) -> dict:
     resultado_github = publicar_no_github(artigo, imagem)
     repo.publicar(artigo_id)
 
+    # A distribuição social só começa depois de o artigo estar publicado
+    # no site e com status='publicado' confirmado no Neon. Uma falha de
+    # rede social não desfaz nem invalida a publicação do artigo.
+    distribuicao_social = {}
+    try:
+        from social.social_service import publicar_artigo_linkedin
+
+        distribuicao_social["linkedin"] = publicar_artigo_linkedin(artigo_id)
+    except Exception as erro:
+        # O publicador registra erro/requer_conferencia em social_publicacoes
+        # sempre que já conseguiu reservar a publicação.
+        distribuicao_social["linkedin"] = {
+            "ok": False,
+            "status": "pendente_ou_erro",
+            "mensagem": str(erro)[:1000],
+        }
+        print(
+            f"[SOCIAL][LinkedIn] Artigo {artigo_id} já está publicado no site, "
+            f"mas a distribuição falhou: {erro}",
+            flush=True,
+        )
+
     return {
         "id": artigo_id,
         "slug": artigo["slug"],
         "status": "publicado",
         "github_url": resultado_github["github_url"],
         "blog_url": resultado_github["blog_url"],
+        "distribuicao_social": distribuicao_social,
     }
 
 
