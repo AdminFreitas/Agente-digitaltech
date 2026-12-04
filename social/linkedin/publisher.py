@@ -1,17 +1,12 @@
 """
-publisher.py — Publicador de posts com imagem no LinkedIn.
-
-Responsabilidade:
-- Baixar e preparar a imagem de destaque do artigo.
-- Enviar a imagem para a Images API.
-- Criar um post de imagem pela Posts API.
-- Inserir o link do artigo no texto da publicação.
-
-Este módulo não gera artigos, não grava no banco e não agenda publicações.
+Publicador de posts com imagem nativa no LinkedIn.
+O módulo não acessa banco de dados nem agenda publicações.
 """
-
 import io
+import re
+from html.parser import HTMLParser
 
+import markdown
 import requests
 from PIL import Image
 
@@ -23,12 +18,12 @@ from .config import (
     validar_configuracao,
 )
 
+MAX_COMMENTARY_CHARS = 3000
+
 
 def _headers() -> dict:
-    """Headers exigidos pelos endpoints versionados do LinkedIn."""
     if not LINKEDIN_ACCESS_TOKEN:
         raise RuntimeError("LINKEDIN_ACCESS_TOKEN não configurado.")
-
     return {
         "Authorization": f"Bearer {LINKEDIN_ACCESS_TOKEN}",
         "Content-Type": "application/json",
@@ -37,28 +32,20 @@ def _headers() -> dict:
     }
 
 
-def _preparar_imagem(
-    conteudo: bytes,
-    content_type: str,
-) -> tuple[bytes, str]:
-    """Mantém JPG/PNG/GIF e converte formatos não suportados para PNG."""
+def _preparar_imagem(conteudo: bytes, content_type: str) -> tuple[bytes, str]:
     content_type = (content_type or "").lower().split(";")[0].strip()
-
-    formatos_suportados = {
+    suportados = {
         "image/jpeg": "image/jpeg",
         "image/jpg": "image/jpeg",
         "image/png": "image/png",
         "image/gif": "image/gif",
     }
-
-    if content_type in formatos_suportados:
-        return conteudo, formatos_suportados[content_type]
-
+    if content_type in suportados:
+        return conteudo, suportados[content_type]
     try:
         with Image.open(io.BytesIO(conteudo)) as imagem:
             if imagem.mode not in ("RGB", "RGBA"):
                 imagem = imagem.convert("RGBA")
-
             buffer = io.BytesIO()
             imagem.save(buffer, format="PNG")
             return buffer.getvalue(), "image/png"
@@ -69,10 +56,8 @@ def _preparar_imagem(
 
 
 def _fazer_upload_imagem(url_imagem: str) -> str:
-    """Envia a imagem pública para o LinkedIn e retorna seu Image URN."""
     if not url_imagem or not url_imagem.strip():
         raise ValueError("O artigo não possui imagem de destaque.")
-
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
 
@@ -80,66 +65,77 @@ def _fazer_upload_imagem(url_imagem: str) -> str:
         imagem_response = requests.get(url_imagem.strip(), timeout=30)
         imagem_response.raise_for_status()
     except requests.RequestException as erro:
-        raise RuntimeError(
-            f"Não foi possível baixar a imagem do artigo: {erro}"
-        ) from erro
+        raise RuntimeError(f"Não foi possível baixar a imagem do artigo: {erro}") from erro
 
     imagem_bytes, content_type = _preparar_imagem(
-        imagem_response.content,
-        imagem_response.headers.get("Content-Type", ""),
+        imagem_response.content, imagem_response.headers.get("Content-Type", "")
     )
-
     endpoint = f"{LINKEDIN_API_BASE_URL}/rest/images?action=initializeUpload"
-    payload = {
-        "initializeUploadRequest": {
-            "owner": LINKEDIN_PERSON_URN,
-        }
-    }
-
     response = requests.post(
         endpoint,
         headers=_headers(),
-        json=payload,
+        json={"initializeUploadRequest": {"owner": LINKEDIN_PERSON_URN}},
         timeout=30,
     )
-
     if response.status_code != 200:
         try:
             detalhe = response.json()
         except ValueError:
             detalhe = response.text
         raise RuntimeError(
-            "Erro ao inicializar upload da imagem no LinkedIn. "
-            f"HTTP {response.status_code}: {detalhe}"
+            f"Erro ao inicializar upload da imagem no LinkedIn. HTTP {response.status_code}: {detalhe}"
         )
 
     try:
         dados = response.json()["value"]
-        upload_url = dados["uploadUrl"]
-        image_urn = dados["image"]
+        upload_url, image_urn = dados["uploadUrl"], dados["image"]
     except (KeyError, TypeError, ValueError) as erro:
         raise RuntimeError(
             f"Resposta inesperada da Images API do LinkedIn: {response.text}"
         ) from erro
 
     upload_response = requests.put(
-        upload_url,
-        headers={"Content-Type": content_type},
-        data=imagem_bytes,
-        timeout=60,
+        upload_url, headers={"Content-Type": content_type},
+        data=imagem_bytes, timeout=60,
     )
-
     if upload_response.status_code not in (200, 201):
         try:
             detalhe = upload_response.json()
         except ValueError:
             detalhe = upload_response.text
         raise RuntimeError(
-            "Erro ao enviar imagem para o LinkedIn. "
-            f"HTTP {upload_response.status_code}: {detalhe}"
+            f"Erro ao enviar imagem para o LinkedIn. HTTP {upload_response.status_code}: {detalhe}"
         )
-
     return image_urn
+
+
+class _TextoHTML(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.partes = []
+
+    def handle_data(self, data):
+        self.partes.append(data)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"p", "br", "li", "h1", "h2", "h3", "pre"}:
+            self.partes.append("\n")
+
+    def texto(self):
+        return "".join(self.partes)
+
+
+def _markdown_para_texto(conteudo_md: str) -> str:
+    if not conteudo_md or not conteudo_md.strip():
+        return ""
+    html = markdown.markdown(
+        conteudo_md, extensions=["fenced_code", "tables", "sane_lists"]
+    )
+    parser = _TextoHTML()
+    parser.feed(html)
+    texto = parser.text()
+    texto = re.sub(r"\\n{3,}", "\\n\\n", texto)
+    return texto.strip()
 
 
 def montar_payload_post(
@@ -148,8 +144,8 @@ def montar_payload_post(
     resumo: str,
     image_urn: str,
     image_alt_text: str | None = None,
+    conteudo_md: str = "",
 ) -> dict:
-    """Monta o payload de post de imagem sem fazer chamadas externas."""
     if not titulo or not titulo.strip():
         raise ValueError("O título não pode estar vazio.")
     if not url or not url.strip():
@@ -157,10 +153,22 @@ def montar_payload_post(
     if not image_urn or not image_urn.strip():
         raise ValueError("O Image URN não pode estar vazio.")
 
-    partes = [titulo.strip()]
+    link = f"Leia o artigo completo: {url.strip()}"
+    blocos = [titulo.strip()]
     if resumo and resumo.strip():
-        partes.append(resumo.strip())
-    partes.append(f"Leia o artigo completo: {url.strip()}")
+        blocos.append(resumo.strip())
+    editorial = _markdown_para_texto(conteudo_md)
+    if editorial:
+        blocos.append(editorial)
+
+    # O LinkedIn limita o commentary a 3.000 caracteres. Preserva título,
+    # resumo e link; o conteúdo editorial é truncado somente se necessário.
+    rodape = "\\n\\n" + link
+    cabecalho = "\\n\\n".join(blocos)
+    limite_corpo = MAX_COMMENTARY_CHARS - len(rodape)
+    if len(cabecalho) > limite_corpo:
+        cabecalho = cabecalho[:limite_corpo - 1].rstrip() + "…"
+    commentary = cabecalho + rodape
 
     media = {"id": image_urn.strip()}
     if image_alt_text and image_alt_text.strip():
@@ -168,7 +176,7 @@ def montar_payload_post(
 
     return {
         "author": LINKEDIN_PERSON_URN,
-        "commentary": "\n\n".join(partes),
+        "commentary": commentary,
         "visibility": "PUBLIC",
         "distribution": {
             "feedDistribution": "MAIN_FEED",
@@ -187,27 +195,20 @@ def publicar_post(
     resumo: str = "",
     imagem_url: str | None = None,
     imagem_alt_text: str | None = None,
+    conteudo_md: str = "",
 ) -> dict:
-    """Publica um artigo como post de imagem nativa no LinkedIn."""
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
 
     image_urn = _fazer_upload_imagem(imagem_url or "")
     payload = montar_payload_post(
-        titulo=titulo,
-        url=url,
-        resumo=resumo,
-        image_urn=image_urn,
-        image_alt_text=imagem_alt_text,
+        titulo=titulo, url=url, resumo=resumo, image_urn=image_urn,
+        image_alt_text=imagem_alt_text, conteudo_md=conteudo_md,
     )
-
     response = requests.post(
         f"{LINKEDIN_API_BASE_URL}/rest/posts",
-        headers=_headers(),
-        json=payload,
-        timeout=30,
+        headers=_headers(), json=payload, timeout=30,
     )
-
     if response.status_code not in (200, 201):
         try:
             detalhe = response.json()
@@ -219,24 +220,18 @@ def publicar_post(
 
     post_id = response.headers.get("x-restli-id")
     if not post_id:
-        # A API pode ter aceitado o post mesmo sem devolver o identificador.
-        # Não sinalizar sucesso evita registrar uma publicação sem ID externo.
         raise RuntimeError(
             "O LinkedIn respondeu com sucesso, mas não retornou x-restli-id. "
             "Resultado indeterminado: conferir a conta antes de tentar novamente."
         )
-
     return {
-        "ok": True,
-        "post_id": post_id,
-        "image_urn": image_urn,
+        "ok": True, "post_id": post_id, "image_urn": image_urn,
         "status_code": response.status_code,
         "mensagem": "Publicação criada no LinkedIn com sucesso.",
     }
 
 
 def testar_configuracao() -> dict:
-    """Retorna o estado da configuração sem realizar publicação."""
     resultado = validar_configuracao()
     return {
         "ok": resultado["ok"],
