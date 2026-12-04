@@ -1,5 +1,5 @@
 """
-Persistência do fluxo de publicação no LinkedIn em social_publicacoes.
+Persistência e limites operacionais do fluxo de publicação no LinkedIn.
 Não cria nem altera schema: depende da migração social/sql/001_social_distribuicao.sql.
 """
 from sqlalchemy import text
@@ -24,15 +24,22 @@ class SocialPublicationRepository:
         imagem_url: str,
         url_com_utm: str | None = None,
     ) -> int:
-        rede_id = self.db.execute(text("""
-            SELECT id FROM social_redes
+        # O lock na rede serializa reservas, evitando duas publicações
+        # simultâneas que ultrapassem o teto diário configurado.
+        rede = self.db.execute(text("""
+            SELECT id, teto_diario
+            FROM social_redes
             WHERE codigo = 'linkedin' AND ativa = TRUE
-        """)).scalar()
-        if rede_id is None:
+            FOR UPDATE
+        """)).mappings().first()
+        if rede is None:
             raise RuntimeError(
                 "LinkedIn não está habilitado em social_redes. "
                 "Confirme a ativação da rede antes de publicar."
             )
+
+        rede_id = rede["id"]
+        teto_diario = int(rede["teto_diario"])
 
         existente = self.db.execute(text("""
             SELECT id, estado FROM social_publicacoes
@@ -45,12 +52,32 @@ class SocialPublicationRepository:
             "conta_destino": conta_destino,
         }).mappings().first()
 
+        # Registros em erro temporário podem ser retomados. Publicações
+        # enviadas, publicadas ou ambíguas não podem ser duplicadas.
+        if existente and existente["estado"] not in ("erro_temporario",):
+            raise RuntimeError(
+                f"Publicação já registrada para este artigo "
+                f"(estado={existente['estado']}); não será duplicada."
+            )
+
+        enviados_hoje = self.db.execute(text("""
+            SELECT COUNT(*)
+            FROM social_publicacoes
+            WHERE rede_id = :rede_id
+              AND conta_destino = :conta_destino
+              AND enviado_em >= date_trunc('day', NOW())
+              AND estado IN ('enviando', 'publicado', 'requer_conferencia')
+        """), {
+            "rede_id": rede_id,
+            "conta_destino": conta_destino,
+        }).scalar_one()
+
+        if teto_diario <= 0 or int(enviados_hoje) >= teto_diario:
+            raise RuntimeError(
+                f"Teto diário do LinkedIn atingido ({teto_diario} publicação(ões))."
+            )
+
         if existente:
-            if existente["estado"] not in ("erro_temporario",):
-                raise RuntimeError(
-                    f"Publicação já registrada para este artigo "
-                    f"(estado={existente['estado']}); não será duplicada."
-                )
             publicacao_id = existente["id"]
             self.db.execute(text("""
                 UPDATE social_publicacoes
@@ -84,14 +111,26 @@ class SocialPublicationRepository:
         self.db.commit()
         return publicacao_id
 
-    def marcar_publicado(self, publicacao_id: int, post_id: str, texto: str) -> None:
+    def marcar_publicado(
+        self,
+        publicacao_id: int,
+        post_id: str,
+        texto: str,
+        post_url: str | None = None,
+    ) -> None:
         self.db.execute(text("""
             UPDATE social_publicacoes
             SET estado = 'publicado', post_id_externo = :post_id,
-                texto = :texto, enviado_em = NOW(), publicado_em = NOW(),
+                url_post = :post_url, texto = :texto,
+                enviado_em = NOW(), publicado_em = NOW(),
                 mensagem_erro = NULL, atualizado_em = NOW()
             WHERE id = :id
-        """), {"post_id": post_id, "texto": texto, "id": publicacao_id})
+        """), {
+            "post_id": post_id,
+            "post_url": post_url,
+            "texto": texto,
+            "id": publicacao_id,
+        })
         self.db.commit()
 
     def marcar_erro(self, publicacao_id: int, mensagem: str) -> None:
