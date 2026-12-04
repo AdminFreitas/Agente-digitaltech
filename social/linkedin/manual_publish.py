@@ -4,7 +4,7 @@ Publicação isolada de um único artigo no LinkedIn.
 from config.database import SessionLocal
 from repositories.social_publication_repository import SocialPublicationRepository
 from social.linkedin.config import LINKEDIN_PERSON_URN
-from social.linkedin.publisher import publicar_post
+from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
 
 
 def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
@@ -41,13 +41,8 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             imagem_url=artigo["imagem_url"],
             imagem_alt_text=artigo["imagem_alt"] or artigo["titulo"],
         )
-        texto_publicado = "\n\n".join(
-            parte for parte in (
-                artigo["titulo"], artigo["resumo"], artigo["conteudo_md"], url_artigo
-            ) if parte
-        )
         repo.marcar_publicado(
-            publicacao_id, resultado["post_id"], texto_publicado
+            publicacao_id, resultado["post_id"], resultado["texto"]
         )
         return {
             "ok": True,
@@ -56,6 +51,10 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             "post_id": resultado["post_id"],
             "image_urn": resultado["image_urn"],
         }
+    except ResultadoPublicacaoIndeterminado as erro:
+        if publicacao_id is not None:
+            repo.marcar_requer_conferencia(publicacao_id, str(erro))
+        raise
     except Exception as erro:
         if publicacao_id is not None:
             repo.marcar_erro(publicacao_id, str(erro))
