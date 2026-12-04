@@ -1,5 +1,5 @@
 """
-Persistência exclusiva do fluxo de publicação no LinkedIn em social_publicacoes.
+Persistência do fluxo de publicação no LinkedIn em social_publicacoes.
 Não cria nem altera schema: depende da migração social/sql/001_social_distribuicao.sql.
 """
 from sqlalchemy import text
@@ -17,7 +17,13 @@ class SocialPublicationRepository:
             WHERE id = :artigo_id AND status = 'publicado'
         """), {"artigo_id": artigo_id}).mappings().first()
 
-    def reservar_linkedin(self, artigo_id: int, conta_destino: str, imagem_url: str) -> int:
+    def reservar_linkedin(
+        self,
+        artigo_id: int,
+        conta_destino: str,
+        imagem_url: str,
+        url_com_utm: str | None = None,
+    ) -> int:
         rede_id = self.db.execute(text("""
             SELECT id FROM social_redes
             WHERE codigo = 'linkedin' AND ativa = TRUE
@@ -25,7 +31,7 @@ class SocialPublicationRepository:
         if rede_id is None:
             raise RuntimeError(
                 "LinkedIn não está habilitado em social_redes. "
-                "Confirme a migração e a ativação da rede antes de publicar."
+                "Confirme a ativação da rede antes de publicar."
             )
 
         existente = self.db.execute(text("""
@@ -49,23 +55,30 @@ class SocialPublicationRepository:
             self.db.execute(text("""
                 UPDATE social_publicacoes
                 SET estado = 'enviando', tentativas = tentativas + 1,
-                    mensagem_erro = NULL, enviado_em = NOW(), atualizado_em = NOW()
+                    mensagem_erro = NULL, imagem_url_final = :imagem_url,
+                    url_com_utm = :url_com_utm,
+                    enviado_em = NOW(), atualizado_em = NOW()
                 WHERE id = :id
-            """), {"id": publicacao_id})
+            """), {
+                "id": publicacao_id,
+                "imagem_url": imagem_url,
+                "url_com_utm": url_com_utm,
+            })
         else:
             publicacao_id = self.db.execute(text("""
                 INSERT INTO social_publicacoes
                     (artigo_id, rede_id, conta_destino, versao_conteudo,
-                     estado, imagem_url_final, tentativas, enviado_em)
+                     estado, imagem_url_final, url_com_utm, tentativas, enviado_em)
                 VALUES
                     (:artigo_id, :rede_id, :conta_destino, 1,
-                     'enviando', :imagem_url, 1, NOW())
+                     'enviando', :imagem_url, :url_com_utm, 1, NOW())
                 RETURNING id
             """), {
                 "artigo_id": artigo_id,
                 "rede_id": rede_id,
                 "conta_destino": conta_destino,
                 "imagem_url": imagem_url,
+                "url_com_utm": url_com_utm,
             }).scalar_one()
 
         self.db.commit()
@@ -78,7 +91,7 @@ class SocialPublicationRepository:
                 texto = :texto, enviado_em = NOW(), publicado_em = NOW(),
                 mensagem_erro = NULL, atualizado_em = NOW()
             WHERE id = :id
-        """), {"id": publicacao_id, "post_id": post_id, "texto": texto})
+        """), {"post_id": post_id, "texto": texto, "id": publicacao_id})
         self.db.commit()
 
     def marcar_erro(self, publicacao_id: int, mensagem: str) -> None:
