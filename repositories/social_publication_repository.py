@@ -1,0 +1,91 @@
+"""
+Persistência exclusiva do fluxo de publicação no LinkedIn em social_publicacoes.
+Não cria nem altera schema: depende da migração social/sql/001_social_distribuicao.sql.
+"""
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+
+class SocialPublicationRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def buscar_artigo(self, artigo_id: int):
+        return self.db.execute(text("""
+            SELECT id, titulo, slug, resumo, conteudo_md, imagem_url, imagem_alt
+            FROM artigos
+            WHERE id = :artigo_id AND status = 'publicado'
+        """), {"artigo_id": artigo_id}).mappings().first()
+
+    def reservar_linkedin(self, artigo_id: int, conta_destino: str, imagem_url: str) -> int:
+        rede_id = self.db.execute(text("""
+            SELECT id FROM social_redes
+            WHERE codigo = 'linkedin' AND ativa = TRUE
+        """)).scalar()
+        if rede_id is None:
+            raise RuntimeError(
+                "LinkedIn não está habilitado em social_redes. "
+                "Confirme a migração e a ativação da rede antes de publicar."
+            )
+
+        existente = self.db.execute(text("""
+            SELECT id, estado FROM social_publicacoes
+            WHERE artigo_id = :artigo_id AND rede_id = :rede_id
+              AND conta_destino = :conta_destino AND versao_conteudo = 1
+            FOR UPDATE
+        """), {
+            "artigo_id": artigo_id,
+            "rede_id": rede_id,
+            "conta_destino": conta_destino,
+        }).mappings().first()
+
+        if existente:
+            if existente["estado"] not in ("erro_temporario",):
+                raise RuntimeError(
+                    f"Publicação já registrada para este artigo "
+                    f"(estado={existente['estado']}); não será duplicada."
+                )
+            publicacao_id = existente["id"]
+            self.db.execute(text("""
+                UPDATE social_publicacoes
+                SET estado = 'enviando', tentativas = tentativas + 1,
+                    mensagem_erro = NULL, enviado_em = NOW(), atualizado_em = NOW()
+                WHERE id = :id
+            """), {"id": publicacao_id})
+        else:
+            publicacao_id = self.db.execute(text("""
+                INSERT INTO social_publicacoes
+                    (artigo_id, rede_id, conta_destino, versao_conteudo,
+                     estado, imagem_url_final, tentativas, enviado_em)
+                VALUES
+                    (:artigo_id, :rede_id, :conta_destino, 1,
+                     'enviando', :imagem_url, 1, NOW())
+                RETURNING id
+            """), {
+                "artigo_id": artigo_id,
+                "rede_id": rede_id,
+                "conta_destino": conta_destino,
+                "imagem_url": imagem_url,
+            }).scalar_one()
+
+        self.db.commit()
+        return publicacao_id
+
+    def marcar_publicado(self, publicacao_id: int, post_id: str, texto: str) -> None:
+        self.db.execute(text("""
+            UPDATE social_publicacoes
+            SET estado = 'publicado', post_id_externo = :post_id,
+                texto = :texto, enviado_em = NOW(), publicado_em = NOW(),
+                mensagem_erro = NULL, atualizado_em = NOW()
+            WHERE id = :id
+        """), {"id": publicacao_id, "post_id": post_id, "texto": texto})
+        self.db.commit()
+
+    def marcar_erro(self, publicacao_id: int, mensagem: str) -> None:
+        self.db.execute(text("""
+            UPDATE social_publicacoes
+            SET estado = 'erro_temporario', mensagem_erro = :mensagem,
+                atualizado_em = NOW()
+            WHERE id = :id AND estado = 'enviando'
+        """), {"id": publicacao_id, "mensagem": mensagem[:4000]})
+        self.db.commit()
