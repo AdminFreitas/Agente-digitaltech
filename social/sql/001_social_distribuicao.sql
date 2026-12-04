@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS social_auditoria (
 );
 
 INSERT INTO social_redes (codigo, ativa, teto_diario) VALUES
-  ('linkedin',  FALSE, 1), ('facebook', FALSE, 2), ('instagram', FALSE, 1),
+  ('linkedin',  FALSE, 2), ('facebook', FALSE, 2), ('instagram', FALSE, 1),
   ('x',         FALSE, 3), ('pinterest',FALSE, 3), ('tiktok',    FALSE, 0)
 ON CONFLICT (codigo) DO NOTHING;
 
