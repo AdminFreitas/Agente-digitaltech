@@ -21,6 +21,10 @@ from .config import (
 MAX_COMMENTARY_CHARS = 3000
 
 
+class ResultadoPublicacaoIndeterminado(RuntimeError):
+    """A API pode ter aceitado o post; exige conferência antes de retry."""
+
+
 def _headers() -> dict:
     if not LINKEDIN_ACCESS_TOKEN:
         raise RuntimeError("LINKEDIN_ACCESS_TOKEN não configurado.")
@@ -205,10 +209,21 @@ def publicar_post(
         titulo=titulo, url=url, resumo=resumo, image_urn=image_urn,
         image_alt_text=imagem_alt_text, conteudo_md=conteudo_md,
     )
-    response = requests.post(
-        f"{LINKEDIN_API_BASE_URL}/rest/posts",
-        headers=_headers(), json=payload, timeout=30,
-    )
+    try:
+        response = requests.post(
+            f"{LINKEDIN_API_BASE_URL}/rest/posts",
+            headers=_headers(), json=payload, timeout=30,
+        )
+    except requests.RequestException as erro:
+        raise ResultadoPublicacaoIndeterminado(
+            "Falha de comunicação durante a criação do post. "
+            "O resultado pode ser indeterminado; conferir o perfil antes de tentar novamente."
+        ) from erro
+    if response.status_code >= 500:
+        raise ResultadoPublicacaoIndeterminado(
+            f"LinkedIn retornou HTTP {response.status_code} ao criar o post; "
+            "conferir o perfil antes de tentar novamente."
+        )
     if response.status_code not in (200, 201):
         try:
             detalhe = response.json()
@@ -220,13 +235,14 @@ def publicar_post(
 
     post_id = response.headers.get("x-restli-id")
     if not post_id:
-        raise RuntimeError(
+        raise ResultadoPublicacaoIndeterminado(
             "O LinkedIn respondeu com sucesso, mas não retornou x-restli-id. "
             "Resultado indeterminado: conferir a conta antes de tentar novamente."
         )
     return {
         "ok": True, "post_id": post_id, "image_urn": image_urn,
         "status_code": response.status_code,
+        "texto": payload["commentary"],
         "mensagem": "Publicação criada no LinkedIn com sucesso.",
     }
 
