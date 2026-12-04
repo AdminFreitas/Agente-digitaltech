@@ -21,7 +21,7 @@ Causa técnica: `social/linkedin/publisher.py` envia `content.article.thumbnail`
 2. Crescimento orgânico depende de qualidade, consistência e público. O agente otimiza **chances**, não resultados.
 3. Automatizar volume e repetição **reduz** alcance e arrisca bloqueio. O LinkedIn declarou, em 12/03/2026,
    que está reduzindo conteúdo genérico/reciclado e engagement bait. `[OFICIAL]`
-4. TikTok público e 100% automático **não é permitido** no modelo atual de app (ver `tiktok/`).
+4. TikTok público e 100% autônomo **não deve ser ativado** sem auditoria do app e implementação do fluxo de consulta/consentimento explícito do criador exigido pela Content Posting API (ver `tiktok/`).
 
 ## 4.1 Decisão de arquitetura: automático ≠ sem controle
 "Sem aprovação humana" é mantido, mas o agente precisa de:
