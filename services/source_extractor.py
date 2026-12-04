@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
+import ssl
 from urllib.parse import urljoin, urlsplit
 
-import requests
 import trafilatura
 
 
 MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
 MAX_CONTENT_CHARS = 12_000
 MAX_REDIRECTS = 3
-TIMEOUT = (4, 10)
+TIMEOUT_SECONDS = 10
 USER_AGENT = (
     "Mozilla/5.0 (compatible; DigitalTechResearchBot/1.0; "
     "+https://digitaltech.digital/)"
@@ -26,7 +27,7 @@ class SourceExtractionError(ValueError):
     """Falha controlada do extrator, sem expor URLs ou dados de rede."""
 
 
-def _validar_url_publica(url: str) -> tuple[str, int]:
+def _validar_url_publica(url: str) -> tuple[str, int, list[str]]:
     if not isinstance(url, str) or not url.strip() or len(url) > 4096:
         raise SourceExtractionError("url_invalida")
 
@@ -72,64 +73,122 @@ def _validar_url_publica(url: str) -> tuple[str, int]:
         if not address.is_global:
             raise SourceExtractionError("destino_nao_publico")
 
-    return url.strip(), port
+    # Retorna os endereços já validados para conectar diretamente a um IP.
+    # A conexão não faz uma segunda resolução DNS do hostname (DNS rebinding).
+    return url.strip(), port, sorted(addresses)
 
 
 def _baixar_html_seguro(url: str) -> tuple[str, str]:
-    """Baixa HTML público, revalidando cada redirecionamento e limitando bytes."""
+    """Baixa HTML público, conectando ao IP validado e revalidando redirecionamentos."""
     atual = url
-    with requests.Session() as session:
-        session.trust_env = False
-        session.headers.update({
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8",
-        })
 
-        for tentativa in range(MAX_REDIRECTS + 1):
-            atual, _ = _validar_url_publica(atual)
+    for tentativa in range(MAX_REDIRECTS + 1):
+        atual, port, addresses = _validar_url_publica(atual)
+        parsed = urlsplit(atual)
+        host = parsed.hostname or ""
+        scheme = parsed.scheme.lower()
+        target = parsed.path or "/"
+        if parsed.query:
+            target += f"?{parsed.query}"
+
+        response = None
+        connection = None
+        last_error = None
+
+        for address in addresses:
+            raw_socket = None
             try:
-                resposta = session.get(atual, timeout=TIMEOUT, allow_redirects=False, stream=True)
-            except requests.RequestException as exc:
-                raise SourceExtractionError("falha_de_rede") from exc
+                # Conecta diretamente ao IP que passou pela validação.
+                raw_socket = socket.create_connection(
+                    (address, port),
+                    timeout=TIMEOUT_SECONDS,
+                )
 
-            if resposta.status_code in _REDIRECT_STATUS:
-                destino = resposta.headers.get("Location")
-                resposta.close()
+                if scheme == "https":
+                    tls_context = ssl.create_default_context()
+                    tls_socket = tls_context.wrap_socket(
+                        raw_socket,
+                        server_hostname=host,
+                    )
+                    raw_socket = None  # A conexão TLS agora controla o socket.
+                    connection = http.client.HTTPSConnection(
+                        host=host,
+                        port=port,
+                        timeout=TIMEOUT_SECONDS,
+                        context=tls_context,
+                    )
+                    connection.sock = tls_socket
+                else:
+                    connection = http.client.HTTPConnection(
+                        host=host,
+                        port=port,
+                        timeout=TIMEOUT_SECONDS,
+                    )
+                    connection.sock = raw_socket
+                    raw_socket = None
+
+                # O Host mantém o nome DNS original, enquanto o socket usa o IP fixado.
+                host_header = f"[{host}]" if ":" in host else host
+                connection.putrequest("GET", target, skip_host=True, skip_accept_encoding=True)
+                connection.putheader("Host", host_header)
+                connection.putheader("User-Agent", USER_AGENT)
+                connection.putheader("Accept", "text/html,application/xhtml+xml,text/plain;q=0.8")
+                connection.putheader("Accept-Encoding", "identity")
+                connection.putheader("Connection", "close")
+                connection.endheaders()
+                response = connection.getresponse()
+                break
+            except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+                last_error = exc
+                if connection is not None:
+                    connection.close()
+                elif raw_socket is not None:
+                    raw_socket.close()
+                connection = None
+                continue
+
+        if response is None or connection is None:
+            raise SourceExtractionError("falha_de_conexao") from last_error
+
+        try:
+            if response.status in _REDIRECT_STATUS:
+                destino = response.getheader("Location")
                 if not destino or tentativa >= MAX_REDIRECTS:
                     raise SourceExtractionError("redirecionamento_invalido")
                 atual = urljoin(atual, destino)
                 continue
 
-            try:
-                if resposta.status_code < 200 or resposta.status_code >= 300:
-                    raise SourceExtractionError("resposta_http_nao_suportada")
+            if response.status < 200 or response.status >= 300:
+                raise SourceExtractionError("resposta_http_nao_suportada")
 
-                content_type = resposta.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-                if content_type not in _ALLOWED_CONTENT_TYPES:
-                    raise SourceExtractionError("tipo_de_conteudo_nao_suportado")
+            content_type_header = response.getheader("Content-Type", "")
+            content_type = content_type_header.split(";", 1)[0].strip().lower()
+            if content_type not in _ALLOWED_CONTENT_TYPES:
+                raise SourceExtractionError("tipo_de_conteudo_nao_suportado")
 
-                tamanho = resposta.headers.get("Content-Length")
-                if tamanho and tamanho.isdigit() and int(tamanho) > MAX_DOWNLOAD_BYTES:
+            tamanho = response.getheader("Content-Length")
+            if tamanho and tamanho.isdigit() and int(tamanho) > MAX_DOWNLOAD_BYTES:
+                raise SourceExtractionError("pagina_muito_grande")
+
+            partes = []
+            total = 0
+            while True:
+                bloco = response.read(64 * 1024)
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > MAX_DOWNLOAD_BYTES:
                     raise SourceExtractionError("pagina_muito_grande")
+                partes.append(bloco)
 
-                partes = []
-                total = 0
-                for bloco in resposta.iter_content(chunk_size=64 * 1024):
-                    if not bloco:
-                        continue
-                    total += len(bloco)
-                    if total > MAX_DOWNLOAD_BYTES:
-                        raise SourceExtractionError("pagina_muito_grande")
-                    partes.append(bloco)
-
-                codificacao = resposta.encoding or "utf-8"
-                try:
-                    html = b"".join(partes).decode(codificacao, errors="replace")
-                except LookupError:
-                    html = b"".join(partes).decode("utf-8", errors="replace")
-                return html, atual
-            finally:
-                resposta.close()
+            charset = response.headers.get_content_charset() or "utf-8"
+            try:
+                html = b"".join(partes).decode(charset, errors="replace")
+            except LookupError:
+                html = b"".join(partes).decode("utf-8", errors="replace")
+            return html, atual
+        finally:
+            connection.close()
 
     raise SourceExtractionError("redirecionamento_invalido")
 
