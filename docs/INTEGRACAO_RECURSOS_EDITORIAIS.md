@@ -110,6 +110,21 @@ O servidor usa STDIO. Configure o cliente MCP local com o comando python e o arg
 
 Não configure esse servidor para exposição pública via HTTP. As ferramentas são destinadas a um cliente local confiável.
 
+## Validação HTTP real e integração do pipeline
+
+O workflow `.github/workflows/testes.yml` executa também o teste opt-in
+`tests/test_source_extractor_live.py`. Na execução de 4 de dezembro de 2026:
+
+- A coleta HTTP real da matéria pública da TechCrunch foi concluída.
+- O extrator identificou e entregou o conteúdo ao redator e ao revisor.
+- O teste percorreu a orquestração de geração de notícia e a chamada de persistência.
+- Banco/repositório, LLM, extração de imagem e publicação foram substituídos por dublês.
+- Nenhum dado foi gravado no Neon e nenhuma notícia foi publicada.
+
+Esse teste valida a integração real da coleta externa com o pipeline, mas
+não substitui um deploy Preview/staging com credenciais e serviços reais.
+O teste utiliza dublês para impedir efeitos colaterais e custos externos.
+
 ## Limites desta integração
 
 - Nenhuma migração ou alteração do Neon.
