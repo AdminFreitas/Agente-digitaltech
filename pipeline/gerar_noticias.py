@@ -35,6 +35,7 @@ from agents import pesquisador, editor, revisor, seo
 from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
+from services.source_extractor import extrair_conteudo_fonte
 
 
 class SemNoticiaNova(ValueError):
@@ -145,6 +146,7 @@ def gerar_e_processar_noticia(
 
     artigo = None
     item_escolhido = None
+    contexto_fontes_escolhido = None
 
     for item in pauta[:max_tentativas]:
         # Evita gerar novamente uma notícia cuja URL original já foi
@@ -159,9 +161,19 @@ def gerar_e_processar_noticia(
             )
             continue
 
-        # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
+        # Extrai a matéria original para melhorar apuração e revisão.
+        # Se a extração falhar, o pipeline continua usando o resumo RSS.
+        contexto_fontes = {
+            "titulo": item.titulo,
+            "resumo": item.resumo,
+            "fonte": item.fonte,
+            "link": item.link,
+        }
+        contexto_fontes.update(extrair_conteudo_fonte(item.link))
+
+        # Chamada lenta ao LLM — nenhuma sessão de banco fica aberta aqui.
         candidato_artigo = editor.gerar_noticia_base(
-            {"titulo": item.titulo, "resumo": item.resumo, "fonte": item.fonte, "link": item.link},
+            contexto_fontes,
             categoria=categoria,
         )
 
@@ -174,13 +186,14 @@ def gerar_e_processar_noticia(
 
         artigo = candidato_artigo
         item_escolhido = item
+        contexto_fontes_escolhido = contexto_fontes
         break
 
     if artigo is None:
         raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
 
     # ↓ mais duas chamadas lentas ao LLM — ainda sem sessão de banco aberta
-    artigo = revisor.revisar_artigo(artigo)
+    artigo = revisor.revisar_artigo(artigo, contexto_fontes=contexto_fontes_escolhido)
     artigo = seo.otimizar_seo(artigo)
 
     # ↓ download da matéria original pra extrair a og:image — também
@@ -236,6 +249,8 @@ def gerar_e_processar_noticia(
             "score": item_escolhido.score,
             "fonte_original": item_escolhido.link,
             "imagem_encontrada": bool(dados_imagem),
+            "fonte_extraida": bool((contexto_fontes_escolhido or {}).get("fonte_extraida")),
+            "revisao_com_fonte": bool((contexto_fontes_escolhido or {}).get("fonte_extraida")),
         }
 
     # Publica no GitHub DEPOIS de fechar a sessão do banco.
