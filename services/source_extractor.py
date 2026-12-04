@@ -1,0 +1,234 @@
+"""Extração segura de conteúdo editorial de URLs públicas."""
+
+from __future__ import annotations
+
+import http.client
+import ipaddress
+import socket
+import ssl
+from urllib.parse import urljoin, urlsplit
+
+import trafilatura
+
+
+MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
+MAX_CONTENT_CHARS = 12_000
+MAX_REDIRECTS = 3
+TIMEOUT_SECONDS = 10
+USER_AGENT = (
+    "Mozilla/5.0 (compatible; DigitalTechResearchBot/1.0; "
+    "+https://digitaltech.digital/)"
+)
+_REDIRECT_STATUS = {301, 302, 303, 307, 308}
+_ALLOWED_CONTENT_TYPES = {"text/html", "application/xhtml+xml", "text/plain"}
+
+
+class SourceExtractionError(ValueError):
+    """Falha controlada do extrator, sem expor URLs ou dados de rede."""
+
+
+def _validar_url_publica(url: str) -> tuple[str, int, list[str]]:
+    if not isinstance(url, str) or not url.strip() or len(url) > 4096:
+        raise SourceExtractionError("url_invalida")
+
+    parsed = urlsplit(url.strip())
+    scheme = parsed.scheme.lower()
+    if scheme not in {"http", "https"}:
+        raise SourceExtractionError("esquema_nao_permitido")
+    if parsed.username or parsed.password or not parsed.hostname:
+        raise SourceExtractionError("url_invalida")
+
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".test")):
+        raise SourceExtractionError("destino_local_bloqueado")
+
+    try:
+        port = parsed.port or (443 if scheme == "https" else 80)
+    except ValueError as exc:
+        raise SourceExtractionError("porta_invalida") from exc
+
+    expected_port = 443 if scheme == "https" else 80
+    if port != expected_port:
+        raise SourceExtractionError("porta_nao_permitida")
+
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except (OSError, socket.gaierror) as exc:
+            raise SourceExtractionError("dns_indisponivel") from exc
+        addresses = {record[4][0].split("%", 1)[0] for record in records}
+    else:
+        addresses = {str(address)}
+
+    if not addresses:
+        raise SourceExtractionError("dns_sem_endereco")
+
+    for address_text in addresses:
+        try:
+            address = ipaddress.ip_address(address_text)
+        except ValueError as exc:
+            raise SourceExtractionError("endereco_invalido") from exc
+        if not address.is_global:
+            raise SourceExtractionError("destino_nao_publico")
+
+    # Retorna os endereços já validados para conectar diretamente a um IP.
+    # A conexão não faz uma segunda resolução DNS do hostname (DNS rebinding).
+    return url.strip(), port, sorted(addresses)
+
+
+def _baixar_html_seguro(url: str) -> tuple[str, str]:
+    """Baixa HTML público, conectando ao IP validado e revalidando redirecionamentos."""
+    atual = url
+
+    for tentativa in range(MAX_REDIRECTS + 1):
+        atual, port, addresses = _validar_url_publica(atual)
+        parsed = urlsplit(atual)
+        host = parsed.hostname or ""
+        scheme = parsed.scheme.lower()
+        target = parsed.path or "/"
+        if parsed.query:
+            target += f"?{parsed.query}"
+
+        response = None
+        connection = None
+        last_error = None
+
+        for address in addresses:
+            raw_socket = None
+            try:
+                # Conecta diretamente ao IP que passou pela validação.
+                raw_socket = socket.create_connection(
+                    (address, port),
+                    timeout=TIMEOUT_SECONDS,
+                )
+
+                if scheme == "https":
+                    tls_context = ssl.create_default_context()
+                    tls_socket = tls_context.wrap_socket(
+                        raw_socket,
+                        server_hostname=host,
+                    )
+                    raw_socket = None  # A conexão TLS agora controla o socket.
+                    connection = http.client.HTTPSConnection(
+                        host=host,
+                        port=port,
+                        timeout=TIMEOUT_SECONDS,
+                        context=tls_context,
+                    )
+                    connection.sock = tls_socket
+                else:
+                    connection = http.client.HTTPConnection(
+                        host=host,
+                        port=port,
+                        timeout=TIMEOUT_SECONDS,
+                    )
+                    connection.sock = raw_socket
+                    raw_socket = None
+
+                # O Host mantém o nome DNS original, enquanto o socket usa o IP fixado.
+                host_header = f"[{host}]" if ":" in host else host
+                connection.putrequest("GET", target, skip_host=True, skip_accept_encoding=True)
+                connection.putheader("Host", host_header)
+                connection.putheader("User-Agent", USER_AGENT)
+                connection.putheader("Accept", "text/html,application/xhtml+xml,text/plain;q=0.8")
+                connection.putheader("Accept-Encoding", "identity")
+                connection.putheader("Connection", "close")
+                connection.endheaders()
+                response = connection.getresponse()
+                break
+            except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+                last_error = exc
+                if connection is not None:
+                    connection.close()
+                elif raw_socket is not None:
+                    raw_socket.close()
+                connection = None
+                continue
+
+        if response is None or connection is None:
+            raise SourceExtractionError("falha_de_conexao") from last_error
+
+        try:
+            if response.status in _REDIRECT_STATUS:
+                destino = response.getheader("Location")
+                if not destino or tentativa >= MAX_REDIRECTS:
+                    raise SourceExtractionError("redirecionamento_invalido")
+                atual = urljoin(atual, destino)
+                continue
+
+            if response.status < 200 or response.status >= 300:
+                raise SourceExtractionError("resposta_http_nao_suportada")
+
+            content_type_header = response.getheader("Content-Type", "")
+            content_type = content_type_header.split(";", 1)[0].strip().lower()
+            if content_type not in _ALLOWED_CONTENT_TYPES:
+                raise SourceExtractionError("tipo_de_conteudo_nao_suportado")
+
+            tamanho = response.getheader("Content-Length")
+            if tamanho and tamanho.isdigit() and int(tamanho) > MAX_DOWNLOAD_BYTES:
+                raise SourceExtractionError("pagina_muito_grande")
+
+            partes = []
+            total = 0
+            while True:
+                bloco = response.read(64 * 1024)
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > MAX_DOWNLOAD_BYTES:
+                    raise SourceExtractionError("pagina_muito_grande")
+                partes.append(bloco)
+
+            charset = response.headers.get_content_charset() or "utf-8"
+            try:
+                html = b"".join(partes).decode(charset, errors="replace")
+            except LookupError:
+                html = b"".join(partes).decode("utf-8", errors="replace")
+            return html, atual
+        finally:
+            connection.close()
+
+    raise SourceExtractionError("redirecionamento_invalido")
+
+
+def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict:
+    """Extrai texto principal e metadados; falhas não bloqueiam o pipeline RSS."""
+    try:
+        limite = max(500, min(int(max_chars), MAX_CONTENT_CHARS))
+    except (TypeError, ValueError):
+        limite = MAX_CONTENT_CHARS
+
+    try:
+        html, url_final = _baixar_html_seguro(url)
+        texto = trafilatura.extract(
+            html,
+            url=url_final,
+            include_comments=False,
+            include_tables=True,
+            deduplicate=True,
+        )
+        metadados = trafilatura.extract_metadata(html, default_url=url_final)
+        conteudo = (texto or "").strip()
+        if not conteudo:
+            return {
+                "fonte_extraida": False,
+                "erro_extracao": "conteudo_principal_nao_identificado",
+            }
+
+        return {
+            "fonte_extraida": True,
+            "conteudo_fonte": conteudo[:limite],
+            "conteudo_fonte_truncado": len(conteudo) > limite,
+            "titulo_fonte": getattr(metadados, "title", None),
+            "autor_fonte": getattr(metadados, "author", None),
+            "data_fonte": getattr(metadados, "date", None),
+            "site_fonte": getattr(metadados, "sitename", None),
+            "url_canonica_fonte": getattr(metadados, "url", None) or url_final,
+            "erro_extracao": None,
+        }
+    except SourceExtractionError as exc:
+        return {"fonte_extraida": False, "erro_extracao": str(exc)}
+    except Exception:
+        return {"fonte_extraida": False, "erro_extracao": "falha_inesperada_na_extracao"}
