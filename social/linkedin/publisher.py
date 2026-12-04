@@ -134,7 +134,7 @@ def _markdown_para_texto(conteudo_md: str) -> str:
     parser = _TextoHTML()
     parser.feed(html)
     texto = parser.text()
-    texto = re.sub(r"\\n{3,}", "\\n\\n", texto)
+    texto = re.sub(r"\n{3,}", "\n\n", texto)
     return texto.strip()
 
 
@@ -163,8 +163,8 @@ def montar_payload_post(
 
     # O LinkedIn limita o commentary a 3.000 caracteres. Preserva título,
     # resumo e link; o conteúdo editorial é truncado somente se necessário.
-    rodape = "\\n\\n" + link
-    cabecalho = "\\n\\n".join(blocos)
+    rodape = "\n\n" + link
+    cabecalho = "\n\n".join(blocos)
     limite_corpo = MAX_COMMENTARY_CHARS - len(rodape)
     if len(cabecalho) > limite_corpo:
         cabecalho = cabecalho[:limite_corpo - 1].rstrip() + "…"
