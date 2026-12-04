@@ -89,3 +89,12 @@ class SocialPublicationRepository:
             WHERE id = :id AND estado = 'enviando'
         """), {"id": publicacao_id, "mensagem": mensagem[:4000]})
         self.db.commit()
+
+    def marcar_requer_conferencia(self, publicacao_id: int, mensagem: str) -> None:
+        self.db.execute(text("""
+            UPDATE social_publicacoes
+            SET estado = 'requer_conferencia', mensagem_erro = :mensagem,
+                atualizado_em = NOW()
+            WHERE id = :id AND estado = 'enviando'
+        """), {"id": publicacao_id, "mensagem": mensagem[:4000]})
+        self.db.commit()
