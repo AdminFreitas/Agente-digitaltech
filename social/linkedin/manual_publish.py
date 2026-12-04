@@ -39,6 +39,10 @@ def _extrair_intro(conteudo_md: str, limite: int = 360) -> str:
     """Extrai apenas o início editorial útil; nunca despeja o artigo inteiro."""
     blocos = re.split(r"\n\s*\n", conteudo_md or "")
     for bloco in blocos:
+        # Ignora títulos e tabelas para não repetir o título do post
+        # nem publicar estrutura Markdown como se fosse texto editorial.
+        if (bloco or "").lstrip().startswith("#"):
+            continue
         limpo = _limpar_markdown(bloco)
         if not limpo or limpo.startswith("|"):
             continue
