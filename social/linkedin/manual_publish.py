@@ -2,7 +2,6 @@
 Publicação de um único artigo já publicado no LinkedIn.
 A cópia social e o link rastreável são montados a partir do artigo do Neon.
 """
-import re
 from urllib.parse import urlencode, quote
 
 from config.database import SessionLocal
@@ -24,55 +23,9 @@ def _titulo_publicacao(artigo: dict) -> str:
     return artigo["titulo"].strip().rstrip(".")
 
 
-def _limpar_markdown(texto: str) -> str:
-    texto = re.sub(r"^#{1,6}\s*", "", texto, flags=re.MULTILINE)
-    texto = re.sub(r"^\s*[-*+]\s+", "", texto, flags=re.MULTILINE)
-    texto = re.sub(r"\*\*(.*?)\*\*", r"\1", texto)
-    texto = re.sub(r"\*(.*?)\*", r"\1", texto)
-    texto = texto.replace(chr(96), "")
-    texto = re.sub(r"\[(.*?)\]\((.*?)\)", r"\1", texto)
-    texto = re.sub(r"\n{3,}", "\n\n", texto)
-    return texto.strip()
-
-
-def _extrair_intro(conteudo_md: str, limite: int = 360) -> str:
-    """Extrai apenas o início editorial útil; nunca despeja o artigo inteiro."""
-    blocos = re.split(r"\n\s*\n", conteudo_md or "")
-    for bloco in blocos:
-        # Ignora títulos e tabelas para não repetir o título do post
-        # nem publicar estrutura Markdown como se fosse texto editorial.
-        if (bloco or "").lstrip().startswith("#"):
-            continue
-        limpo = _limpar_markdown(bloco)
-        if not limpo or limpo.startswith("|"):
-            continue
-        if len(limpo) < 45:
-            continue
-        return limpo[:limite].rsplit(" ", 1)[0].rstrip(" ,;:") + ("…" if len(limpo) > limite else "")
-    return ""
-
-
 def _texto_social(artigo: dict) -> str:
-    """Monta uma legenda curta, contextual e sem repetir o resumo do artigo."""
-    if artigo["slug"] == SLUG_ARTIGO_INICIAL:
-        return (
-            "Na prática, as tags Owner e TTL ajudam a identificar quem responde "
-            "por cada recurso e quando ele deve ser revisado. Com Lambda e "
-            "EventBridge, essa checagem pode ser automatizada; a exclusão, porém, "
-            "precisa considerar dependências e exceções antes de acontecer.\n"
-            "Como sua equipe identifica recursos esquecidos na AWS?"
-        )
-
-    intro = _extrair_intro(artigo.get("conteudo_md") or "", limite=260)
-    partes = []
-    if intro:
-        partes.append(intro)
-    partes.append(
-        "Acesse o guia completo no DigitalTech e acompanhe o perfil para novos "
-        "conteúdos práticos sobre tecnologia."
-    )
-    return "\n".join(partes)
-
+    """Não duplica a introdução: o resumo editorial já é enviado separadamente."""
+    return ""
 
 
 def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
