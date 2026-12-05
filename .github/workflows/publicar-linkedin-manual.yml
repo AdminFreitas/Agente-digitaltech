@@ -1,0 +1,53 @@
+name: Publicar artigo no LinkedIn
+
+on:
+  # Execução única da publicação inicial: o job só roda quando o commit
+  # contém a marca explícita abaixo. Outros pushes nesta branch não publicam.
+  push:
+    branches:
+      - fix/linkedin-image-post
+  workflow_dispatch:
+    inputs:
+      article_id:
+        description: "ID do artigo já publicado no Neon"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linkedin-publication-${{ github.event.inputs.article_id || '145' }}
+  cancel-in-progress: false
+
+jobs:
+  publish-linkedin:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publicar-linkedin-artigo-145]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUNBUFFERED: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+      LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
+      LINKEDIN_API_VERSION: "202611"
+      ARTICLE_ID: ${{ github.event.inputs.article_id || '145' }}
+    steps:
+      - name: Checkout do código de publicação
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Publicar o artigo selecionado no LinkedIn
+        run: python -m social.linkedin.run_manual --article-id "$ARTICLE_ID"

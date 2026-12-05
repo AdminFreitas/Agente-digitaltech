@@ -95,12 +95,15 @@ A. GRAMÁTICA E ORTOGRAFIA
 
 B. CLAREZA E LEGIBILIDADE
    - Divida frases muito longas quando prejudicarem a compreensão.
-   - Divida parágrafos excessivamente grandes.
-   - Elimine frases redundantes.
-   - Melhore transições entre parágrafos e seções.
+   - Divida parágrafos excessivamente grandes, mas não transforme cada frase em um parágrafo.
+   - Prefira parágrafos coesos de 2 a 4 frases, variando o ritmo conforme a complexidade.
+   - Mantenha apenas uma linha em branco entre parágrafos e seções; elimine linhas vazias repetidas.
+   - Elimine frases redundantes e ideias repetidas em seções diferentes.
+   - Melhore transições entre parágrafos e seções sem usar conectivos padronizados em excesso.
    - Evite excesso de voz passiva.
    - Explique termos técnicos somente quando o público provavelmente não os conhecer.
-   - Evite linguagem robótica ou genérica típica de IA.
+   - Evite linguagem robótica, introduções genéricas, conclusões previsíveis e chamadas promocionais artificiais.
+   - Preserve a voz editorial natural; não tente imitar uma pessoa específica nem prometa contornar detectores de IA.
    - NÃO transforme artigo técnico em texto superficial; preserve a precisão técnica.
 
 C. ESTRUTURA EDITORIAL

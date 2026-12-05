@@ -242,21 +242,23 @@ Use esta pauta:
 
 Regras editoriais obrigatorias:
 
-- Priorize utilidade pratica.
-- Explique os conceitos de maneira clara.
-- Use exemplos praticos quando fizer sentido.
-- Use comparacoes quando forem uteis.
-- Use passo a passo quando o assunto permitir.
-- O tamanho deve ser suficiente para explicar o assunto.
-- Nao encha linguica apenas para aumentar a quantidade de palavras.
-- Use titulos e subtitulos em Markdown.
-- Use listas quando ajudarem a leitura.
-- Use blocos de codigo quando forem realmente necessarios.
-- O titulo deve ser claro, especifico e sem clickbait.
-- Nunca invente fatos.
-- Nunca invente URLs.
-- So utilize URLs presentes na lista fornecida.
-- Se nenhuma URL foi fornecida, nao coloque links externos.
+- Comece respondendo ao problema ou à pergunta central; não faça introdução genérica.
+- Escreva em português brasileiro natural, com voz editorial segura, clara e próxima.
+- Varie o comprimento e a construção das frases; evite ritmo mecânico e frases com a mesma estrutura.
+- Desenvolva cada ideia em parágrafos coesos, em geral com 2 a 4 frases. Não transforme cada frase em um parágrafo isolado.
+- Use uma linha em branco entre parágrafos e seções; nunca deixe blocos de linhas vazias em excesso.
+- Crie transições naturais entre as ideias. Não use conectivos repetitivos ou fórmulas como "Neste artigo", "No mundo atual" e "Em conclusão".
+- Evite repetir o título, o resumo ou a mesma explicação em diferentes seções.
+- Não force perguntas retóricas, listas, subtítulos, conclusões ou chamadas promocionais. Use-os somente quando acrescentarem informação.
+- Prefira verbos concretos, exemplos verificáveis e explicações específicas a adjetivos vagos e frases de efeito.
+- Explique termos técnicos no ponto em que aparecem, sem simplificar incorretamente.
+- Use títulos e subtítulos em Markdown apenas quando ajudarem a organizar o raciocínio.
+- Use listas, tabelas e blocos de código somente quando melhorarem a compreensão.
+- O tamanho deve ser proporcional à complexidade do tema; não aumente o texto para atingir uma contagem artificial.
+- O título deve ser claro, específico e sem clickbait.
+- Nunca invente fatos, resultados de testes, estatísticas, fontes ou URLs.
+- Só utilize URLs presentes na lista fornecida. Se nenhuma URL foi fornecida, não coloque links externos.
+- Preserve ressalvas, limitações e incertezas; não transforme hipótese em fato.
 
 Marcadores de imagem:
 
@@ -652,14 +654,47 @@ def _remover_h1_inicial(corpo_markdown: str) -> str:
 
 
 def _normalizar_markdown_escapado(corpo_markdown: str) -> str:
-    """Converte Markdown serializado com \\n literal em Markdown multilinha."""
+    """Normaliza quebras e espaços do Markdown sem alterar blocos de código."""
     texto = corpo_markdown or ""
     if "\\n" in texto and "\n" not in texto:
         texto = texto.replace("\\r\\n", "\n")
         texto = texto.replace("\\n", "\n")
         texto = texto.replace('\\"', '"')
         texto = _remover_h1_inicial(texto)
-    return texto.strip()
+    return _compactar_espacamento_markdown(texto)
+
+
+def _compactar_espacamento_markdown(texto: str) -> str:
+    """Mantém no máximo uma linha vazia entre blocos, preservando código."""
+    linhas = (texto or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    saida: list[str] = []
+    cerca_ativa: str | None = None
+    vazias = 0
+
+    for linha in linhas:
+        marcador = re.match(r"^\s*(\x60{3,}|~{3,})", linha)
+        if cerca_ativa:
+            saida.append(linha)
+            if marcador and marcador.group(1)[0] == cerca_ativa[0]:
+                cerca_ativa = None
+            continue
+
+        if marcador:
+            vazias = 0
+            cerca_ativa = marcador.group(1)
+            saida.append(linha.rstrip())
+            continue
+
+        if not linha.strip():
+            vazias += 1
+            if vazias <= 1:
+                saida.append("")
+            continue
+
+        vazias = 0
+        saida.append(linha.rstrip())
+
+    return "\n".join(saida).strip()
 
 
 def _remover_marcadores_imagem(corpo_markdown: str) -> str:
