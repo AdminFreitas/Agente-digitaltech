@@ -10,11 +10,6 @@ from social.linkedin.config import LINKEDIN_PERSON_URN
 from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
 
 
-SLUG_ARTIGO_INICIAL = (
-    "automatizando-a-remocao-de-recursos-orfaos-na-aws-com-lambda-eventbridge-e-tags"
-)
-
-
 def _titulo_publicacao(artigo: dict) -> str:
     """Prefere o H1 editorial quando o título armazenado foi truncado."""
     for linha in (artigo.get("conteudo_md") or "").splitlines():
