@@ -246,7 +246,9 @@ Use esta pauta:
 Regras editoriais obrigatorias:
 
 - Comece respondendo ao problema ou à pergunta central; não faça introdução genérica.
-- Escreva integralmente em português brasileiro natural, com voz editorial segura, clara e próxima.\n- Título, resumo, subtítulos, legendas e texto corrido devem estar em português do Brasil. Não deixe frases ou chamadas em inglês.\n- Preserve sem tradução apenas nomes próprios, marcas, comandos, código e termos técnicos consagrados, como commit, pre-commit, lint e Git Hooks.
+- Escreva integralmente em português brasileiro natural, com voz editorial segura, clara e próxima.
+- Título, resumo, subtítulos, legendas e texto corrido devem estar em português do Brasil. Não deixe frases ou chamadas em inglês.
+- Preserve sem tradução apenas nomes próprios, marcas, comandos, código e termos técnicos consagrados, como commit, pre-commit, lint e Git Hooks.
 - Varie o comprimento e a construção das frases; evite ritmo mecânico e frases com a mesma estrutura.
 - Desenvolva cada ideia em parágrafos coesos, em geral com 2 a 4 frases. Não transforme cada frase em um parágrafo isolado.
 - Use uma linha em branco entre parágrafos e seções; nunca deixe blocos de linhas vazias em excesso.
@@ -331,6 +333,8 @@ Regras editoriais obrigatorias:
 - NAO invente informacao.
 - Se o material for curto, o texto tambem deve ser curto.
 - Nao invente detalhes para atingir uma quantidade de palavras.
+- Escreva título, resumo e notícia em português brasileiro; não deixe frases em inglês.
+- Preserve nomes próprios, marcas, código, comandos e termos técnicos consagrados.
 - Titulo claro e especifico.
 - Sem clickbait.
 - Nao utilize marcador de imagem em noticia curta.
