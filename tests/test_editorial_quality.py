@@ -21,7 +21,8 @@ class EditorialQualityTests(unittest.TestCase):
         normalized = editor._normalizar_markdown_escapado(markdown_text)
 
         fora_do_codigo = normalized.split(fence)
-        self.assertNotIn("\n\n\n", fora_do_codigo[0] + fora_do_codigo[-1])
+        self.assertNotIn("\n\n\n", fora_do_codigo[0])
+        self.assertNotIn("\n\n\n", fora_do_codigo[-1])
         self.assertIn("linha_1 = 1\n\n\nprint(linha_1)", normalized)
         self.assertIn("## Como funciona\n\n" + fence + "python", normalized)
 
