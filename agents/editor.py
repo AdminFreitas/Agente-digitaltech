@@ -158,14 +158,14 @@ IMPORTANTE SOBRE O CAMPO "corpo_markdown":
 O valor de "corpo_markdown" deve ser uma STRING JSON valida.
 
 Portanto, quebras de linha dentro dessa string devem ser representadas
-com \\n.
+com \n.
 
 Exemplo valido:
 
 {
   "titulo": "Exemplo",
   "resumo": "Resumo do artigo",
-  "corpo_markdown": "# Titulo\\n\\n## Introducao\\n\\nTexto do artigo."
+  "corpo_markdown": "# Titulo\n\n## Introducao\n\nTexto do artigo."
 }
 
 NAO coloque quebras de linha literais dentro de uma string JSON.
@@ -403,7 +403,7 @@ def _sanitizar_controle_json(texto: str) -> str:
                 continue
             codigo = ord(caractere)
             if caractere == "\n":
-                resultado.append("\\n")
+                resultado.append("\n")
                 continue
             if caractere == "\r":
                 resultado.append("\\r")
@@ -634,7 +634,7 @@ def _extrair_campos_json_tolerante(texto: str) -> dict:
 def _garantir_pt_br(dados: dict, contexto: str) -> dict:
     """Corrige trechos em inglês uma vez e bloqueia a saída se persistirem."""
     campos = ("titulo", "excerpt", "corpo")
-    texto = "\\n".join(str(dados.get(campo) or "") for campo in campos)
+    texto = "\n".join(str(dados.get(campo) or "") for campo in campos)
     if not trechos_suspeitos_de_ingles(texto):
         return dados
 
@@ -662,7 +662,7 @@ Conteúdo a corrigir:
 """
     resposta = gerar_texto(prompt)
     corrigido = _parsear_resposta(resposta, contexto=f"correção de idioma ({contexto})")
-    texto_corrigido = "\\n".join(
+    texto_corrigido = "\n".join(
         str(corrigido.get(campo) or "")
         for campo in ("titulo", "excerpt", "corpo")
     )
@@ -703,9 +703,9 @@ def _remover_h1_inicial(corpo_markdown: str) -> str:
 def _normalizar_markdown_escapado(corpo_markdown: str) -> str:
     """Normaliza quebras e espaços do Markdown sem alterar blocos de código."""
     texto = corpo_markdown or ""
-    if "\\n" in texto and "\n" not in texto:
-        texto = texto.replace("\\r\\n", "\n")
-        texto = texto.replace("\\n", "\n")
+    if "\n" in texto and "\n" not in texto:
+        texto = texto.replace("\\r\n", "\n")
+        texto = texto.replace("\n", "\n")
         texto = texto.replace('\\"', '"')
         texto = _remover_h1_inicial(texto)
     return _compactar_espacamento_markdown(texto)
