@@ -2,6 +2,7 @@ import unittest
 
 from agents import editor, seo
 from social.linkedin import publisher
+from social.linkedin.manual_publish import _texto_social
 
 
 class EditorialQualityTests(unittest.TestCase):
@@ -45,7 +46,9 @@ class EditorialQualityTests(unittest.TestCase):
             url="https://digitaltech.digital/artigos/guia",
             resumo="Resumo editorial único.",
             image_urn="urn:li:image:456",
-            conteudo_md="Introdução que não deve ser repetida na legenda.",
+            conteudo_md=_texto_social({
+                "conteudo_md": "Introdução que não deve ser repetida na legenda."
+            }),
         )
 
         self.assertEqual(
