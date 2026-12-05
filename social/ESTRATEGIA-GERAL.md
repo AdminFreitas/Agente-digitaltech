@@ -27,7 +27,7 @@ Causa técnica: `social/linkedin/publisher.py` envia `content.article.thumbnail`
 "Sem aprovação humana" é mantido, mas o agente precisa de:
 - **Kill switch** (variável de ambiente/flag no banco) que pausa tudo;
 - **Circuit breaker**: após N erros de política/autenticação, a rede é pausada sozinha;
-- **Orçamento diário** por rede (posts/dia e custo no X);
+- **Orçamento diário** por rede; nenhuma integração pode gerar cobrança, crédito pago ou auto-recharge;
 - **Log de auditoria** imutável de tudo que foi publicado.
 Humano só é notificado (e-mail/alerta) em falha, nunca para liberar publicação.
 
@@ -38,9 +38,9 @@ Humano só é notificado (e-mail/alerta) em falha, nunca para liberar publicaç�
 | 1 | Banco: `sql/001_social_distribuicao.sql` | Modelar primeiro (prioridade do projeto) |
 | 2 | LinkedIn com post de imagem | Resolve o problema original |
 | 3 | Facebook + Instagram (mesma família Meta) | Reaproveitam app e tokens |
-| 4 | X (com orçamento) | Custo por post |
+| 4 | X fora da automação | API cobra por post, inclusive sem URL; incompatível com custo zero |
 | 5 | Pinterest (após Standard access) | Depende de aprovação |
 | 6 | TikTok | Só com decisão sobre auditoria/modo rascunho |
 | 7 | Métricas e otimização | Precisa de dados reais acumulados |
 
-Ativar rede a rede, não as seis de uma vez: um erro de política derruba só uma.
+Ativar somente redes com publicação oficial sem custo e uma a uma, não todas de uma vez: um erro de política derruba só uma.
