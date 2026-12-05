@@ -24,8 +24,8 @@ class EditorialQualityTests(unittest.TestCase):
 
     def test_ignora_codigo_em_ingles_na_validacao_editorial(self):
         texto = (
-            "O hook executa esta verificação antes de aceitar o commit.\\n\\n"
-            "```bash\\nAbort the commit if any step fails\\n```"
+            "O hook executa esta verificação antes de aceitar o commit.\n\n"
+            "```bash\nAbort the commit if any step fails\n```"
         )
         validar_texto_pt_br(texto)
 
@@ -50,7 +50,7 @@ class EditorialQualityTests(unittest.TestCase):
     def test_titulo_social_ignora_h1_em_ingles(self):
         artigo = {
             "titulo": "Como usar Git Hooks para lint e testes",
-            "conteudo_md": "# Abort the commit if any step fails\\n\\nTexto do artigo.",
+            "conteudo_md": "# Abort the commit if any step fails\n\nTexto do artigo.",
         }
         self.assertEqual(
             _titulo_publicacao(artigo),
