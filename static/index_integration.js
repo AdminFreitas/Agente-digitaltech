@@ -7,7 +7,7 @@
 // Mesma origem por padrão (útil se o FastAPI também servir o /static).
 // Se a API rodar separada durante o desenvolvimento, troque para
 // 'http://localhost:8000' (sem barra no final).
-const API_BASE = 'http://localhost:8000';
+const API_BASE = ''; // API na mesma origem do painel; não usar localhost em produção.
 
 // ------------------------------------------------------------------
 // Helpers HTTP
