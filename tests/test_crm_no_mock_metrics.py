@@ -37,6 +37,31 @@ class CRMNoMockMetricsTests(unittest.TestCase):
         self.assertIn("const API_BASE = ''", INTEGRATION)
         self.assertNotIn("http://localhost:8000", INTEGRATION)
 
+    def test_agent_status_is_not_claimed_without_health_check(self):
+        self.assertIn("Status não verificado", HTML)
+        self.assertNotIn("Agente online", HTML)
+        self.assertNotIn("Todos os serviços operando normalmente", HTML)
+        self.assertNotIn("setInterval(()=>{const pending=state.items", HTML)
+
+    def test_financial_and_marketing_charts_have_no_seeded_series(self):
+        self.assertIn("Dados financeiros indisponíveis", HTML)
+        self.assertIn("Dados de marketing indisponíveis", HTML)
+        for value in ("2180,2460,2310", "860,920,880", "5800,6720,7010"):
+            with self.subTest(value=value):
+                self.assertNotIn(value, HTML)
+
+    def test_report_exports_do_not_contain_demo_rows(self):
+        self.assertIn("available:false", HTML)
+        self.assertIn("rows:[]", HTML)
+        for value in ("244800", "6420", "88100", "7480", "8120"):
+            with self.subTest(value=value):
+                self.assertNotIn(value, HTML)
+
+    def test_notifications_do_not_claim_services_are_online(self):
+        self.assertIn("const realtimeNotifications=[];", HTML)
+        self.assertNotIn("Monitoramento ativo", HTML)
+        self.assertNotIn("API, banco e Chart.js respondendo normalmente", HTML)
+
 
 if __name__ == "__main__":
     unittest.main()
