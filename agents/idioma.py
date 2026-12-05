@@ -21,15 +21,15 @@ _MARCADORES_INGLES = {
     "other", "our", "ours", "out", "over", "own", "same", "she",
     "should", "since", "so", "some", "such", "than", "that", "the",
     "their", "theirs", "them", "then", "there", "these", "they",
-    "this", "those", "through", "to", "too", "under", "until", "up",
+    "this", "those", "through", "too", "under", "until", "up",
     "us", "very", "was", "we", "were", "what", "when", "where",
     "which", "while", "who", "whom", "why", "will", "with", "would",
     "you", "your", "yours", "step", "steps", "fails", "failed",
     "failure", "abort", "works", "working", "ensure", "ensures",
 }
 
-_RE_CODIGO_FENCED = re.compile(r"(?s)(?:```|~~~).*?(?:```|~~~)")
-_RE_CODIGO_INLINE = re.compile(r"`[^`]*`")
+_RE_CODIGO_FENCED = re.compile(r"(?s)(?:\x60{3,}|~{3,}).*?(?:\x60{3,}|~{3,})")
+_RE_CODIGO_INLINE = re.compile(r"\x60[^\x60]*\x60")
 _RE_URL = re.compile(r"https?://\S+", re.IGNORECASE)
 _RE_TOKEN = re.compile(r"[a-zA-ZÀ-ÿ]+(?:-[a-zA-ZÀ-ÿ]+)*")
 
@@ -38,7 +38,7 @@ def _texto_natural(texto: str) -> str:
     texto = _RE_CODIGO_FENCED.sub(" ", texto or "")
     texto = _RE_CODIGO_INLINE.sub(" ", texto)
     texto = _RE_URL.sub(" ", texto)
-    texto = re.sub(r"!?[([^]]*)]([^)]*)", r"\1", texto)
+    texto = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", texto)
     texto = re.sub(r"<[^>]+>", " ", texto)
     return texto
 
