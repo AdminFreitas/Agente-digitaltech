@@ -1,11 +1,7 @@
 name: Publicar artigo no LinkedIn
 
 on:
-  # Execução única da publicação inicial: o job só roda quando o commit
-  # contém a marca explícita abaixo. Outros pushes nesta branch não publicam.
-  push:
-    branches:
-      - fix/linkedin-image-post
+  # Publicação manual de um único artigo já publicado no site.
   workflow_dispatch:
     inputs:
       article_id:
@@ -17,12 +13,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: linkedin-publication-${{ github.event.inputs.article_id || '145' }}
+  group: linkedin-publication-${{ github.event.inputs.article_id || 'manual' }}
   cancel-in-progress: false
 
 jobs:
   publish-linkedin:
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publicar-linkedin-artigo-145]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -36,7 +31,7 @@ jobs:
       - name: Checkout do código de publicação
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: main
 
       - name: Configurar Python
         uses: actions/setup-python@v5
