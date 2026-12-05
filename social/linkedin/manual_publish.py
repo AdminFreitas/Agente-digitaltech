@@ -58,6 +58,10 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         })
         url_artigo = f"{url_base}?{parametros}"
 
+        titulo = _titulo_publicacao(artigo)
+        validar_texto_pt_br(titulo, campo="título da publicação")
+        validar_texto_pt_br(artigo["resumo"] or "", campo="resumo da publicação")
+
         publicacao_id = repo.reservar_linkedin(
             artigo_id=artigo_id,
             conta_destino=LINKEDIN_PERSON_URN,
@@ -65,9 +69,6 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             url_com_utm=url_artigo,
         )
 
-        titulo = _titulo_publicacao(artigo)
-        validar_texto_pt_br(titulo, campo="título da publicação")
-        validar_texto_pt_br(artigo["resumo"] or "", campo="resumo da publicação")
         resultado = publicar_post(
             titulo=titulo,
             url=url_artigo,
