@@ -15,6 +15,7 @@ from config.database import SessionLocal
 from agents import pesquisador, editor, revisor, seo, publisher
 from repositories.artigo_repository import ArtigoRepository
 from services.imagem_service import buscar_imagem_capa
+from agents.idioma import validar_texto_pt_br
 
 
 @contextmanager
@@ -69,6 +70,36 @@ def gerar_e_processar_artigo(
     artigo = revisor.revisar_artigo(artigo)
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
+
+    # Se o SEO devolver metadados em inglês, mantém os campos editoriais
+    # já validados em português em vez de interromper a geração do artigo.
+    for campo_seo, campo_base, rotulo in (
+        ("titulo_seo", "titulo", "título SEO"),
+        ("meta_description", "excerpt", "descrição SEO"),
+    ):
+        valor_seo = artigo.get(campo_seo)
+        if valor_seo:
+            try:
+                validar_texto_pt_br(valor_seo, campo=rotulo)
+            except ValueError as erro:
+                print(f"[Idioma] {erro} Usando o campo editorial em português.")
+                artigo[campo_seo] = artigo.get(campo_base, "")
+
+    # Última barreira antes de persistir/publicar.
+    validar_texto_pt_br(artigo.get("titulo", ""), campo="título do artigo")
+    validar_texto_pt_br(
+        artigo.get("titulo_seo") or artigo.get("titulo", ""),
+        campo="título SEO publicado",
+    )
+    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo do artigo")
+    validar_texto_pt_br(
+        artigo.get("meta_description") or artigo.get("excerpt", ""),
+        campo="descrição SEO publicada",
+    )
+    validar_texto_pt_br(
+        artigo.get("conteudo_markdown", ""),
+        campo="corpo do artigo",
+    )
 
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
     with _sessao_curta() as db:

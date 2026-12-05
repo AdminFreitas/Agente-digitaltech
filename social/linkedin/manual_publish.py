@@ -8,13 +8,19 @@ from config.database import SessionLocal
 from repositories.social_publication_repository import SocialPublicationRepository
 from social.linkedin.config import LINKEDIN_PERSON_URN
 from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
+from agents.idioma import validar_texto_pt_br
 
 
 def _titulo_publicacao(artigo: dict) -> str:
-    """Prefere o H1 editorial quando o título armazenado foi truncado."""
+    """Usa o H1 somente quando estiver em português; senão, usa o título do banco."""
     for linha in (artigo.get("conteudo_md") or "").splitlines():
         if linha.startswith("# "):
-            return linha[2:].strip()
+            candidato = linha[2:].strip()
+            try:
+                validar_texto_pt_br(candidato, campo="título do artigo")
+                return candidato
+            except ValueError:
+                break
     return artigo["titulo"].strip().rstrip(".")
 
 
@@ -52,6 +58,15 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         })
         url_artigo = f"{url_base}?{parametros}"
 
+        titulo = _titulo_publicacao(artigo)
+        validar_texto_pt_br(titulo, campo="título da publicação")
+        validar_texto_pt_br(artigo["resumo"] or "", campo="resumo da publicação")
+        imagem_alt = artigo["imagem_alt"] or titulo
+        try:
+            validar_texto_pt_br(imagem_alt, campo="texto alternativo da imagem")
+        except ValueError:
+            imagem_alt = titulo
+
         publicacao_id = repo.reservar_linkedin(
             artigo_id=artigo_id,
             conta_destino=LINKEDIN_PERSON_URN,
@@ -59,14 +74,13 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             url_com_utm=url_artigo,
         )
 
-        titulo = _titulo_publicacao(artigo)
         resultado = publicar_post(
             titulo=titulo,
             url=url_artigo,
             resumo=artigo["resumo"] or "",
             conteudo_md=_texto_social(artigo),
             imagem_url=artigo["imagem_url"],
-            imagem_alt_text=artigo["imagem_alt"] or titulo,
+            imagem_alt_text=imagem_alt,
         )
         post_url = (
             "https://www.linkedin.com/feed/update/"

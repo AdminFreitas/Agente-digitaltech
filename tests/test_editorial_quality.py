@@ -1,11 +1,62 @@
 import unittest
+from unittest.mock import patch
 
 from agents import editor, seo
+from agents.idioma import trechos_suspeitos_de_ingles, validar_texto_pt_br
 from social.linkedin import publisher
-from social.linkedin.manual_publish import _texto_social
+from social.linkedin.manual_publish import _texto_social, _titulo_publicacao
 
 
 class EditorialQualityTests(unittest.TestCase):
+
+    def test_detecta_titulo_em_ingles(self):
+        suspeitos = trechos_suspeitos_de_ingles(
+            "Abort the commit if any step fails"
+        )
+        self.assertTrue(suspeitos)
+
+    def test_preserva_termos_tecnicos_em_portugues(self):
+        texto = (
+            "Configure Git Hooks para executar lint antes do commit e "
+            "bloquear alterações que não passaram pelos testes."
+        )
+        validar_texto_pt_br(texto)
+
+    def test_ignora_codigo_em_ingles_na_validacao_editorial(self):
+        texto = (
+            "O hook executa esta verificação antes de aceitar o commit.\n\n"
+            "```bash\nAbort the commit if any step fails\n```"
+        )
+        validar_texto_pt_br(texto)
+
+    def test_corrige_titulo_em_ingles_durante_a_geracao(self):
+        resposta = (
+            '{"titulo":"Interrompa o commit se qualquer etapa falhar",'
+            '"resumo":"Uma verificação antes de cada commit.",'
+            '"corpo_markdown":"Configure Git Hooks para executar lint."}'
+        )
+        dados = {
+            "titulo": "Abort the commit if any step fails",
+            "excerpt": "Uma verificação antes de cada commit.",
+            "corpo": "Configure Git Hooks para executar lint.",
+        }
+        with patch.object(editor, "gerar_texto", return_value=resposta):
+            corrigido = editor._garantir_pt_br(dados, contexto="artigo")
+        self.assertEqual(
+            corrigido["titulo"],
+            "Interrompa o commit se qualquer etapa falhar",
+        )
+
+    def test_titulo_social_ignora_h1_em_ingles(self):
+        artigo = {
+            "titulo": "Como usar Git Hooks para lint e testes",
+            "conteudo_md": "# Abort the commit if any step fails\n\nTexto do artigo.",
+        }
+        self.assertEqual(
+            _titulo_publicacao(artigo),
+            "Como usar Git Hooks para lint e testes",
+        )
+
     def test_markdown_compacts_excess_blank_lines_outside_code(self):
         fence = chr(96) * 3
         markdown_text = (
