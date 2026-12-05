@@ -21,13 +21,11 @@ body{font-family:var(--font);background:var(--bg-primary);color:var(--text-prima
 <div class="app">
 <aside class="sidebar"><div class="sidebar-header"><div class="logo">DT</div><div><div class="logo-text">DigitalTech</div><div class="logo-sub">Painel do Agente</div></div></div><div class="nav-section"><div class="nav-label">Operacional</div><div class="nav-item active" data-page="dashboard" onclick="navigateTo('dashboard')">▦ Dashboard</div><div class="nav-item" data-page="revisao" onclick="navigateTo('revisao')">▤ Fila de Revisão <span class="badge" id="badge-revisao">0</span></div><div class="nav-item" data-page="artigos" onclick="navigateTo('artigos')">✎ Artigos</div><div class="nav-item" data-page="noticias" onclick="navigateTo('noticias')">▤ Notícias</div><div class="nav-item" data-page="historico" onclick="navigateTo('historico')">◷ Histórico</div></div><div class="nav-section"><div class="nav-label">Ações</div><div class="nav-item" data-page="publicar" onclick="navigateTo('publicar')">＋ Publicar Artigo</div><div class="nav-item" data-page="publicar-noticia" onclick="navigateTo('publicar-noticia')">＋ Publicar Notícias</div><div class="nav-item" data-page="gerar" onclick="navigateTo('gerar')">✦ Gerar com IA</div><div class="nav-item" data-page="seo" onclick="navigateTo('seo')">⌕ Configurações de SEO</div><div class="nav-item" data-page="saude" onclick="navigateTo('saude')">♥ Saúde do sistema</div><div class="nav-item" data-page="usuarios" onclick="navigateTo('usuarios')">♙ Cadastros</div><div class="nav-item" data-page="comentarios" onclick="navigateTo('comentarios')">☏ Comentários <span class="badge">3</span></div><div class="nav-item" data-page="monetizacao" onclick="navigateTo('monetizacao')">$ Monetização</div><div class="nav-item" data-page="marketing" onclick="navigateTo('marketing')">◈ Marketing</div><div class="nav-item" data-page="social" onclick="navigateTo('social')">♢ Redes sociais</div><div class="nav-item" data-page="logs" onclick="navigateTo('logs')">⌘ Logs</div></div><div class="nav-section"><div class="nav-label">MÓDULOS DE GESTÃO</div><div class="nav-item" data-page="hub-atalhos" onclick="navigateTo('hub-atalhos')">⊞ Hub de Atalhos</div><div class="nav-item" data-page="google-tools" onclick="navigateTo('google-tools')">Ferramentas Google</div><div class="nav-item" data-page="afiliados" onclick="navigateTo('afiliados')">Vendas &amp; Afiliados</div><div class="nav-item" data-page="financeiro-agente" onclick="navigateTo('financeiro-agente')">Financeiro & Agente</div><div class="nav-item" data-page="redes-sociais" onclick="navigateTo('redes-sociais')">Gestão de Redes</div><div class="nav-item" data-page="email" onclick="navigateTo('email')">E-mail</div><div class="nav-item" data-page="whatsapp" onclick="navigateTo('whatsapp')">WhatsApp</div>
 <div class="nav-item" data-page="cadastros-leitores" onclick="navigateTo('cadastros-leitores')">👥 Leitores Cadastrados</div></div><div class="sidebar-footer"><div class="system-mini-status"><div class="row"><span>Agente</span><b><span class="status-dot-inline"></span>Online</b></div><div class="row"><span>PostgreSQL</span><b><span class="status-dot-inline"></span>OK</b></div><div class="row"><span>GitHub</span><b><span class="status-dot-inline"></span>OK</b></div></div><div style="font-size:11px;color:var(--text-muted);text-align:center;margin-top:8px">DigitalTech Agent</div></div></aside>
-<main class="main-area"><div class="top-bar"><div><span class="page-title" id="page-title">Dashboard</span><span class="page-subtitle" id="page-subtitle">Visão geral do agente DigitalTech</span></div><div class="top-bar-right"><span id="agent-alert" class="agent-alert"><span class="status-dot-inline"></span><span id="agent-alert-text">Agente online</span></span><div class="notification-wrap"><button class="btn notification-btn" onclick="toggleNotifications()">🔔<span id="notification-count" class="notification-badge">0</span></button></div><button class="btn" onclick="refreshData()">↻ Atualizar</button><button class="btn btn-primary" onclick="openCreate('artigo')">＋ Novo conteúdo</button><button class="btn" onclick="openCreate('notícia')">＋ Publicar Notícias</button></div><div id="notifications-panel" class="notifications-panel"></div></div><div class="content-area" id="content-area"></div></main></div>
+<main class="main-area"><div class="top-bar"><div><span class="page-title" id="page-title">Dashboard</span><span class="page-subtitle" id="page-subtitle">Visão geral do agente DigitalTech</span></div><div class="top-bar-right"><span id="agent-alert" class="agent-alert"><span class="status-dot-inline"></span><span id="agent-alert-text">Status não verificado</span></span><div class="notification-wrap"><button class="btn notification-btn" onclick="toggleNotifications()">🔔<span id="notification-count" class="notification-badge">0</span></button></div><button class="btn" onclick="refreshData()">↻ Atualizar</button><button class="btn btn-primary" onclick="openCreate('artigo')">＋ Novo conteúdo</button><button class="btn" onclick="openCreate('notícia')">＋ Publicar Notícias</button></div><div id="notifications-panel" class="notifications-panel"></div></div><div class="content-area" id="content-area"></div></main></div>
 <div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)"><div class="modal" onclick="event.stopPropagation()"><div class="modal-header"><strong id="modal-title">Título</strong><button class="modal-close" onclick="closeModal()">×</button></div><div class="modal-body" id="modal-body"></div><div class="modal-footer" id="modal-footer"></div></div></div><div class="toast-container" id="toast-container"></div>
 <script>
-const CONFIG={API_URL:'/',useApi:false};
-const state={currentPage:'dashboard',editingId:null,editingType:null,activeForm:'artigo',seoSettings:JSON.parse(localStorage.getItem('digitaltech-seo-settings')||'null')||{siteName:'DigitalTech',defaultTitle:'',defaultDescription:'',defaultUrl:'https://digitaltech.local',googleTitle:'',googleDescription:''},operational:{users:[{name:'Ana Souza',email:'ana@example.com',status:'Ativo',date:'Hoje'},{name:'Carlos Lima',email:'carlos@example.com',status:'Ativo',date:'Ontem'},{name:'Marina Costa',email:'marina@example.com',status:'Pendente',date:'12/08/2026'}],comments:[{author:'João',content:'Excelente artigo sobre IA.',status:'Pendente',date:'Hoje'},{author:'Beatriz',content:'A explicação ficou muito clara.',status:'Aprovado',date:'Ontem'},{author:'Visitante',content:'Tenho uma dúvida sobre o exemplo.',status:'Pendente',date:'Ontem'}],social:[{network:'LinkedIn',title:'Novidades do ecossistema de IA',status:'Publicado',clicks:128},{network:'Instagram',title:'Pipeline moderno de dados',status:'Agendado',clicks:74},{network:'X / Twitter',title:'Boas práticas de SEO',status:'Rascunho',clicks:0}]},categories:JSON.parse(localStorage.getItem('digitaltech-categories')||'null')||['Tecnologia','IA','Banco de Dados','DevOps','Segurança','Linux'],tags:JSON.parse(localStorage.getItem('digitaltech-tags')||'null')||['dados','desenvolvimento','segurança','inovação'],items:JSON.parse(localStorage.getItem('digitaltech-content')||'null')||[
-{id:1,tipo:'artigo',titulo:'Como estruturar um pipeline moderno de dados',resumo:'Boas práticas para pipelines confiáveis.',categoria:'Tecnologia',status:'publicado',slug:'pipeline-moderno-de-dados',conteudo:'# Como estruturar um pipeline moderno de dados\n\nUm pipeline bem desenhado melhora a qualidade e a observabilidade.',imagem_destaque:'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=900',imagens_internas:[],seo:{titulo:'Pipeline moderno de dados | DigitalTech',descricao:'Boas práticas para pipelines confiáveis.',keyword:'pipeline de dados'}},
-{id:2,tipo:'noticia',titulo:'Novidades do ecossistema de IA',resumo:'Principais atualizações da semana.',categoria:'IA',status:'revisao',slug:'novidades-ecossistema-ia',conteudo:'## Novidades do ecossistema de IA\n\nConfira as principais atualizações.',imagem_destaque:'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=900',imagens_internas:[],seo:{titulo:'Novidades de IA',descricao:'Atualizações do ecossistema de IA.',keyword:'inteligência artificial'}}]};
+const CONFIG={API_URL:'/',useApi:true};
+const state={currentPage:'dashboard',editingId:null,editingType:null,activeForm:'artigo',seoSettings:JSON.parse(localStorage.getItem('digitaltech-seo-settings')||'null')||{siteName:'DigitalTech',defaultTitle:'',defaultDescription:'',defaultUrl:'https://digitaltech.local',googleTitle:'',googleDescription:''},operational:{users:[],comments:[],social:[]},categories:JSON.parse(localStorage.getItem('digitaltech-categories')||'null')||['Tecnologia','IA','Banco de Dados','DevOps','Segurança','Linux'],tags:JSON.parse(localStorage.getItem('digitaltech-tags')||'null')||['dados','desenvolvimento','segurança','inovação'],items:[]};
 function saveState(){localStorage.setItem('digitaltech-content',JSON.stringify(state.items));localStorage.setItem('digitaltech-categories',JSON.stringify(state.categories));localStorage.setItem('digitaltech-tags',JSON.stringify(state.tags));localStorage.setItem('digitaltech-seo-settings',JSON.stringify(state.seoSettings))}function normalizeTaxonomies(){state.items.forEach(x=>{x.tags=Array.isArray(x.tags)?x.tags:[];if(x.categoria&&!state.categories.includes(x.categoria))state.categories.push(x.categoria);x.tags.forEach(t=>{if(t&&!state.tags.includes(t))state.tags.push(t)})})}normalizeTaxonomies();saveState();function esc(v=''){return String(v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}function slugify(v=''){return v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\s-]/g,'').trim().replace(/\s+/g,'-').slice(0,70)}function showToast(msg,type='info'){const e=document.createElement('div');e.className='toast '+type;e.textContent=msg;document.getElementById('toast-container').appendChild(e);setTimeout(()=>e.remove(),3500)}function openModal(title,body,footer=''){document.getElementById('modal-title').textContent=title;document.getElementById('modal-body').innerHTML=body;document.getElementById('modal-footer').innerHTML=footer;document.getElementById('modal-overlay').classList.add('active')}function closeModal(e){if(!e||e.target.id==='modal-overlay')document.getElementById('modal-overlay').classList.remove('active')}
 function markdownToHtml(md=''){let h=esc(md);h=h.replace(/!\[([^\]]*)\]\(([^)]+)\)/g,'<img src="$2" alt="$1">').replace(/^### (.*)$/gim,'<h3>$1</h3>').replace(/^## (.*)$/gim,'<h2>$1</h2>').replace(/^# (.*)$/gim,'<h1>$1</h1>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\*(.*?)\*/g,'<em>$1</em>').replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>').replace(/^> (.*)$/gim,'<blockquote>$1</blockquote>').replace(/^- (.*)$/gim,'<li>$1</li>').replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2" target="_blank">$1</a>').replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>');return '<p>'+h+'</p>'}function insertMarkdown(before,after,id='form-conteudo'){const ta=document.getElementById(id);if(!ta)return;const a=ta.selectionStart,b=ta.selectionEnd,v=ta.value;ta.value=v.slice(0,a)+before+v.slice(a,b)+after+v.slice(b);ta.focus();updatePreview(id)}function updatePreview(id='form-conteudo'){const p=document.getElementById('form-preview');const t=document.getElementById(id);if(p&&t)p.innerHTML=t.value?markdownToHtml(t.value):'<span style="color:var(--text-muted)">O preview aparecerá aqui...</span>'}
 state.operational.comments.forEach((c,i)=>{if(!c.id)c.id='comment-'+i});
@@ -42,43 +40,7 @@ function navigateTo(page){state.currentPage=page;document.querySelectorAll('.nav
   else { c.innerHTML='<div class="section"><div class="section-header"><span class="section-title">'+p+'</span></div><div class="section-body"><p>Módulo em desenvolvimento...</p></div></div>' }
   updateCounts()}
 
-function renderGoogleToolsModule(){
-  return `
-    <div class="filters-bar">
-      <span style="font-weight:600">Filtro de Período:</span>
-      <select class="form-select" id="google-period"><option>Últimos 7 dias</option><option selected>Últimos 30 dias</option><option>Último trimestre</option></select>
-      <button class="btn btn-primary" onclick="showToast('Sincronizado com APIs do Google com sucesso!','success')">↻ Sincronizar Google APIs</button>
-      <a href="https://analytics.google.com" target="_blank" class="btn" style="text-decoration:none">Abrir Analytics ↗</a>
-      <a href="https://search.google.com/search-console" target="_blank" class="btn" style="text-decoration:none">Search Console ↗</a>
-    </div>
-    <div class="cards-grid">
-      <div class="card"><div class="card-title">Google Analytics 4</div><div class="card-value">48.2k</div><div class="card-meta">Sessões totais (+14.2%)</div></div>
-      <div class="card"><div class="card-title">Search Console</div><div class="card-value">12.6k</div><div class="card-meta">Cliques orgânicos</div></div>
-      <div class="card"><div class="card-title">Google Ads</div><div class="card-value">R$ 1.420</div><div class="card-meta">Investimento em campanhas</div></div>
-      <div class="card"><div class="card-title">CTR Médio</div><div class="card-value" style="color:var(--positive)">3.45%</div><div class="card-meta">Taxa de cliques geral</div></div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Desempenho de Tráfego Orgânico (Search Console)</span></div>
-      <div class="section-body">
-        <div style="height:260px"><canvas id="googleChartDetailed"></canvas></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Principais Palavras-Chave Indexadas</span></div>
-      <div class="section-body">
-        <table class="data-table">
-          <thead><tr><th>Palavra-chave</th><th>Cliques</th><th>Impressões</th><th>CTR</th><th>Posição Média</th></tr></thead>
-          <tbody>
-            <tr><td><div class="cell-title">pipeline moderno de dados</div></td><td>3.420</td><td>45.100</td><td>7.58%</td><td>2.1</td></tr>
-            <tr><td><div class="cell-title">ecossistema de inteligência artificial</div></td><td>2.890</td><td>38.400</td><td>7.52%</td><td>3.4</td></tr>
-            <tr><td><div class="cell-title">automação com agentes ia</div></td><td>1.950</td><td>24.100</td><td>8.09%</td><td>1.8</td></tr>
-            <tr><td><div class="cell-title">boas práticas de seo em blogs</div></td><td>1.430</td><td>19.800</td><td>7.22%</td><td>4.1</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
+function renderGoogleToolsModule(){ return renderModulePlaceholder('google-tools'); }
 
 function renderModulePlaceholder(page){
   const titles = {
@@ -102,7 +64,12 @@ function renderModulePlaceholder(page){
   `;
 }
 
-function renderDashboard(){const a=state.items.filter(x=>x.tipo==='artigo'),n=state.items.filter(x=>x.tipo==='noticia');return '<div class="cards-grid"><div class="card"><div class="card-title">Artigos</div><div class="card-value">'+a.length+'</div><div class="card-meta">Criados e revisados</div></div><div class="card"><div class="card-title">Notícias</div><div class="card-value">'+n.length+'</div><div class="card-meta">Gerenciadas no blog</div></div><div class="card"><div class="card-title">Em revisão</div><div class="card-value" style="color:var(--warning)">'+state.items.filter(x=>x.status==='revisao').length+'</div><div class="card-meta">Aguardando aprovação</div></div><div class="card"><div class="card-title">Usuários</div><div class="card-value">'+state.operational.users.length+'</div><div class="card-meta">Cadastros monitorados</div></div><div class="card"><div class="card-title">Comentários</div><div class="card-value" style="color:var(--warning)">'+state.operational.comments.filter(x=>x.status==='Pendente').length+'</div><div class="card-meta">Pendentes de moderação</div></div><div class="card"><div class="card-title">Receita estimada</div><div class="card-value" style="font-size:22px;color:var(--positive)">R$ 4.280</div><div class="card-meta">Últimos 30 dias</div></div><div class="card"><div class="card-title">Cliques em anúncios</div><div class="card-value" style="font-size:22px;color:var(--accent)">12.640</div><div class="card-meta">CTR médio: 2,84%</div></div><div class="card"><div class="card-title">Saúde do agente</div><div class="card-value" style="font-size:22px;color:var(--positive)">Online</div><div class="card-meta">API, IA e banco operando</div></div></div><div class="section"><div class="section-header"><span class="section-title">Manutenção rápida do blog</span><div style="display:flex;gap:8px"><button class="btn" onclick="navigateTo(\'saude\')">Ver saúde</button><button class="btn btn-primary" onclick="navigateTo(\'revisao\')">Abrir revisão</button></div></div><div class="section-body"><div class="cards-grid" style="margin-bottom:0"><div class="card"><div class="card-title">Última geração com IA</div><div class="card-value" style="font-size:18px">Concluída</div><div class="card-meta">2 conteúdos aguardam revisão</div></div><div class="card"><div class="card-title">Autenticação</div><div class="card-value" style="font-size:18px;color:var(--positive)">Logado</div><div class="card-meta">Sessão administrativa ativa</div></div><div class="card"><div class="card-title">Redes sociais</div><div class="card-value" style="font-size:18px">5 agendadas</div><div class="card-meta">LinkedIn, Instagram e X</div></div><div class="card"><div class="card-title">Marketing</div><div class="card-value" style="font-size:18px;color:var(--warning)">1 alerta</div><div class="card-meta">Campanha precisa de atenção</div></div></div></div></div><div class="section"><div class="section-header"><span class="section-title">Atividade recente</span><button class="btn" onclick="navigateTo(\'logs\')">Ver logs</button></div><div class="section-body">'+renderRows(state.items.slice().reverse().slice(0,6))+'</div></div>' + "<div class=\"section\">  <div class=\"section-header\"><span class=\"section-title\">Hub de Navegação & Atalhos</span></div>  <div class=\"section-body\">    <div class=\"cards-grid\" style=\"grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 0;\">      <div class=\"card\">        <div class=\"card-title\">Ferramentas Google</div>        <div class=\"card-meta\">Cliques e CTR</div>        <button class=\"btn btn-primary\" style=\"margin: 12px 0; width: 100%; justify-content: center;\" onclick=\"navigateTo('google-tools')\">Ver Módulo Google →</button>        <div class=\"tag-list\">          <a href=\"https://analytics.google.com\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Analytics ↗</a>          <a href=\"https://search.google.com/search-console\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Search Console ↗</a>          <a href=\"https://ads.google.com\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Google Ads ↗</a>        </div>      </div>      <div class=\"card\">        <div class=\"card-title\">Hub de Afiliados</div>        <div class=\"card-meta\">Vendas/Comissões</div>        <button class=\"btn btn-primary\" style=\"margin: 12px 0; width: 100%; justify-content: center;\" onclick=\"navigateTo('afiliados')\">Ver Vendas & Afiliados →</button>        <div class=\"tag-list\">          <a href=\"https://hotmart.com\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Hotmart ↗</a>          <a href=\"https://shopee.com.br\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Shopee ↗</a>          <a href=\"https://amazon.com.br\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Amazon ↗</a>          <a href=\"https://mercadolivre.com.br\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Mercado Livre ↗</a>        </div>      </div>      <div class=\"card\">        <div class=\"card-title\">Financeiro & Agente</div>        <div class=\"card-meta\">ROI/Lucro e Status</div>        <button class=\"btn btn-primary\" style=\"margin: 12px 0; width: 100%; justify-content: center;\" onclick=\"navigateTo('financeiro-agente')\">Ver Fluxo Financeiro →</button>        <div class=\"tag-list\">          <a href=\"#\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Banco/Gateway ↗</a>          <a href=\"#\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Servidor/Hospedagem ↗</a>        </div>      </div>      <div class=\"card\">        <div class=\"card-title\">Redes Sociais</div>        <div class=\"card-meta\">Agendamentos e alcance</div>        <button class=\"btn btn-primary\" style=\"margin: 12px 0; width: 100%; justify-content: center;\" onclick=\"navigateTo('redes-sociais')\">Gerenciar Redes →</button>        <div class=\"tag-list\">          <a href=\"https://business.facebook.com\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">Meta Business ↗</a>          <a href=\"https://studio.youtube.com\" target=\"_blank\" class=\"tag-chip\" style=\"text-decoration:none\">YouTube Studio ↗</a>        </div>      </div>    </div>  </div></div>"}
+function renderDashboard(){
+ const artigos=state.items.filter(x=>x.tipo==='artigo'), noticias=state.items.filter(x=>x.tipo==='noticia'), revisao=state.items.filter(x=>x.status==='revisao');
+ const card=(t,v,d)=>'<div class="card"><div class="card-title">'+t+'</div><div class="card-value">'+v+'</div><div class="card-meta">'+d+'</div></div>';
+ return '<div class="cards-grid">'+card('Artigos',artigos.length,'Registros carregados pela API')+card('Notícias',noticias.length,'Registros carregados pela API')+card('Em revisão',revisao.length,'Registros carregados pela API')+card('Google Analytics 4','Indisponível','Integração não configurada')+card('Search Console','Indisponível','Integração não configurada')+card('Redes sociais','Indisponível','Métricas não coletadas')+'</div><div class="section"><div class="section-header"><span class="section-title">Dados do projeto</span></div><div class="section-body"><p>Somente registros retornados pela API são exibidos como dados do projeto. Audiência, anúncios, receita e métricas sociais aguardam integrações verificadas.</p></div></div>';
+}
+
 function renderLibrary(type){const label=type==='artigos'?'artigo':'noticia';const displayLabel=label==='noticia'?'notícia':'artigo';const cats=state.categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');return '<div class="filters-bar"><input class="search-box" id="library-search" placeholder="Buscar '+displayLabel+' por título, autor, categoria ou tag..." oninput="filterLibrary(\''+type+'\')"><select class="form-select" id="library-status-filter" onchange="filterLibrary(\''+type+'\')"><option value="">Todos os status</option><option value="rascunho">Rascunho</option><option value="revisao">Em revisão</option><option value="publicado">Publicado</option><option value="rejeitado">Rejeitado</option></select><select class="form-select" id="library-category-filter" onchange="filterLibrary(\''+type+'\')"><option value="">Todas as categorias</option>'+cats+'</select><input class="search-box" id="library-tag-filter" placeholder="Filtrar por tag" oninput="filterLibrary(\''+type+'\')"><input class="form-input" id="library-date-filter" type="date" onchange="filterLibrary(\''+type+'\')" title="A partir desta data"><select class="form-select" id="library-sort-filter" onchange="filterLibrary(\''+type+'\')"><option value="recent">Mais recentes</option><option value="oldest">Mais antigos</option><option value="title">Título A–Z</option><option value="status">Status</option></select><button class="btn" onclick="clearLibraryFilters(\''+type+'\')">Limpar filtros</button><button class="btn btn-primary" onclick="openCreate(\''+displayLabel+'\')">＋ Novo '+displayLabel+'</button>'+(type==='noticias'?'<button class="btn" onclick="navigateTo(\'gerar\')">✦ Gerar notícia com IA</button>':'')+'<button class="btn" onclick="openTaxonomyManager()">⚙ Categorias e tags</button></div><div class="section"><div class="section-header"><span class="section-title">'+(type==='artigos'?'Artigos':'Notícias')+'</span><span id="library-count" style="color:var(--text-tertiary);font-size:12px">'+state.items.filter(x=>x.tipo===label).length+' itens</span></div><div class="section-body" id="library-table">'+renderRows(state.items.filter(x=>x.tipo===label))+'</div></div>'}
 function filterLibrary(type){const label=type==='artigos'?'artigo':'noticia';const q=(document.getElementById('library-search')?.value||'').toLowerCase();const status=document.getElementById('library-status-filter')?.value||'';const cat=document.getElementById('library-category-filter')?.value||'';const tag=(document.getElementById('library-tag-filter')?.value||'').toLowerCase();const from=document.getElementById('library-date-filter')?.value||'';const sort=document.getElementById('library-sort-filter')?.value||'recent';let filtered=state.items.filter(x=>{const text=(x.titulo+' '+x.resumo+' '+(x.autor||'')+' '+(x.categoria||'')+' '+(x.tags||[]).join(' ')).toLowerCase();const date=(x.created_at||x.updated_at||'').slice(0,10);return x.tipo===label&&(!q||text.includes(q))&&(!status||x.status===status)&&(!cat||x.categoria===cat)&&(!tag||(x.tags||[]).some(t=>t.toLowerCase().includes(tag)))&&(!from||!date||date>=from)});filtered.sort((a,b)=>{if(sort==='title')return (a.titulo||'').localeCompare(b.titulo||'');if(sort==='status')return (a.status||'').localeCompare(b.status||'');const da=new Date(a.created_at||0).getTime(),db=new Date(b.created_at||0).getTime();return sort==='oldest'?da-db:db-da});const table=document.getElementById('library-table');if(table)table.innerHTML=filtered.length?renderRows(filtered):'<div class="empty-state">Nenhum conteúdo corresponde aos filtros atuais.</div>';const count=document.getElementById('library-count');if(count)count.textContent=filtered.length+' de '+state.items.filter(x=>x.tipo===label).length+' itens'}
 function clearLibraryFilters(type){['library-search','library-tag-filter','library-date-filter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});['library-status-filter','library-category-filter','library-sort-filter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=id==='library-sort-filter'?'recent':''});filterLibrary(type)}
@@ -110,29 +77,24 @@ function renderRows(items){if(!items.length)return '<div class="empty-state">Nen
 function renderReview(){return `<div class="section"><div class="section-header"><span class="section-title">Conteúdos aguardando revisão</span></div><div class="section-body">${renderRows(state.items.filter(x=>x.status==='revisao'))}</div></div>`}function renderHistory(){return `<div class="section"><div class="section-header"><span class="section-title">Histórico de conteúdos</span></div><div class="section-body">${renderRows(state.items.slice().reverse())}</div></div>`}function updateCounts(){document.getElementById('badge-revisao').textContent=state.items.filter(x=>x.status==='revisao').length}
 function renderSEOSettings(){const d=state.seoSettings;return `<div class="section"><div class="section-header"><span class="section-title">Configurações de SEO</span><span class="status-pill online">Ativo</span></div><div class="section-body"><div class="form-grid"><div class="form-group"><label class="form-label">Nome do site</label><input class="form-input" id="seo-site-name" value="${esc(d.siteName||'')}" oninput="updateGlobalSEOPreview()" placeholder="DigitalTech"></div><div class="form-group"><label class="form-label">URL base do site</label><input class="form-input" id="seo-default-url" value="${esc(d.defaultUrl||'')}" oninput="updateGlobalSEOPreview()" placeholder="https://seusite.com"></div><div class="form-group full-width"><label class="form-label">Meta Title padrão</label><input class="form-input" id="seo-global-title" maxlength="60" value="${esc(d.defaultTitle||'')}" oninput="updateGlobalSEOPreview()" placeholder="Título padrão para páginas sem título específico"><div class="seo-counter"><span id="seo-global-title-count">${(d.defaultTitle||'').length}</span>/60 caracteres</div></div><div class="form-group full-width"><label class="form-label">Meta Description padrão</label><textarea class="form-textarea" id="seo-global-description" maxlength="160" oninput="updateGlobalSEOPreview()" placeholder="Descrição padrão para mecanismos de busca">${esc(d.defaultDescription||'')}</textarea><div class="seo-counter"><span id="seo-global-description-count">${(d.defaultDescription||'').length}</span>/160 caracteres</div></div><div class="form-group full-width"><label class="form-label">Título exibido no preview do Google</label><input class="form-input" id="seo-google-title" maxlength="60" value="${esc(d.googleTitle||d.defaultTitle||'')}" oninput="updateGlobalSEOPreview()"></div><div class="form-group full-width"><label class="form-label">Descrição exibida no preview do Google</label><textarea class="form-textarea" id="seo-google-description" maxlength="160" oninput="updateGlobalSEOPreview()">${esc(d.googleDescription||d.defaultDescription||'')}</textarea></div></div><div class="seo-section"><div class="seo-section-title">Preview do Google</div><div class="seo-google-preview"><div class="seo-google-url" id="global-google-url">${esc(d.defaultUrl||'https://digitaltech.local')}/</div><div class="seo-google-title" id="global-google-title-preview">${esc(d.googleTitle||d.defaultTitle||'Título da página')}</div><div class="seo-google-description" id="global-google-description-preview">${esc(d.googleDescription||d.defaultDescription||'A descrição da página aparecerá aqui nos resultados de busca.')}</div></div><p class="form-hint" style="margin-top:10px">A prévia é uma aproximação visual do resultado orgânico. O Google pode alterar o título e a descrição exibidos.</p></div><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px"><button class="btn" onclick="resetSEOSettings()">Restaurar padrões</button><button class="btn btn-primary" onclick="saveSEOSettings()">Salvar configurações de SEO</button></div></div></div>`}function updateGlobalSEOPreview(){const title=document.getElementById('seo-google-title')?.value||document.getElementById('seo-global-title')?.value||'Título da página';const desc=document.getElementById('seo-google-description')?.value||document.getElementById('seo-global-description')?.value||'A descrição da página aparecerá aqui nos resultados de busca.';const url=document.getElementById('seo-default-url')?.value||'https://digitaltech.local';if(document.getElementById('global-google-title-preview'))document.getElementById('global-google-title-preview').textContent=title;if(document.getElementById('global-google-description-preview'))document.getElementById('global-google-description-preview').textContent=desc;if(document.getElementById('global-google-url'))document.getElementById('global-google-url').textContent=url.replace(/\/$/,'')+'/';if(document.getElementById('seo-global-title-count'))document.getElementById('seo-global-title-count').textContent=(document.getElementById('seo-global-title')?.value||'').length;if(document.getElementById('seo-global-description-count'))document.getElementById('seo-global-description-count').textContent=(document.getElementById('seo-global-description')?.value||'').length}function saveSEOSettings(){state.seoSettings={siteName:document.getElementById('seo-site-name').value.trim(),defaultUrl:document.getElementById('seo-default-url').value.trim(),defaultTitle:document.getElementById('seo-global-title').value.trim(),defaultDescription:document.getElementById('seo-global-description').value.trim(),googleTitle:document.getElementById('seo-google-title').value.trim(),googleDescription:document.getElementById('seo-google-description').value.trim()};saveState();showToast('Configurações de SEO salvas.','success')}function resetSEOSettings(){state.seoSettings={siteName:'DigitalTech',defaultTitle:'',defaultDescription:'',defaultUrl:'https://digitaltech.local',googleTitle:'',googleDescription:''};saveState();document.getElementById('content-area').innerHTML=renderSEOSettings();showToast('Configurações de SEO restauradas.','info')}
 function renderOperational(page){
-  const op=state.operational;
-  const metricCards=(items)=>'<div class="cards-grid">'+items.map(x=>'<div class="card"><div class="card-title">'+x[0]+'</div><div class="card-value" style="font-size:24px;'+(x[3]?'color:'+x[3]:'')+'">'+x[1]+'</div><div class="card-meta">'+(x[2]||'')+'</div></div>').join('')+'</div>';
-  const section=(title,body,action)=>'<div class="section"><div class="section-header"><span class="section-title">'+title+'</span>'+(action||'')+'</div><div class="section-body">'+body+'</div></div>';
-  if(page==='saude') return metricCards([['Agente','Online','Operando normalmente','var(--positive)'],['Autenticação','Logado','Sessão administrativa ativa','var(--positive)'],['API','OK','Última verificação: agora','var(--positive)'],['Banco de dados','OK','Persistência ativa','var(--positive)'],['IA','Disponível','Modelo configurado','var(--positive)'],['Imagens','OK','Serviço respondendo','var(--positive)']])+section('Diagnóstico rápido','<table class="data-table"><tr><th>Componente</th><th>Status</th><th>Último evento</th><th>Ação</th></tr><tr><td>Agente de conteúdo</td><td><span class="cell-status publicado">Operando</span></td><td>Geração e revisão disponíveis</td><td><button class="btn" onclick="showToast(\'Diagnóstico executado.\',\'success\')">Testar</button></td></tr><tr><td>Publicação do blog</td><td><span class="cell-status publicado">Operando</span></td><td>Artigos e notícias sincronizados</td><td><button class="btn" onclick="navigateTo(\'noticias\')">Ver notícias</button></td></tr></table>');
-  if(page==='usuarios'){const rows=op.users.map(u=>'<tr><td>'+esc(u.name)+'</td><td>'+esc(u.email)+'</td><td><span class="cell-status '+(u.status==='Ativo'?'publicado':'revisao')+'">'+u.status+'</span></td><td>'+u.date+'</td></tr>').join('');return metricCards([['Usuários cadastrados',op.users.length,'Total'],['Ativos',op.users.filter(u=>u.status==='Ativo').length,'Com acesso','var(--positive)'],['Pendentes',op.users.filter(u=>u.status==='Pendente').length,'Aguardando confirmação','var(--warning)']])+section('Cadastros recentes','<table class="data-table"><tr><th>Nome</th><th>E-mail</th><th>Status</th><th>Data</th></tr>'+rows+'</table>')}
-  if(page==='comentarios'){const pending=op.comments.filter(c=>c.status==='Pendente');const rows=op.comments.map(c=>{const ai=c.ai||moderateCommentAI(c.content);return '<tr data-comment-id="'+c.id+'"><td>'+esc(c.author)+'</td><td>'+esc(c.content)+'</td><td><span class="cell-status '+(c.status==='Aprovado'?'publicado':c.status==='Rejeitado'?'rejeitado':'revisao')+'">'+c.status+'</span></td><td><span class="status-pill '+(ai.risk==='alto'?'warning':'online')+'">IA: '+ai.label+'</span><div style="font-size:11px;color:var(--text-tertiary);margin-top:3px">'+esc(ai.reason)+'</div></td><td><button class="btn btn-success" onclick="approveComment(\''+c.id+'\',\'Aprovado\')">Aprovar</button><button class="btn btn-danger" onclick="approveComment(\''+c.id+'\',\'Rejeitado\')">Rejeitar</button></td></tr>'}).join('');return metricCards([['Pendentes',pending.length,'Aguardando moderação','var(--warning)'],['Aprovados',op.comments.filter(c=>c.status==='Aprovado').length,'Publicados','var(--positive)'],['Alto risco IA',op.comments.filter(c=>(c.ai||moderateCommentAI(c.content)).risk==='alto').length,'Recomendados para rejeição','var(--danger)']])+section('Moderação automática por IA','<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><span style="color:var(--text-secondary);font-size:12px">A IA analisa toxicidade, spam, links suspeitos e linguagem ofensiva. A decisão final permanece com o moderador.</span><button class="btn btn-primary" onclick="runAutoModeration()">✦ Analisar pendentes</button></div><table class="data-table"><tr><th>Autor</th><th>Comentário</th><th>Status</th><th>Análise da IA</th><th>Ações</th></tr>'+rows+'</table>')}
-  if(page==='monetizacao'){setTimeout(initMonetizationChart,50);return metricCards([['Receita estimada','R$ 4.280','Últimos 30 dias','var(--positive)'],['Cliques em anúncios','12.640','+18,4% no período','var(--accent)'],['CTR médio','2,84%','Desempenho dos anúncios','var(--accent)'],['Vendas','86','Conversões atribuídas','var(--positive)']])+section('Desempenho financeiro','<div style="height:300px"><canvas id="monetization-chart"></canvas></div>','<button class="btn btn-primary" onclick="exportReportCSV(\'finance\')">CSV</button><button class="btn" onclick="exportReportPDF(\'finance\')">PDF</button>')+section('Desempenho de anúncios e vendas','<table class="data-table"><tr><th>Canal</th><th>Impressões</th><th>Cliques</th><th>Conversões</th><th>Receita</th></tr><tr><td>Display</td><td>244.800</td><td>6.420</td><td>31</td><td>R$ 1.540</td></tr><tr><td>Conteúdo patrocinado</td><td>88.100</td><td>4.870</td><td>39</td><td>R$ 1.960</td></tr><tr><td>Social Ads</td><td>61.200</td><td>1.350</td><td>16</td><td>R$ 780</td></tr></table>')}
-  if(page==='marketing'){setTimeout(initMarketingChart,50);return metricCards([['Sessões','48.920','+12% vs. período anterior','var(--accent)'],['Leads','1.284','Taxa de captura: 2,6%','var(--positive)'],['Conversões','86','Taxa de conversão: 6,7%','var(--positive)'],['Campanhas ativas','4','2 precisam de atenção','var(--warning)']])+section('Tráfego e aquisição','<div style="height:300px"><canvas id="marketing-chart"></canvas></div>','<button class="btn" onclick="exportReportCSV(\'traffic\')">CSV</button><button class="btn" onclick="exportReportPDF(\'traffic\')">PDF</button>')+section('Campanhas e aquisição','<table class="data-table"><tr><th>Campanha</th><th>Canal</th><th>Status</th><th>Investimento</th><th>Conversões</th><th>ROAS</th></tr><tr><td>Conteúdo IA Q3</td><td>Orgânico</td><td><span class="cell-status publicado">Ativa</span></td><td>R$ 0</td><td>38</td><td>4,8x</td></tr><tr><td>Newsletter Tech</td><td>E-mail</td><td><span class="cell-status publicado">Ativa</span></td><td>R$ 180</td><td>24</td><td>3,2x</td></tr><tr><td>Retargeting Blog</td><td>Display</td><td><span class="cell-status revisao">Atenção</span></td><td>R$ 940</td><td>24</td><td>1,4x</td></tr></table>')}
-  if(page==='social'){const rows=op.social.map(x=>'<tr><td>'+esc(x.network)+'</td><td>'+esc(x.title)+'</td><td><span class="cell-status '+(x.status==='Publicado'?'publicado':x.status==='Agendado'?'revisao':'rascunho')+'">'+x.status+'</span></td><td>'+x.clicks+'</td><td><button class="btn" onclick="showToast(\'Publicação aberta para revisão.\',\'info\')">Revisar</button><button class="btn btn-primary" onclick="showToast(\'Editor social aberto.\',\'success\')">Editar</button></td></tr>').join('');return metricCards([['Publicações no período',18,'Todos os canais'],['Agendadas',5,'Próximos 7 dias','var(--warning)'],['Publicadas',11,'Com sucesso','var(--positive)'],['Cliques sociais',202,'Total monitorado','var(--accent)']])+section('Conteúdo para redes sociais','<table class="data-table"><tr><th>Rede</th><th>Publicação</th><th>Status</th><th>Cliques</th><th>Ações</th></tr>'+rows+'</table>','<button class="btn btn-primary" onclick="navigateTo(\'gerar\')">＋ Gerar postagem</button>')}
-  const logs=['Agente concluiu a revisão de 2 notícias','Publicação social agendada para LinkedIn','Verificação de saúde concluída sem erros','Novo cadastro recebido','Relatório de cliques atualizado'];const rows=logs.map((x,i)=>'<tr><td>Hoje, '+(10+i)+':2'+i+'</td><td><span class="cell-type artigo">AGENTE</span></td><td>'+x+'</td><td><span class="cell-status publicado">OK</span></td></tr>').join('');return section('Logs operacionais','<table class="data-table"><tr><th>Horário</th><th>Origem</th><th>Evento</th><th>Status</th></tr>'+rows+'</table>')}
+ const names={saude:'Saúde do sistema',usuarios:'Usuários',comentarios:'Comentários',monetizacao:'Monetização',marketing:'Marketing',logs:'Logs'};
+ const title=names[page]||'Dados operacionais';
+ return '<div class="section"><div class="section-header"><span class="section-title">'+title+'</span></div><div class="section-body"><div class="empty-state"><h3>Dados reais ainda não disponíveis</h3><p>Este módulo não possui fonte conectada e validada. Nenhum registro de demonstração será exibido como dado real.</p></div></div></div>';
+}
+
 function moderateCommentAI(text){const t=(text||'').toLowerCase();const signals=[];if(/https?:\/\//.test(t)){signals.push('link externo')}if(/spam|clique aqui|ganhe dinheiro|ofensa|idiota|burro|golpe/.test(t)){signals.push('linguagem suspeita')}if((text||'').length>420){signals.push('texto muito longo')}const alto=signals.length>0;return {risk:alto?'alto':'baixo',label:alto?'Revisão recomendada':'Seguro',reason:alto?signals.join(', '):'Sem sinais relevantes'}}
 function runAutoModeration(){state.operational.comments.forEach(c=>{c.ai=moderateCommentAI(c.content);if(c.status!=='Aprovado'&&c.status!=='Rejeitado'&&c.ai.risk==='alto')c.status='Pendente'});saveState();showToast('Moderação automática concluída.','success');renderPage('comentarios')}
 function approveComment(id,status){const c=state.operational.comments.find(x=>String(x.id)===String(id));if(!c)return;c.status=status;c.moderated_at=new Date().toISOString();saveState();showToast('Comentário '+(status==='Aprovado'?'aprovado':'rejeitado')+'.','success');renderPage('comentarios')}
 function moderateComment(button,status){const row=button.closest('tr');const id=row?.dataset.commentId;if(id)approveComment(id,status)}
-function initMonetizationChart(){if(typeof Chart==='undefined'||!document.getElementById('monetization-chart'))return;new Chart(document.getElementById('monetization-chart'),{type:'line',data:{labels:['Jan','Fev','Mar','Abr','Mai','Jun','Jul'],datasets:[{label:'Receita (R$)',data:[2180,2460,2310,2940,3210,3890,4280],borderColor:'#3fb950',backgroundColor:'rgba(63,185,80,.16)',fill:true,tension:.35},{label:'Investimento (R$)',data:[860,920,880,1010,1080,1120,1120],borderColor:'#d29922',backgroundColor:'rgba(210,153,34,.08)',fill:true,tension:.35}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#30363d'}},y:{ticks:{color:'#8b949e'},grid:{color:'#30363d'}}}}})}
-function initMarketingChart(){if(typeof Chart==='undefined'||!document.getElementById('marketing-chart'))return;new Chart(document.getElementById('marketing-chart'),{type:'bar',data:{labels:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'],datasets:[{label:'Sessões',data:[5800,6720,7010,7480,8120,6350,7440],backgroundColor:'#58a6ff'},{label:'Conversões',data:[8,11,13,15,18,9,12],backgroundColor:'#a371f7'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#30363d'}},y:{ticks:{color:'#8b949e'},grid:{color:'#30363d'}}}}})}
-const realtimeNotifications=[{title:'Agente de conteúdo online',body:'Geração e revisão disponíveis.',level:'success',time:'agora'},{title:'Notícia aguardando revisão',body:'Novidades do ecossistema de IA está na fila.',level:'warning',time:'agora'},{title:'Monitoramento ativo',body:'API, banco e Chart.js respondendo normalmente.',level:'success',time:'agora'}];
+function initMonetizationChart(){const canvas=document.getElementById('monetization-chart');if(canvas)canvas.replaceWith(Object.assign(document.createElement('p'),{textContent:'Dados financeiros indisponíveis: nenhuma fonte real conectada.'}));}
+function initMarketingChart(){const canvas=document.getElementById('marketing-chart');if(canvas)canvas.replaceWith(Object.assign(document.createElement('p'),{textContent:'Dados de marketing indisponíveis: nenhuma fonte real conectada.'}));}
+const realtimeNotifications=[];
 function renderNotifications(){const panel=document.getElementById('notifications-panel');if(!panel)return;panel.innerHTML='<div class="notifications-head"><strong>Notificações</strong><button class="btn" onclick="markNotificationsRead()">Marcar como lidas</button></div>'+realtimeNotifications.map(n=>'<div class="notification-item"><strong>'+esc(n.title)+'</strong><span>'+esc(n.body)+' · '+esc(n.time)+'</span></div>').join('');const badge=document.getElementById('notification-count');if(badge)badge.textContent=realtimeNotifications.length}
 function toggleNotifications(){const panel=document.getElementById('notifications-panel');if(!panel)return;panel.classList.toggle('open');renderNotifications()}
 function markNotificationsRead(){realtimeNotifications.length=0;renderNotifications();const panel=document.getElementById('notifications-panel');if(panel)panel.classList.remove('open')}
 function updateAgentStatus(kind,text){const el=document.getElementById('agent-alert');const label=document.getElementById('agent-alert-text');if(!el||!label)return;el.className='agent-alert '+(kind==='warning'?'warning':kind==='error'?'error':'');label.textContent=text}
-function initRealtimeNotifications(){renderNotifications();setInterval(()=>{const pending=state.items.filter(x=>x.status==='revisao').length;realtimeNotifications.unshift({title:pending?'Fila de revisão atualizada':'Agente online',body:pending?(pending+' conteúdo(s) aguardando aprovação.'):'Todos os serviços operando normalmente.',level:pending?'warning':'success',time:'agora'});if(realtimeNotifications.length>5)realtimeNotifications.pop();updateAgentStatus(pending?'warning':'success',pending?'Agente: '+pending+' revisão(ões) pendente(s)':'Agente online');if(!document.getElementById('notifications-panel')?.classList.contains('open'))renderNotifications()},8000)}
-function reportData(type){if(type==='finance')return {title:'Relatório financeiro — DigitalTech',headers:['Canal','Impressões','Cliques','Conversões','Receita'],rows:[['Display','244800','6420','31','1540'],['Conteúdo patrocinado','88100','4870','39','1960'],['Social Ads','61200','1350','16','780']]};return {title:'Relatório de tráfego e aquisição — DigitalTech',headers:['Dia','Sessões','Conversões'],rows:[['Segunda','5800','8'],['Terça','6720','11'],['Quarta','7010','13'],['Quinta','7480','15'],['Sexta','8120','18'],['Sábado','6350','9'],['Domingo','7440','12']]}}
+function initRealtimeNotifications(){renderNotifications();updateAgentStatus('warning','Status não verificado');}
+function reportData(type){return {title:type==='finance'?'Relatório financeiro — DigitalTech':'Relatório de tráfego e aquisição — DigitalTech',headers:[],rows:[],available:false,message:'Nenhuma fonte de dados real conectada. Relatório sem métricas.'}}
 function csvEscape(value){const v=String(value??'');return '"'+v.replaceAll('"','""')+'"'}
 function exportReportCSV(type){const data=reportData(type);const csv=[data.headers,...data.rows].map(row=>row.map(csvEscape).join(',')).join('\\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(type==='finance'?'relatorio-financeiro':'relatorio-trafego')+'.csv';a.click();URL.revokeObjectURL(url);showToast('Relatório CSV exportado.','success')}
 function exportReportPDF(type){const data=reportData(type);if(!window.jspdf?.jsPDF){window.print();showToast('Use a opção Salvar como PDF do navegador.','info');return}const doc=new window.jspdf.jsPDF();doc.setFontSize(16);doc.text(data.title,14,18);doc.setFontSize(10);let y=30;doc.text(data.headers.join(' | '),14,y);y+=8;data.rows.forEach(row=>{doc.text(row.join(' | '),14,y);y+=7});doc.save((type==='finance'?'relatorio-financeiro':'relatorio-trafego')+'.pdf');showToast('Relatório PDF exportado.','success')}
@@ -267,264 +229,30 @@ function openTaxonomyManager(){openModal('Gerenciar categorias e tags',`<div cla
 function viewItem(id){const x=state.items.find(i=>i.id===id);if(!x)return;openModal(x.titulo,`<div class="article-viewer"><div style="color:var(--text-tertiary);font-size:12px;margin-bottom:14px">${x.tipo} · ${x.status} · ${esc(x.categoria||'')} · ${(x.tags||[]).map(t=>'#'+esc(t)).join(' ')}</div>${x.imagem_destaque?`<img src="${esc(x.imagem_destaque)}" style="width:100%;max-height:280px;object-fit:cover;border-radius:10px;margin-bottom:16px">`:''}<h2 style="margin-bottom:8px">${esc(x.titulo)}</h2><p style="color:var(--text-secondary);margin-bottom:20px">${esc(x.resumo)}</p><div class="editor-preview">${markdownToHtml(x.conteudo)}</div><div class="seo-section"><div class="seo-section-title">SEO configurado</div><p><b>Meta title:</b> ${esc(x.seo?.titulo||'—')}</p><p><b>Meta description:</b> ${esc(x.seo?.descricao||'—')}</p><p><b>Focus keyword:</b> ${esc(x.seo?.keyword||'—')}</p></div></div>`,`<button class="btn" onclick="closeModal();editItem('${x.id}')">Editar</button><button class="btn btn-primary" onclick="closeModal()">Fechar</button>`)}function deleteItem(id){if(!confirm('Excluir este conteúdo?'))return;state.items=state.items.filter(x=>x.id!==id);saveState();showToast('Conteúdo excluído.','success');renderPage(state.currentPage)}function refreshData(){showToast('Dados atualizados.','success');renderPage(state.currentPage)}
 renderPage('dashboard');initLivePreviewBindings();initRealtimeNotifications();
 function renderHubAtalhosModule(){
-  return `
-    <div class="section">
-      <div class="section-header"><span class="section-title">Hub de Navegação & Atalhos</span></div>
-      <div class="section-body">
-        <p style="margin-bottom: 16px; color: var(--text-secondary);">Acesse rapidamente todos os módulos integrados e plataformas externas do ecossistema DigitalTech.</p>
-        <div class="cards-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
-          <div class="card">
-            <div class="card-title">Ferramentas Google</div>
-            <div class="card-value" style="font-size:20px; color:var(--accent)">12.640</div>
-            <div class="card-meta">Cliques • CTR 2.84%</div>
-            <button class="btn btn-primary" style="margin: 12px 0; width: 100%; justify-content: center;" onclick="navigateTo('google-tools')">Ver Módulo Google →</button>
-            <div class="tag-list">
-              <a href="https://analytics.google.com" target="_blank" class="tag-chip" style="text-decoration:none">Analytics ↗</a>
-              <a href="https://search.google.com/search-console" target="_blank" class="tag-chip" style="text-decoration:none">Search Console ↗</a>
-              <a href="https://ads.google.com" target="_blank" class="tag-chip" style="text-decoration:none">Google Ads ↗</a>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-title">Hub de Afiliados</div>
-            <div class="card-value" style="font-size:20px; color:var(--positive)">R$ 4.280</div>
-            <div class="card-meta">Vendas e Comissões</div>
-            <button class="btn btn-primary" style="margin: 12px 0; width: 100%; justify-content: center;" onclick="navigateTo('afiliados')">Ver Vendas & Afiliados →</button>
-            <div class="tag-list">
-              <a href="https://hotmart.com" target="_blank" class="tag-chip" style="text-decoration:none">Hotmart ↗</a>
-              <a href="https://shopee.com.br" target="_blank" class="tag-chip" style="text-decoration:none">Shopee ↗</a>
-              <a href="https://amazon.com.br" target="_blank" class="tag-chip" style="text-decoration:none">Amazon ↗</a>
-              <a href="https://mercadolivre.com.br" target="_blank" class="tag-chip" style="text-decoration:none">Mercado Livre ↗</a>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-title">Financeiro & Agente</div>
-            <div class="card-value" style="font-size:20px; color:var(--info)">ROI 315%</div>
-            <div class="card-meta">Lucro Líquido & Status</div>
-            <button class="btn btn-primary" style="margin: 12px 0; width: 100%; justify-content: center;" onclick="navigateTo('financeiro-agente')">Ver Fluxo Financeiro →</button>
-            <div class="tag-list">
-              <a href="#" target="_blank" class="tag-chip" style="text-decoration:none">Banco/Gateway ↗</a>
-              <a href="#" target="_blank" class="tag-chip" style="text-decoration:none">Servidor/Hospedagem ↗</a>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-title">Redes Sociais</div>
-            <div class="card-value" style="font-size:20px; color:var(--warning)">32.4k</div>
-            <div class="card-meta">Alcance • 5 Agendados</div>
-            <button class="btn btn-primary" style="margin: 12px 0; width: 100%; justify-content: center;" onclick="navigateTo('redes-sociais')">Gerenciar Redes →</button>
-            <div class="tag-list">
-              <a href="https://business.facebook.com" target="_blank" class="tag-chip" style="text-decoration:none">Meta Business ↗</a>
-              <a href="https://studio.youtube.com" target="_blank" class="tag-chip" style="text-decoration:none">YouTube Studio ↗</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
+ return '<div class="section"><div class="section-header"><span class="section-title">Hub de atalhos</span></div><div class="section-body"><p>Indicadores de desempenho serão exibidos somente após integração com fontes reais.</p></div></div>';
 }
 
 function renderFinanceiroModule(){
-  return `
-    <div class="filters-bar">
-      <span style="font-weight:600">Período:</span>
-      <select class="form-select"><option selected>Agosto 2026</option><option>Últimos 3 meses</option><option>Ano de 2026</option></select>
-      <button class="btn btn-primary" onclick="showToast('Relatório financeiro exportado com sucesso!','success')">📥 Exportar Relatório PDF</button>
-      <button class="btn" onclick="showToast('Gateway sincronizado!','info')">↻ Sincronizar Gateway</button>
-    </div>
-    <div class="cards-grid">
-      <div class="card"><div class="card-title">Receita Bruta</div><div class="card-value" style="color:var(--positive)">R$ 14.850</div><div class="card-meta">+18.4% vs mês anterior</div></div>
-      <div class="card"><div class="card-title">Custos Operacionais</div><div class="card-value" style="color:var(--danger)">R$ 3.570</div><div class="card-meta">APIs, Servidores & LLMs</div></div>
-      <div class="card"><div class="card-title">Lucro Líquido</div><div class="card-value" style="color:var(--accent)">R$ 11.280</div><div class="card-meta">Margem de 75.9%</div></div>
-      <div class="card"><div class="card-title">Status do Agente</div><div class="card-value" style="font-size:18px;color:var(--positive)">Operando 100%</div><div class="card-meta">Sem falhas de execução</div></div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Fluxo de Caixa & Projeção de Lucro</span></div>
-      <div class="section-body">
-        <div style="height:260px"><canvas id="financeChartDetailed"></canvas></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Últimas Transações Registradas</span></div>
-      <div class="section-body">
-        <table class="data-table">
-          <thead><tr><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Status</th><th>Data</th></tr></thead>
-          <tbody>
-            <tr><td><div class="cell-title">Comissão Afiliado Hotmart</div></td><td>Vendas</td><td><b style="color:var(--positive)">+ R$ 1.250,00</b></td><td><span class="cell-status publicado">Concluído</span></td><td>Hoje, 14:20</td></tr>
-            <tr><td><div class="cell-title">AdSense Blog Revenue</div></td><td>Monetização</td><td><b style="color:var(--positive)">+ R$ 3.420,00</b></td><td><span class="cell-status publicado">Recebido</span></td><td>Ontem</td></tr>
-            <tr><td><div class="cell-title">OpenAI API & Claude Credits</div></td><td>Infraestrutura</td><td><b style="color:var(--danger)">- R$ 850,00</b></td><td><span class="cell-status revisao">Debitado</span></td><td>14/08/2026</td></tr>
-            <tr><td><div class="cell-title">Servidor Cloud & Domínio</div></td><td>Hospedagem</td><td><b style="color:var(--danger)">- R$ 220,00</b></td><td><span class="cell-status publicado">Pago</span></td><td>10/08/2026</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+ return '<div class="section"><div class="section-header"><span class="section-title">Financeiro</span></div><div class="section-body"><div class="empty-state"><h3>Fonte financeira não conectada</h3><p>Receitas, custos, transações e lucro não estão disponíveis em fonte validada. Nenhum valor estimado ou de demonstração será apresentado.</p></div></div></div>';
 }
 
 function renderAfiliadosModule(){
-  return `
-    <div class="filters-bar">
-      <input class="search-box" placeholder="Buscar produto afiliado ou campanha...">
-      <select class="form-select"><option>Todas as plataformas</option><option>Hotmart</option><option>Shopee</option><option>Amazon</option><option>Mercado Livre</option></select>
-      <button class="btn btn-primary" onclick="showToast('Novo link de afiliado gerado!','success')">＋ Gerar Link Rastejável</button>
-      <a href="https://hotmart.com" target="_blank" class="btn" style="text-decoration:none">Abrir Hotmart ↗</a>
-    </div>
-    <div class="cards-grid">
-      <div class="card"><div class="card-title">Vendas Totais</div><div class="card-value">342</div><div class="card-meta">Conversões nos últimos 30 dias</div></div>
-      <div class="card"><div class="card-title">Comissões Acumuladas</div><div class="card-value" style="color:var(--positive)">R$ 8.450</div><div class="card-meta">Média de R$ 24,70 / venda</div></div>
-      <div class="card"><div class="card-title">Taxa de Conversão</div><div class="card-value" style="color:var(--accent)">4.82%</div><div class="card-meta">Cliques em links de afiliado</div></div>
-      <div class="card"><div class="card-title">Produtos Ativos</div><div class="card-value">18</div><div class="card-meta">Monetizando no blog & redes</div></div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Desempenho de Vendas por Plataforma</span></div>
-      <div class="section-body">
-        <div style="height:260px"><canvas id="afiliadosChartDetailed"></canvas></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Produtos Afiliados em Destaque</span></div>
-      <div class="section-body">
-        <table class="data-table">
-          <thead><tr><th>Produto</th><th>Plataforma</th><th>Comissão Média</th><th>Vendas</th><th>Receita Gerada</th><th>Ações</th></tr></thead>
-          <tbody>
-            <tr><td><div class="cell-title">Curso Avançado de IA & Prompts</div></td><td>Hotmart</td><td>R$ 150,00</td><td>48</td><td><b style="color:var(--positive)">R$ 7.200,00</b></td><td><button class="btn" onclick="showToast('Link copiado!','success')">Copiar Link</button></td></tr>
-            <tr><td><div class="cell-title">Kit Gadgets Tech & Acessórios</div></td><td>Shopee</td><td>R$ 45,00</td><td>156</td><td><b style="color:var(--positive)">R$ 7.020,00</b></td><td><button class="btn" onclick="showToast('Link copiado!','success')">Copiar Link</button></td></tr>
-            <tr><td><div class="cell-title">Livros & E-books de Programação</div></td><td>Amazon</td><td>R$ 25,00</td><td>110</td><td><b style="color:var(--positive)">R$ 2.750,00</b></td><td><button class="btn" onclick="showToast('Link copiado!','success')">Copiar Link</button></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+ return '<div class="section"><div class="section-header"><span class="section-title">Vendas &amp; Afiliados</span></div><div class="section-body"><div class="empty-state"><h3>Integrações não conectadas</h3><p>Vendas, comissões e conversões serão exibidas somente quando importadas de plataformas reais.</p></div></div></div>';
 }
 
+function initFinanceChart(){ // Sem dados financeiros verificados, não desenhar gráfico. }
 
-function initFinanceChart(){
-  try {
-    new Chart(document.getElementById('financeChartDetailed'), {
-      type: 'line',
-      data: {
-        labels: ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'],
-        datasets: [
-          {label: 'Receita Bruta', data: [3200, 3900, 4100, 3650], borderColor: '#3fb950', backgroundColor: 'rgba(63,185,80,0.1)', fill: true, tension: 0.3},
-          {label: 'Custos', data: [800, 900, 950, 920], borderColor: '#f85149', backgroundColor: 'rgba(248,81,73,0.1)', fill: true, tension: 0.3}
-        ]
-      },
-      options: {responsive:true, maintainAspectRatio:false}
-    });
-  } catch(e){ console.log('Finance chart error:', e); }
+function initAfiliadosChart(){ // Sem dados de afiliados verificados, não desenhar gráfico. }
+
+function initGoogleChart(){ // Sem dados do Search Console verificados, não desenhar gráfico. }
+
+function renderSocialModule(){
+ return '<div class="section"><div class="section-header"><span class="section-title">Redes sociais</span></div><div class="section-body"><div class="empty-state"><h3>Métricas não conectadas</h3><p>O histórico de publicações não representa alcance ou engajamento. Métricas serão exibidas somente após coleta pelas APIs oficiais.</p></div></div></div>';
 }
 
-function initAfiliadosChart(){
-  try {
-    new Chart(document.getElementById('afiliadosChartDetailed'), {
-      type: 'bar',
-      data: {
-        labels: ['Hotmart', 'Shopee', 'Amazon', 'Mercado Livre'],
-        datasets: [{label: 'Vendas Realizadas', data: [120, 156, 110, 45], backgroundColor: ['#a371f7', '#58a6ff', '#3fb950', '#d29922']}]
-      },
-      options: {responsive:true, maintainAspectRatio:false}
-    });
-  } catch(e){ console.log('Afiliados chart error:', e); }
-}
+function initSocialChart(){ // Sem métricas sociais verificadas, não desenhar gráfico. }
 
-function initGoogleChart(){
-  try {
-    new Chart(document.getElementById('googleChartDetailed'), {
-      type: 'line',
-      data: {
-        labels: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
-        datasets: [{
-          label: 'Cliques Search Console',
-          data: [1420, 1680, 1590, 1850, 1920, 2100, 2250],
-          borderColor: '#58a6ff',
-          backgroundColor: 'rgba(88,166,255,0.15)',
-          fill: true,
-          tension: 0.4
-        }]
-      },
-      options: {responsive:true, maintainAspectRatio:false}
-    });
-  } catch(e) { console.log('Google Chart error:', e); }
-}
-
-function renderSocialModule() {
-  return `
-    <div class="filters-bar">
-      <button class="btn btn-primary" onclick="showToast('Novo agendamento aberto','info')">＋ Agendar Postagem</button>
-      <select class="form-select"><option>Todas as redes</option><option>LinkedIn</option><option>Instagram</option><option>X / Twitter</option></select>
-    </div>
-    <div class="cards-grid">
-      <div class="card"><div class="card-title">Agendamentos</div><div class="card-value">5</div><div class="card-meta">Próximas 24 horas</div></div>
-      <div class="card"><div class="card-title">Alcance Total</div><div class="card-value" style="color:var(--warning)">32.4k</div><div class="card-meta">Impressões</div></div>
-      <div class="card"><div class="card-title">Engajamento</div><div class="card-value" style="color:var(--positive)">6.2%</div><div class="card-meta">Taxa média</div></div>
-      <div class="card"><div class="card-title">Novos Seguidores</div><div class="card-value" style="color:var(--accent)">+840</div><div class="card-meta">Últimos 7 dias</div></div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Engajamento por Canal</span></div>
-      <div class="section-body">
-        <div style="height:260px"><canvas id="socialChartDetailed"></canvas></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Fila de Postagens</span></div>
-      <div class="section-body">
-        <table class="data-table">
-          <thead><tr><th>Postagem</th><th>Rede</th><th>Data/Hora</th><th>Status</th><th>Ações</th></tr></thead>
-          <tbody>
-            <tr><td><div class="cell-title">Novidades do ecossistema de IA</div></td><td>LinkedIn</td><td>Hoje, 18:00</td><td><span class="cell-status revisao">Agendado</span></td><td><button class="btn">Editar</button></td></tr>
-            <tr><td><div class="cell-title">Dicas de produtividade com IA</div></td><td>Instagram</td><td>Amanhã, 10:00</td><td><span class="cell-status rascunho">Rascunho</span></td><td><button class="btn">Editar</button></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-function initSocialChart(){
-  try {
-    new Chart(document.getElementById('socialChartDetailed'), {
-      type: 'bar',
-      data: {
-        labels: ['LinkedIn', 'Instagram', 'X / Twitter', 'Facebook'],
-        datasets: [{label: 'Alcance Mensal', data: [12000, 15400, 5000, 8900], backgroundColor: ['#58a6ff', '#a371f7', '#3fb950', '#d29922']}]
-      },
-      options: {responsive:true, maintainAspectRatio:false}
-    });
-  } catch(e){ console.log('Social chart error:', e); }
-}
-
-function initMiniCharts() {
-  const chartConfigs = [
-    {id: 'chart-google', type: 'line', color: '#58a6ff', data: [10, 25, 15, 35, 20, 45, 30]},
-    {id: 'chart-afiliados', type: 'bar', color: '#3fb950', data: [40, 60, 45, 70, 55, 80, 65]},
-    {id: 'chart-financeiro', type: 'line', color: '#a371f7', data: [20, 15, 30, 25, 40, 35, 50]},
-    {id: 'chart-social', type: 'bar', color: '#d29922', data: [30, 40, 35, 50, 45, 60, 55]}
-  ];
-  chartConfigs.forEach(conf => {
-    const el = document.getElementById(conf.id);
-    if(el) {
-      new Chart(el, {
-        type: conf.type,
-        data: {
-          labels: ['', '', '', '', '', '', ''],
-          datasets: [{
-            data: conf.data,
-            borderColor: conf.color,
-            backgroundColor: conf.color + '22',
-            borderWidth: 2,
-            pointRadius: 0,
-            fill: true,
-            tension: 0.4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false }, tooltip: { enabled: false } },
-          scales: { x: { display: false }, y: { display: false } }
-        }
-      });
-    }
-  });
-}
+function initMiniCharts(){ // Gráficos de demonstração desativados até existir histórico real. }
 
 function sendEmailSimulated() {
   const btn = document.getElementById('btn-send-email');
@@ -651,43 +379,8 @@ function renderWhatsappPage() {
   `;
 }
 
-function renderCadastroUsuariosPage() {
-  return `
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">👥 Cadastro de Leitores (Newsletter & Novidades)</span>
-        <button class="btn btn-primary" onclick="showToast('Exportado com sucesso!','success')">📥 Exportar Leads</button>
-      </div>
-      <div class="section-body">
-        <p style="color:var(--text-secondary); margin-bottom:16px;">Leitores cadastrados pelo site para receber notícias e artigos em primeira mão.</p>
-        <div class="filters-bar">
-          <input class="search-box" placeholder="Buscar por e-mail ou nome...">
-          <select class="form-select"><option>Todos os Status</option><option>Ativos</option><option>Pendentes</option></select>
-        </div>
-        <table class="data-table">
-          <thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Data de Cadastro</th><th>Status</th><th>Ações</th></tr></thead>
-          <tbody>
-            <tr>
-              <td><div class="cell-title">Carlos Eduardo</div></td>
-              <td>carlos.edu@gmail.com</td>
-              <td>(11) 98765-4321</td>
-              <td>Hoje, 11:42</td>
-              <td><span class="cell-status publicado">Ativo</span></td>
-              <td><button class="btn" onclick="showToast('E-mail de boas-vindas reenviado!','success')">Reenviar Boas-vindas</button></td>
-            </tr>
-            <tr>
-              <td><div class="cell-title">Mariana Souza</div></td>
-              <td>mariana.souza@yahoo.com</td>
-              <td>(21) 99123-4567</td>
-              <td>Ontem, 16:20</td>
-              <td><span class="cell-status publicado">Ativo</span></td>
-              <td><button class="btn" onclick="showToast('E-mail de boas-vindas reenviado!','success')">Reenviar Boas-vindas</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
+function renderCadastroUsuariosPage(){
+ return '<div class="section"><div class="section-header"><span class="section-title">Leitores cadastrados</span></div><div class="section-body"><div class="empty-state"><h3>Nenhum cadastro carregado</h3><p>Não há integração ativa com a base de leitores. Nenhum usuário fictício será exibido.</p></div></div></div>';
 }
 
 function sharePublication(title) {
