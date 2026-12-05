@@ -13,7 +13,8 @@ import json
 import re
 import unicodedata
 
-from services.llm_service import gerar_texto_com_metadados
+from services.llm_service import gerar_texto, gerar_texto_com_metadados
+from agents.idioma import trechos_suspeitos_de_ingles
 
 
 # ---------------------------------------------------------------------------
@@ -61,6 +62,7 @@ def gerar_artigo_base(
         resultado_llm["texto"],
         contexto="artigo",
     )
+    dados = _garantir_pt_br(dados, contexto="artigo")
 
     corpo_normalizado = _normalizar_markdown_escapado(dados["corpo"])
     corpo_normalizado = _remover_h1_inicial(corpo_normalizado)
@@ -113,6 +115,7 @@ def gerar_noticia_base(
         resultado_llm["texto"],
         contexto="noticia",
     )
+    dados = _garantir_pt_br(dados, contexto="notícia")
 
     corpo_normalizado = _normalizar_markdown_escapado(dados["corpo"])
     corpo_normalizado = _remover_h1_inicial(corpo_normalizado)
@@ -243,7 +246,7 @@ Use esta pauta:
 Regras editoriais obrigatorias:
 
 - Comece respondendo ao problema ou à pergunta central; não faça introdução genérica.
-- Escreva em português brasileiro natural, com voz editorial segura, clara e próxima.
+- Escreva integralmente em português brasileiro natural, com voz editorial segura, clara e próxima.\n- Título, resumo, subtítulos, legendas e texto corrido devem estar em português do Brasil. Não deixe frases ou chamadas em inglês.\n- Preserve sem tradução apenas nomes próprios, marcas, comandos, código e termos técnicos consagrados, como commit, pre-commit, lint e Git Hooks.
 - Varie o comprimento e a construção das frases; evite ritmo mecânico e frases com a mesma estrutura.
 - Desenvolva cada ideia em parágrafos coesos, em geral com 2 a 4 frases. Não transforme cada frase em um parágrafo isolado.
 - Use uma linha em branco entre parágrafos e seções; nunca deixe blocos de linhas vazias em excesso.
@@ -623,6 +626,46 @@ def _extrair_campos_json_tolerante(texto: str) -> dict:
         "resumo": resumo,
         "corpo_markdown": corpo,
     }
+
+def _garantir_pt_br(dados: dict, contexto: str) -> dict:
+    """Corrige trechos em inglês uma vez e bloqueia a saída se persistirem."""
+    campos = ("titulo", "excerpt", "corpo")
+    texto = "\\n".join(str(dados.get(campo) or "") for campo in campos)
+    if not trechos_suspeitos_de_ingles(texto):
+        return dados
+
+    prompt = f"""Você é revisor editorial brasileiro do DigitalTech.
+Corrija exclusivamente os trechos em inglês do conteúdo abaixo, deixando
+todo o texto editorial em português brasileiro natural.
+
+Regras obrigatórias:
+- Traduza frases, títulos, subtítulos, resumos e legendas em inglês.
+- Preserve o sentido técnico e os fatos; não acrescente nem remova informações.
+- Preserve nomes próprios, marcas, URLs, links, comandos, código e identificadores.
+- Preserve literalmente blocos de código Markdown e trechos inline formatados como código.
+- Mantenha termos técnicos consagrados: commit, pre-commit, lint, Git Hooks,
+  pull request, deploy, API, backend e frontend.
+- Não traduza nomes de produtos, bibliotecas, linguagens ou tecnologias.
+- Não duplique título, resumo ou introdução.
+- Retorne somente JSON válido com as chaves titulo, resumo e corpo_markdown.
+
+Conteúdo a corrigir:
+{json.dumps({
+    "titulo": dados.get("titulo", ""),
+    "resumo": dados.get("excerpt", ""),
+    "corpo_markdown": dados.get("corpo", ""),
+}, ensure_ascii=False)}
+"""
+    resposta = gerar_texto(prompt)
+    corrigido = _parsear_resposta(resposta, contexto=f"correção de idioma ({contexto})")
+    texto_corrigido = "\\n".join(
+        str(corrigido.get(campo) or "")
+        for campo in ("titulo", "excerpt", "corpo")
+    )
+    suspeitos = trechos_suspeitos_de_ingles(texto_corrigido)
+    if suspeitos:
+        raise ValueError("Não foi possível garantir português brasileiro em " + contexto + ": " + " | ".join(suspeitos[:3]))
+    return corrigido
 
 
 # ---------------------------------------------------------------------------
