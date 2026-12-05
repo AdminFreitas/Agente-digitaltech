@@ -15,6 +15,7 @@ from config.database import SessionLocal
 from agents import pesquisador, editor, revisor, seo, publisher
 from repositories.artigo_repository import ArtigoRepository
 from services.imagem_service import buscar_imagem_capa
+from agents.idioma import validar_texto_pt_br
 
 
 @contextmanager
@@ -69,6 +70,15 @@ def gerar_e_processar_artigo(
     artigo = revisor.revisar_artigo(artigo)
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
+
+    # Última barreira antes de persistir/publicar: o revisor e o SEO
+    # também não podem introduzir frases em inglês no conteúdo editorial.
+    validar_texto_pt_br(artigo.get("titulo", ""), campo="título do artigo")
+    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo do artigo")
+    validar_texto_pt_br(
+        artigo.get("conteudo_markdown", ""),
+        campo="corpo do artigo",
+    )
 
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
     with _sessao_curta() as db:
