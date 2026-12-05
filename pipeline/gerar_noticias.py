@@ -184,8 +184,21 @@ def gerar_e_processar_noticia(
     artigo = revisor.revisar_artigo(artigo)
     artigo = seo.otimizar_seo(artigo)
 
-    # Barreira final: valida o conteúdo editorial e os metadados SEO
-    # antes de salvar a notícia ou enviá-la ao site.
+    # Se o SEO devolver metadados em inglês, usa os campos editoriais
+    # já validados em português para manter a publicação no idioma correto.
+    for campo_seo, campo_base, rotulo in (
+        ("titulo_seo", "titulo", "título SEO da notícia"),
+        ("meta_description", "excerpt", "descrição SEO da notícia"),
+    ):
+        valor_seo = artigo.get(campo_seo)
+        if valor_seo:
+            try:
+                validar_texto_pt_br(valor_seo, campo=rotulo)
+            except ValueError as erro:
+                print(f"[Idioma] {erro} Usando o campo editorial em português.")
+                artigo[campo_seo] = artigo.get(campo_base, "")
+
+    # Barreira final antes de salvar a notícia ou enviá-la ao site.
     validar_texto_pt_br(artigo.get("titulo", ""), campo="título da notícia")
     validar_texto_pt_br(
         artigo.get("titulo_seo") or artigo.get("titulo", ""),
