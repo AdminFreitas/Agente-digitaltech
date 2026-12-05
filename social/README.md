@@ -39,6 +39,6 @@ Todo fato nestes documentos recebe um rótulo. O agente **só pode tratar como r
 | LinkedIn | Sim (perfil pessoal) | `w_member_social` permite postar como membro; precisa trocar `article` por `image` post |
 | Facebook | Sim (Página) | Pages API publica foto + texto; precisa Página e token de Página |
 | Instagram | Sim (conta profissional própria) | Standard Access basta para conta própria |
-| X | Sim, com custo por post | API paga por uso; post com URL custa 13x mais que sem URL |
+| X | **Não, por requisito de custo zero** | A criação via API custa US$ 0,015 mesmo sem URL; com URL, US$ 0,20. Não ativar API paga. |
 | Pinterest | Sim, **após aprovar Standard access** | Em Trial os Pins ficam visíveis só ao criador |
 | TikTok | **Não como rotina pública 100% autônoma no estado atual** | Sem auditoria, Direct Post fica privado; o fluxo exige consentimento explícito do criador. Fotos e vídeos são suportados após cumprir os requisitos oficiais. |
