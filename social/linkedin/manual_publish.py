@@ -61,6 +61,11 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         titulo = _titulo_publicacao(artigo)
         validar_texto_pt_br(titulo, campo="título da publicação")
         validar_texto_pt_br(artigo["resumo"] or "", campo="resumo da publicação")
+        imagem_alt = artigo["imagem_alt"] or titulo
+        try:
+            validar_texto_pt_br(imagem_alt, campo="texto alternativo da imagem")
+        except ValueError:
+            imagem_alt = titulo
 
         publicacao_id = repo.reservar_linkedin(
             artigo_id=artigo_id,
@@ -75,7 +80,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             resumo=artigo["resumo"] or "",
             conteudo_md=_texto_social(artigo),
             imagem_url=artigo["imagem_url"],
-            imagem_alt_text=artigo["imagem_alt"] or titulo,
+            imagem_alt_text=imagem_alt,
         )
         post_url = (
             "https://www.linkedin.com/feed/update/"
