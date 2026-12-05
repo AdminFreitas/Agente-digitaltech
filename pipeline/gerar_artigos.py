@@ -71,8 +71,21 @@ def gerar_e_processar_artigo(
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
 
-    # Última barreira antes de persistir/publicar: o revisor e o SEO
-    # também não podem introduzir frases em inglês no conteúdo editorial.
+    # Se o SEO devolver metadados em inglês, mantém os campos editoriais
+    # já validados em português em vez de interromper a geração do artigo.
+    for campo_seo, campo_base, rotulo in (
+        ("titulo_seo", "titulo", "título SEO"),
+        ("meta_description", "excerpt", "descrição SEO"),
+    ):
+        valor_seo = artigo.get(campo_seo)
+        if valor_seo:
+            try:
+                validar_texto_pt_br(valor_seo, campo=rotulo)
+            except ValueError as erro:
+                print(f"[Idioma] {erro} Usando o campo editorial em português.")
+                artigo[campo_seo] = artigo.get(campo_base, "")
+
+    # Última barreira antes de persistir/publicar.
     validar_texto_pt_br(artigo.get("titulo", ""), campo="título do artigo")
     validar_texto_pt_br(
         artigo.get("titulo_seo") or artigo.get("titulo", ""),
