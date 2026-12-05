@@ -53,32 +53,26 @@ def _extrair_intro(conteudo_md: str, limite: int = 360) -> str:
 
 
 def _texto_social(artigo: dict) -> str:
-    """Copy curta e contextual, sem nova chamada a LLM nem consumo de quota Gemini."""
+    """Monta uma legenda curta, contextual e sem repetir o resumo do artigo."""
     if artigo["slug"] == SLUG_ARTIGO_INICIAL:
         return (
-            "Recursos esquecidos na AWS podem continuar gerando custos mesmo quando "
-            "já não entregam valor.\n\n"
-            "O guia mostra como combinar tags Owner e TTL com AWS Lambda e EventBridge "
-            "para localizar recursos candidatos à remoção e aplicar critérios de ciclo "
-            "de vida antes de qualquer exclusão.\n\n"
-            "A ideia é reduzir desperdício sem remover recursos que ainda tenham "
-            "dependências importantes.\n\n"
-            "Como sua equipe controla recursos sem uso na nuvem?\n\n"
-            "Acesse o DigitalTech para conhecer outros guias práticos e siga o perfil "
-            "para acompanhar as próximas publicações.\n\n"
-            "#AWS #FinOps #CloudComputing"
+            "Na prática, as tags Owner e TTL ajudam a identificar quem responde "
+            "por cada recurso e quando ele deve ser revisado. Com Lambda e "
+            "EventBridge, essa checagem pode ser automatizada; a exclusão, porém, "
+            "precisa considerar dependências e exceções antes de acontecer.\n"
+            "Como sua equipe identifica recursos esquecidos na AWS?"
         )
 
-    intro = _extrair_intro(artigo.get("conteudo_md") or "")
+    intro = _extrair_intro(artigo.get("conteudo_md") or "", limite=260)
     partes = []
     if intro:
         partes.append(intro)
     partes.append(
-        "No DigitalTech você encontra outros conteúdos práticos sobre tecnologia. "
-        "Acesse o site e siga o perfil para acompanhar os próximos artigos."
+        "Acesse o guia completo no DigitalTech e acompanhe o perfil para novos "
+        "conteúdos práticos sobre tecnologia."
     )
-    partes.append("#Tecnologia #Desenvolvimento")
-    return "\n\n".join(partes)
+    return "\n".join(partes)
+
 
 
 def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
