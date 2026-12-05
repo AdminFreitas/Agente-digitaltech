@@ -11,8 +11,8 @@ import unicodedata
 
 _MARCADORES_INGLES = {
     "about", "after", "again", "all", "also", "am", "an", "and",
-    "any", "are", "as", "at", "be", "because", "before", "between",
-    "both", "but", "by", "can", "could", "did", "do", "does", "each",
+    "any", "are", "at", "be", "because", "before", "between",
+    "both", "but", "by", "can", "could", "did", "does", "each",
     "either", "else", "every", "few", "for", "from", "further", "had",
     "has", "have", "he", "her", "here", "hers", "him", "his", "how",
     "if", "into", "is", "it", "its", "just", "less", "many",
