@@ -2,7 +2,6 @@ import unittest
 
 from agents import editor, seo
 from social.linkedin import publisher
-from social.linkedin.manual_publish import _texto_social
 
 
 class EditorialQualityTests(unittest.TestCase):
@@ -38,20 +37,23 @@ class EditorialQualityTests(unittest.TestCase):
         self.assertNotIn("\n\n", payload["commentary"])
         self.assertIn("Leia o artigo completo:", payload["commentary"])
 
-    def test_linkedin_copy_does_not_repeat_summary_or_add_generic_hashtags(self):
-        copy = _texto_social({
-            "slug": "outro-artigo",
-            "conteudo_md": (
-                "## Introdução\n\n"
-                "Este artigo explica uma implementação concreta e seus principais cuidados. "
-                "O exemplo mostra como avaliar a solução antes de adotá-la."
-            ),
-        })
+    def test_linkedin_caption_does_not_duplicate_article_intro(self):
+        # O resumo do artigo já é inserido pelo montar_payload_post.
+        # Não acrescentar a introdução do Markdown evita repetir a mesma ideia.
+        payload = publisher.montar_payload_post(
+            titulo="Guia de tecnologia",
+            url="https://digitaltech.digital/artigos/guia",
+            resumo="Resumo editorial único.",
+            image_urn="urn:li:image:456",
+            conteudo_md="Introdução que não deve ser repetida na legenda.",
+        )
 
-        self.assertIn("implementação concreta", copy)
-        self.assertIn("Acesse o guia completo", copy)
-        self.assertNotIn("#Tecnologia", copy)
-        self.assertNotIn("\n\n", copy)
+        self.assertEqual(
+            payload["commentary"].count("Resumo editorial único."),
+            1,
+        )
+        self.assertNotIn("Introdução que não deve ser repetida", payload["commentary"])
+        self.assertIn("Leia o artigo completo:", payload["commentary"])
 
     def test_geo_score_does_not_require_artificial_links_or_numbers(self):
         artigo = {
