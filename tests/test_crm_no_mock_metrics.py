@@ -29,7 +29,7 @@ class CRMNoMockMetricsTests(unittest.TestCase):
         self.assertNotIn("Carlos Lima", HTML)
 
     def test_unconfigured_modules_show_unavailable_state(self):
-        self.assertIn("Integração ainda não configurada", HTML)
+        self.assertIn("Indisponível", HTML)
         self.assertIn("Fonte financeira não conectada", HTML)
         self.assertIn("Métricas não conectadas", HTML)
 
