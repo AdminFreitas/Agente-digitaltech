@@ -189,7 +189,7 @@ def priorizar_pauta_com_tendencias(pauta: list[Any], topics: list[dict[str, Any]
             coverage = len(candidate_terms & topic_terms) / len(topic_terms)
             best = max(best, min(1.0, coverage))
         if best >= 0.25:
-            boost = round(min(10.0, best * 10.0), 2)
+            boost = round(min(15.0, best * 15.0), 2)
             item.score = float(item.score) + boost
             components = getattr(item, "componentes_score", None)
             if isinstance(components, dict):

@@ -119,9 +119,9 @@ def gerar_e_processar_noticia(
     try:
         sinais_recentes = carregar_topicos_last30days(os.getenv('NOTICIAS_LAST30DAYS_JSON'))
         pauta = priorizar_pauta_com_tendencias(pauta, sinais_recentes)
-        print(f\"[Noticias] Last30Days: {len(sinais_recentes)} tópico(s) usados para priorização editorial.\")
+        print(f"[Noticias] Last30Days: {len(sinais_recentes)} tópico(s) usados para priorização editorial.")
     except Exception as erro:
-        print(f\"[Noticias] Last30Days indisponível; mantendo ordenação RSS: {erro}\")
+        print(f"[Noticias] Last30Days indisponível; mantendo ordenação RSS: {erro}")
 
     if not pauta:
         raise SemNoticiaNova("Todas as notícias encontradas já foram publicadas ou são duplicadas entre si")
