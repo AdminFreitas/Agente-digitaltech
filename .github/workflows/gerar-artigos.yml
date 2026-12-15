@@ -23,7 +23,7 @@ env:
   SECRET_KEY: ${{ secrets.SECRET_KEY }}
 
   # Banco e publicação
-  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  DATABASE_URL: ${{ secrets.DT_AGENT_DATABASE_URL }}
   DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
   DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
   GITHUB_OWNER: "AdminFreitas"
