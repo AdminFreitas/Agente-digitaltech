@@ -125,10 +125,12 @@ class RadarTests(unittest.TestCase):
             "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
         }
-        with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \\
-             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \\
-             patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")), \\
-             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
+        with (
+            patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]),
+            patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
+            patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")),
+            patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
+        ):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
