@@ -180,7 +180,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public
   REVOKE ALL ON SEQUENCES FROM dt_site_read, dt_agent_rw, dt_admin_api;
 GRANT USAGE ON SCHEMA public TO dt_site_read, dt_agent_rw, dt_admin_api;
 
--- Site: leitura de conteúdo público + INSERT controlado de assinantes.
+-- Site: leitura de conteúdo público + execução de função SQL restrita para cadastro de assinantes.
 GRANT SELECT ON public.artigos, public.noticias, public.categorias,
   public.imagens, public.radar_updates TO dt_site_read;
 -- O site só pode executar esta função; não recebe INSERT/SELECT direto na tabela.
@@ -258,6 +258,9 @@ ALTER TABLE public.imagens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_signals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_social_publications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.social_redes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.social_publicacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.linkedin_shares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.usuarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.favoritos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comentarios ENABLE ROW LEVEL SECURITY;
@@ -350,6 +353,33 @@ CREATE POLICY dt_agent_all ON public.radar_social_publications
 DROP POLICY IF EXISTS dt_admin_read ON public.radar_social_publications;
 CREATE POLICY dt_admin_read ON public.radar_social_publications
   FOR SELECT TO dt_admin_api USING (public.dt_is_editor_or_admin());
+
+DROP POLICY IF EXISTS dt_agent_all ON public.social_redes;
+CREATE POLICY dt_agent_all ON public.social_redes
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.social_redes;
+CREATE POLICY dt_admin_editor_all ON public.social_redes
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
+
+DROP POLICY IF EXISTS dt_agent_all ON public.social_publicacoes;
+CREATE POLICY dt_agent_all ON public.social_publicacoes
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.social_publicacoes;
+CREATE POLICY dt_admin_editor_all ON public.social_publicacoes
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
+
+DROP POLICY IF EXISTS dt_agent_all ON public.linkedin_shares;
+CREATE POLICY dt_agent_all ON public.linkedin_shares
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.linkedin_shares;
+CREATE POLICY dt_admin_editor_all ON public.linkedin_shares
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
 
 DROP POLICY IF EXISTS dt_admin_editor_assinantes ON public.assinantes;
 CREATE POLICY dt_admin_editor_assinantes ON public.assinantes
