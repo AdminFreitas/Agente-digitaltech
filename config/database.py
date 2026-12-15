@@ -2,7 +2,7 @@ import os
 from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -63,8 +63,8 @@ def get_db():
         db.close()
 
 
-def get_admin_db(request: Request):
-    """Sessão administrativa com contexto de usuário aplicado para RLS."""
+def get_auth_db(request: Request):
+    """Sessão autenticada; não implica permissão de editor ou administrador."""
     if AdminSessionLocal is None:
         raise HTTPException(
             status_code=503,
@@ -97,3 +97,16 @@ def get_admin_db(request: Request):
             connection.rollback()
         db.close()
         connection.close()
+
+
+def get_admin_db(db=Depends(get_auth_db)):
+    """Sessão de painel restrita a perfis editor/admin via função RLS."""
+    permitido = db.execute(
+        text("SELECT public.dt_is_editor_or_admin()")
+    ).scalar()
+    if not permitido:
+        raise HTTPException(
+            status_code=403,
+            detail="Perfil sem permissão para acessar o painel administrativo.",
+        )
+    yield db
