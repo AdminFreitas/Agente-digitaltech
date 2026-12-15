@@ -73,6 +73,7 @@ class RadarTests(unittest.TestCase):
         generated = {
             "titulo": "Ferramentas de desenvolvimento em crescimento",
             "resumo": "Resumo factual",
+            "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "descricao": "Descrição factual",
             "categoria": "Radar Tech",
             "classificacao": "tendencia_em_crescimento",
@@ -82,6 +83,10 @@ class RadarTests(unittest.TestCase):
             "indicadores": {},
             "limitacoes": [],
         }
+        imagens = [{"produto": "Acme Tool", "imagem_url": "https://img.example/acme.jpg",
+                    "imagem_alt": "Acme Tool", "imagem_fonte": "Openverse",
+                    "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                    "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/"}]
         revisado = {
             "titulo": generated["titulo"],
             "conteudo_markdown": "Descrição factual",
@@ -90,6 +95,7 @@ class RadarTests(unittest.TestCase):
         }
         with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \
              patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \
+             patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=imagens), \
              patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
@@ -97,7 +103,13 @@ class RadarTests(unittest.TestCase):
 
     def test_factual_rejection_is_persisted_as_rejected_and_not_approved(self):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
-        generated = {"titulo": "Atualização", "resumo": "R", "descricao": "D", "fontes": [], "periodo_analisado": {}, "indicadores": {}, "limitacoes": []}
+        generated = {"titulo": "Atualização", "resumo": "R", "descricao": "D",
+                     "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
+                     "fontes": [], "periodo_analisado": {}, "indicadores": {}, "limitacoes": []}
+        imagens = [{"produto": "Acme Tool", "imagem_url": "https://img.example/acme.jpg",
+                    "imagem_alt": "Acme Tool", "imagem_fonte": "Openverse",
+                    "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                    "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/"}]
         revisado = {
             "titulo": "Atualização",
             "conteudo_markdown": "D",
@@ -106,6 +118,7 @@ class RadarTests(unittest.TestCase):
         }
         with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \
              patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \
+             patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=imagens), \
              patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
