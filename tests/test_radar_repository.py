@@ -1,8 +1,9 @@
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from radar.repository import RadarRepository
-from tests.test_radar import sinal
+from radar.models import RadarSignal
 
 
 class FakeDatabase:
@@ -14,6 +15,23 @@ class FakeDatabase:
         self.statement = str(statement)
         value = 42 if self.inserted else None
         return SimpleNamespace(scalar_one_or_none=lambda: value)
+
+
+def sinal():
+    now = datetime.now(timezone.utc)
+    return RadarSignal(
+        topic="developer tools",
+        title="acme/tool",
+        summary="Ferramenta técnica",
+        source_type="github",
+        source_name="GitHub public API",
+        source_url="https://github.com/acme/tool",
+        observed_at=now,
+        period_start=now,
+        period_end=now,
+        metrics={"stars": 150},
+        external_id="1",
+    )
 
 
 class RadarRepositoryTests(unittest.TestCase):
