@@ -604,8 +604,8 @@ def painel_me(request: Request, db: Session = Depends(get_admin_db)):
     if not usuario:
         db.execute(
             text("""
-                INSERT INTO usuarios (nome, email, senha_hash, nivel, ativo, auth_user_id)
-                VALUES (:nome, :email, NULL, 'leitor', TRUE, :id)
+                INSERT INTO usuarios (nome, email, nivel, ativo, auth_user_id)
+                VALUES (:nome, :email, 'leitor', TRUE, :id)
                 ON CONFLICT (auth_user_id) DO NOTHING
             """),
             {"nome": nome or "Usuário", "email": email, "id": user_id},
