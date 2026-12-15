@@ -603,6 +603,12 @@ def painel_me(request: Request, db: Session = Depends(get_admin_db)):
     if not email or not identity["verified"]:
         raise HTTPException(status_code=403, detail="E-mail não verificado no Neon Auth.")
 
+    db.execute(
+        text("SELECT public.dt_sync_user_email(:id)"),
+        {"id": user_id},
+    )
+    db.commit()
+
     usuario = db.execute(
         text("SELECT id, nome, email, nivel, ativo FROM usuarios WHERE auth_user_id = :id"),
         {"id": user_id},
