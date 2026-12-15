@@ -1103,7 +1103,7 @@ def _sao_mesma_historia(a: CandidatoNoticia, b: CandidatoNoticia) -> bool:
 # API PÚBLICA — sugerir_tema()
 # ═══════════════════════════════════════════════════════════════
 
-def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None) -> str:
+def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tendencias: list[dict] | None = None) -> str:
     """
     Sugere um tema novo e específico de artigo evergreen dentro da
     categoria, evitando repetir temas recentes.
@@ -1114,6 +1114,25 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None) -> str
         bloqueio = f"\nNÃO repita (nem algo muito parecido com) nenhum destes temas já publicados:\n{lista}\n"
 
     prompt = _PROMPT_SUGERIR_TEMA.format(categoria=categoria, bloqueio=bloqueio)
+
+    if tendencias:
+        linhas = []
+        for item in tendencias[:5]:
+            tema_atual = str(item.get("topic") or "").strip()
+            motivo = str(item.get("why_spiking") or "").strip()
+            urls = item.get("evidence_urls") or []
+            fontes = ", ".join(str(x) for x in (item.get("sources") or [])[:3])
+            if tema_atual:
+                linhas.append(f"- {tema_atual}: {motivo[:260]} Fontes: {fontes or 'não informadas'}. Evidência: {urls[0] if urls else 'não disponível'}")
+        if linhas:
+            prompt += (
+                "\\nSINAIS RECENTES PARA DESCOBRIR OPORTUNIDADES EVERGREEN:\\n"
+                + "\\n".join(linhas)
+                + "\\nUse esses sinais apenas para identificar assuntos que despertam interesse. "
+                "Escolha um ângulo educativo, prático e duradouro para a categoria. "
+                "Não escreva uma notícia, não afirme volume de buscas e não apresente o sinal como tendência comprovada. "
+                "Se nenhum sinal combinar com a categoria, proponha outro tema evergreen relevante.\\n"
+            )
 
     try:
         tema = gerar_texto(prompt)

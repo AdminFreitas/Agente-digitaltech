@@ -25,6 +25,7 @@ contexto do sugerir_tema(), e fecha essa sessão logo em seguida.
 """
 
 import argparse
+import os
 import random
 import sys
 from datetime import datetime
@@ -34,6 +35,7 @@ from agents import pesquisador
 from repositories.artigo_repository import ArtigoRepository
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import SemNoticiaNova, gerar_e_processar_noticia
+from editorial.discovery import carregar_topicos_last30days, selecionar_topicos_artigo
 
 
 PUBLICAR_IMEDIATAMENTE = True
@@ -100,11 +102,19 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
 
     categoria = random.choice(CATEGORIAS_ARTIGOS)
     temas_recentes = _buscar_temas_recentes(limite=30)
+    try:
+        sinais_recentes = carregar_topicos_last30days(os.getenv('ARTIGOS_LAST30DAYS_JSON'))
+        tendencias = selecionar_topicos_artigo(sinais_recentes, categoria)
+        _log(f'Sinais Last30Days: {len(tendencias)} tópico(s) alinhado(s) à categoria {categoria}.')
+    except Exception as erro:
+        _log(f'AVISO: Last30Days indisponível para artigos: {erro}')
+        tendencias = []
 
     try:
         tema = pesquisador.sugerir_tema(
             categoria,
             temas_recentes=temas_recentes,
+            tendencias=tendencias,
         )
     except Exception as e:
         _log(f"FALHA ao sugerir tema: {e}")
