@@ -7,12 +7,25 @@ import time
 from social.radar_content import adaptar_atualizacao
 
 
+class FalhaPublicacaoTemporaria(RuntimeError):
+    """Falha confirmada antes da publicação; pode ser tentada novamente."""
+
+
+class ResultadoPublicacaoIndeterminado(RuntimeError):
+    """A API pode ter publicado, mas a confirmação não chegou; não repetir automaticamente."""
+
+
 def _erro(response, plataforma: str) -> RuntimeError:
     try:
         detalhe = response.json().get("error", {}).get("message", response.text)
     except ValueError:
         detalhe = response.text
-    return RuntimeError(f"{plataforma}: HTTP {response.status_code}: {str(detalhe)[:500]}")
+    mensagem = f"{plataforma}: HTTP {response.status_code}: {str(detalhe)[:500]}"
+    if response.status_code == 429:
+        return FalhaPublicacaoTemporaria(mensagem)
+    if response.status_code >= 500:
+        return ResultadoPublicacaoIndeterminado(mensagem)
+    return RuntimeError(mensagem)
 
 
 def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
@@ -27,17 +40,20 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": False,
     }
-    response = requests_module.post(
-        f"{LINKEDIN_API_BASE_URL}/rest/posts",
-        headers={"Authorization": f"Bearer {LINKEDIN_ACCESS_TOKEN}", "Content-Type": "application/json", "X-Restli-Protocol-Version": "2.0.0", "LinkedIn-Version": LINKEDIN_API_VERSION},
-        json=payload, timeout=30,
-    )
+    try:
+        response = requests_module.post(
+            f"{LINKEDIN_API_BASE_URL}/rest/posts",
+            headers={"Authorization": f"Bearer {LINKEDIN_ACCESS_TOKEN}", "Content-Type": "application/json", "X-Restli-Protocol-Version": "2.0.0", "LinkedIn-Version": LINKEDIN_API_VERSION},
+            json=payload, timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise ResultadoPublicacaoIndeterminado("LinkedIn: conexão interrompida após envio da publicação; verificar antes de repetir") from exc
     if response.status_code not in (200, 201):
         raise _erro(response, "LinkedIn")
     post_id = response.headers.get("x-restli-id") or response.json().get("id")
     if not post_id:
-        raise RuntimeError("LinkedIn não retornou identificador da publicação")
-    return {"external_id": post_id, "url": f"https://www.linkedin.com/feed/update/{post_id}"}
+        raise ResultadoPublicacaoIndeterminado("LinkedIn não confirmou o identificador da publicação")
+    return {"external_id": post_id, "external_url": f"https://www.linkedin.com/feed/update/{post_id}"}
 
 
 def publicar_facebook(update: dict, *, requests_module=requests) -> dict:
@@ -45,17 +61,26 @@ def publicar_facebook(update: dict, *, requests_module=requests) -> dict:
     if not FACEBOOK_ACCESS_TOKEN or not FACEBOOK_PAGE_ID:
         raise RuntimeError("Facebook não configurado para o Radar")
     adapted = adaptar_atualizacao(update, "facebook")
-    response = requests_module.post(
-        f"{FACEBOOK_API_BASE_URL}/{FACEBOOK_API_VERSION}/{FACEBOOK_PAGE_ID}/feed",
-        data={"message": adapted["texto"], "link": adapted["url"], "published": "true", "access_token": FACEBOOK_ACCESS_TOKEN},
-        timeout=30,
-    )
+    try:
+        response = requests_module.post(
+            f"{FACEBOOK_API_BASE_URL}/{FACEBOOK_API_VERSION}/{FACEBOOK_PAGE_ID}/feed",
+            data={"message": adapted["texto"], "link": adapted["url"], "published": "true", "access_token": FACEBOOK_ACCESS_TOKEN},
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise ResultadoPublicacaoIndeterminado("Facebook: conexão interrompida após envio da publicação; verificar antes de repetir") from exc
     if response.status_code != 200:
         raise _erro(response, "Facebook")
     post_id = response.json().get("id")
     if not post_id:
-        raise RuntimeError("Facebook não retornou identificador da publicação")
-    return {"external_id": post_id, "url": f"https://www.facebook.com/{post_id}"}
+        raise ResultadoPublicacaoIndeterminado("Facebook não confirmou o identificador da publicação")
+    page_id, post_reference = str(post_id).split("_", 1) if "_" in str(post_id) else ("", str(post_id))
+    external_url = (
+        f"https://www.facebook.com/{page_id}/posts/{post_reference}"
+        if page_id
+        else f"https://www.facebook.com/{post_reference}"
+    )
+    return {"external_id": post_id, "external_url": external_url}
 
 
 def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
@@ -67,10 +92,13 @@ def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
         raise RuntimeError("Instagram exige imagem pública para o Radar")
     adapted = adaptar_atualizacao(update, "instagram")
     base = f"{INSTAGRAM_API_BASE_URL}/{INSTAGRAM_API_VERSION}"
-    response = requests_module.post(
-        f"{base}/{INSTAGRAM_BUSINESS_ACCOUNT_ID}/media",
-        data={"image_url": image_url, "caption": adapted["texto"], "access_token": INSTAGRAM_ACCESS_TOKEN}, timeout=30,
-    )
+    try:
+        response = requests_module.post(
+            f"{base}/{INSTAGRAM_BUSINESS_ACCOUNT_ID}/media",
+            data={"image_url": image_url, "caption": adapted["texto"], "access_token": INSTAGRAM_ACCESS_TOKEN}, timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise FalhaPublicacaoTemporaria("Instagram: falha ao criar o container de mídia") from exc
     if response.status_code != 200:
         raise _erro(response, "Instagram")
     container_id = response.json().get("id")
@@ -78,7 +106,14 @@ def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
         raise RuntimeError("Instagram não retornou container de mídia")
     status_code = ""
     for tentativa in range(10):
-        status = requests_module.get(f"{base}/{container_id}", params={"fields": "status_code", "access_token": INSTAGRAM_ACCESS_TOKEN}, timeout=30)
+        try:
+            status = requests_module.get(
+                f"{base}/{container_id}",
+                params={"fields": "status_code", "access_token": INSTAGRAM_ACCESS_TOKEN},
+                timeout=30,
+            )
+        except requests.RequestException as exc:
+            raise FalhaPublicacaoTemporaria("Instagram: falha ao consultar o processamento da mídia") from exc
         if status.status_code != 200:
             raise _erro(status, "Instagram")
         status_code = status.json().get("status_code", "")
@@ -89,14 +124,30 @@ def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
         if tentativa < 9:
             time.sleep(3)
     if status_code != "FINISHED":
-        raise RuntimeError("Instagram não confirmou o processamento da mídia no prazo")
-    response = requests_module.post(
-        f"{base}/{INSTAGRAM_BUSINESS_ACCOUNT_ID}/media_publish",
-        data={"creation_id": container_id, "access_token": INSTAGRAM_ACCESS_TOKEN}, timeout=30,
-    )
+        raise FalhaPublicacaoTemporaria("Instagram não confirmou o processamento da mídia no prazo")
+    try:
+        response = requests_module.post(
+            f"{base}/{INSTAGRAM_BUSINESS_ACCOUNT_ID}/media_publish",
+            data={"creation_id": container_id, "access_token": INSTAGRAM_ACCESS_TOKEN}, timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise ResultadoPublicacaoIndeterminado("Instagram: confirmação de publicação interrompida; verificar antes de repetir") from exc
     if response.status_code != 200:
         raise _erro(response, "Instagram")
     post_id = response.json().get("id")
     if not post_id:
-        raise RuntimeError("Instagram não retornou identificador da publicação")
-    return {"external_id": post_id, "url": f"https://www.instagram.com/p/{post_id}/"}
+        raise ResultadoPublicacaoIndeterminado("Instagram não confirmou o identificador da publicação")
+    try:
+        permalink_response = requests_module.get(
+            f"{base}/{post_id}",
+            params={"fields": "permalink", "access_token": INSTAGRAM_ACCESS_TOKEN},
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise ResultadoPublicacaoIndeterminado("Instagram publicou, mas a consulta do permalink foi interrompida") from exc
+    if permalink_response.status_code != 200:
+        raise ResultadoPublicacaoIndeterminado("Instagram publicou, mas não foi possível confirmar o permalink")
+    permalink = permalink_response.json().get("permalink")
+    if not permalink:
+        raise ResultadoPublicacaoIndeterminado("Instagram publicou, mas não retornou o permalink público")
+    return {"external_id": post_id, "external_url": permalink}
