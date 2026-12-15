@@ -1,6 +1,8 @@
 """Aplica somente a migração versionada do Radar Tech."""
 from pathlib import Path
+import sys
 
+sys.path.insert(0, str(Path(__file__).parents[1]))
 from config.database import engine
 
 
