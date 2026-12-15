@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from pipeline.gerar_radar import executar_radar
 from radar.models import RadarSignal
+from radar.repository import RadarRepository
 from radar.sources import SourceCollection
 
 
@@ -66,6 +67,16 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(result["coletados"], 1)
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
         generate.assert_not_called()
+        self.assertEqual(len(repo.signals), 1)
+
+    def test_duplicate_collected_signals_are_persisted_once(self):
+        repo = FakeRepository()
+        result = executar_radar(
+            repository=repo,
+            collector=FakeCollector([sinal(), sinal()]),
+        )
+        self.assertEqual(result["coletados"], 2)
+        self.assertEqual(result["sinais_unicos"], 1)
         self.assertEqual(len(repo.signals), 1)
 
     def test_comparable_history_allows_only_verified_update(self):
