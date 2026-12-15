@@ -4,9 +4,8 @@
    <script> principal (ele sobrescreve algumas funções do painel).
    ================================================================ */
 
-// Mesma origem por padrão (útil se o FastAPI também servir o /static).
-// Se a API rodar separada durante o desenvolvimento, troque para
-// 'http://localhost:8000' (sem barra no final).
+// O painel e o FastAPI devem compartilhar a mesma origem.
+ // Se forem separados, configure CORS_ORIGINS no FastAPI com a origem exata.
 const API_BASE = window.location.origin;
 let dtAuthClient = null;
 window.dtAuthToken = null;
