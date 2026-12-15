@@ -34,16 +34,66 @@ env:
 jobs:
   radar:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+
+      # O agente principal permanece em Python 3.11. O Last30Days roda isolado
+      # em Python 3.12 e entrega somente um JSON versionado ao coletor.
+      - name: Configurar Python do agente
+        id: app-python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - name: Instalar dependências
-        run: pip install -r requirements.txt
+
+      - name: Configurar Python do Last30Days
+        id: last30days-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configurar Node.js para fontes auxiliares do Last30Days
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Obter Last30Days v4.10.0 (commit fixado)
+        uses: actions/checkout@v4
+        with:
+          repository: mvanhorn/last30days-skill
+          ref: 392dc4f4fb2b1a7ff8286b4481f17276a07f262b
+          path: .tmp/last30days-skill
+          persist-credentials: false
+
+      - name: Pesquisar tendências dos últimos 30 dias
+        id: last30days
+        continue-on-error: true
+        env:
+          LAST30DAYS_MEMORY_DIR: ""
+        run: |
+          set -euo pipefail
+          ENGINE=".tmp/last30days-skill/skills/last30days/scripts/last30days.py"
+          OUTPUT="$RUNNER_TEMP/last30days-radar.json"
+          "${{ steps.last30days-python.outputs.python-path }}" "$ENGINE" \
+            --discover "technology" --emit=json > "$OUTPUT"
+          python - "$OUTPUT" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if data.get("kind") != "discovery" or str(data.get("schema_version")) != "1.1":
+              raise SystemExit("Contrato JSON do Last30Days incompatível")
+          print("Last30Days:", data.get("outcome"), "-", len(data.get("results", [])), "tópico(s)")
+          PY
+          echo "RADAR_LAST30DAYS_JSON=$OUTPUT" >> "$GITHUB_ENV"
+
+      - name: Instalar dependências do agente (Python 3.11)
+        run: |
+          "${{ steps.app-python.outputs.python-path }}" -m pip install --upgrade pip
+          "${{ steps.app-python.outputs.python-path }}" -m pip install -r requirements.txt
+
       - name: Executar Radar Tech
-        run: python scripts/rodar_radar.py
+        run: '"${{ steps.app-python.outputs.python-path }}" scripts/rodar_radar.py'
+
       - name: Distribuir atualizações aprovadas
-        run: python scripts/rodar_distribuicao_radar.py
+        run: '"${{ steps.app-python.outputs.python-path }}" scripts/rodar_distribuicao_radar.py'
