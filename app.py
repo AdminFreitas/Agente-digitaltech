@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from pydantic import BaseModel, Field
-from config.database import get_admin_db, get_db, SessionLocal
+from config.database import get_admin_db, get_auth_db, get_db, SessionLocal
 from repositories.produto_repository import ProdutoRepository
 from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
@@ -520,7 +520,7 @@ def painel_excluir_conteudo(id: str, db: Session = Depends(get_admin_db)):
 
 
 @app.post("/api/artigos/gerar")
-def painel_gerar_artigo(payload: PainelGeracaoArtigo):
+def painel_gerar_artigo(payload: PainelGeracaoArtigo, _db: Session = Depends(get_admin_db)):
     try:
         resultado = gerar_e_processar_artigo(
             tema=payload.tema,
@@ -538,7 +538,7 @@ def painel_gerar_artigo(payload: PainelGeracaoArtigo):
 
 
 @app.post("/api/noticias/gerar")
-def painel_gerar_noticia(payload: PainelGeracaoNoticia):
+def painel_gerar_noticia(payload: PainelGeracaoNoticia, _db: Session = Depends(get_admin_db)):
     try:
         resultado = gerar_e_processar_noticia(
             categoria=payload.categoria,
@@ -588,7 +588,7 @@ def auth_config():
 
 
 @app.get("/api/me")
-def painel_me(request: Request, db: Session = Depends(get_admin_db)):
+def painel_me(request: Request, db: Session = Depends(get_auth_db)):
     user_id = request.state.neon_user_id
     identity = db.execute(
         text("""
