@@ -572,14 +572,14 @@ def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
     except ImportError:
         return []
 
-    # 1b. Complementar RSS com cobertura recente em português via GDELT (API pública, sem chave).
+    # 1. Inicializar fila e complementar RSS com cobertura recente em português via GDELT.
+    todos_candidatos: list[CandidatoNoticia] = []
     try:
         todos_candidatos.extend(_buscar_candidatos_gdelt())
     except Exception as exc:
         print(f"[Noticias] GDELT indisponível: {type(exc).__name__}")
 
-    # 1. Coletar todos os candidatos dos feeds
-    todos_candidatos: list[CandidatoNoticia] = []
+    # 2. Coletar candidatos dos feeds RSS
     for url_feed in FEEDS_NOTICIAS_TECH:
         try:
             feed = _baixar_e_parsear_feed(url_feed, feedparser)
