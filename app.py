@@ -1,6 +1,7 @@
 import logging
 import os
-from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi import FastAPI, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ import re
 import unicodedata
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
+from security.api_auth import validar_api_key
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
@@ -33,6 +35,17 @@ app = FastAPI(
     description="API de produtos e agente de publicação de artigos — Michel Freitas",
     version="2.2.0"
 )
+
+
+@app.middleware("http")
+async def proteger_operacoes_administrativas(request: Request, call_next):
+    publico = request.url.path in {"/health", "/docs", "/openapi.json", "/redoc"}
+    administrativo = request.url.path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    if administrativo and not publico:
+        permitido, codigo, motivo = validar_api_key(request.headers.get("X-API-Key"))
+        if not permitido:
+            return JSONResponse(status_code=codigo, content={"detail": motivo})
+    return await call_next(request)
 
 class ProdutoInput(BaseModel):
     nome: str = Field(..., min_length=2, max_length=100)

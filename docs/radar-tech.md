@@ -29,3 +29,28 @@ pública sem token. RSS e GitHub têm limites de disponibilidade e não provam
 adoção por si só. Falha técnica de extração ou verificação não aprova conteúdo.
 
 Execução local: `python scripts/rodar_radar.py`.
+
+## Distribuição social
+
+Atualizações com `status = 'aprovado'` entram na fila exclusiva criada por
+`database/migrations/002_radar_social.sql`. O comando
+`python scripts/rodar_distribuicao_radar.py` processa cada plataforma de forma
+independente e não repete uma combinação já registrada de atualização e rede.
+
+As adaptações são específicas: LinkedIn recebe texto profissional, Facebook
+recebe publicação de link na Página e Instagram recebe legenda curta com
+hashtags e imagem pública, usando o fluxo oficial de container e
+`media_publish`. Falhas ficam registradas por plataforma e não autorizam uma
+publicação sem verificação factual aprovada.
+
+O serviço também exige `estado = 'ok'`, `aprovada = true` e evidências não
+vazias no resultado factual persistido. Falhas temporárias podem ser tentadas
+novamente até três vezes; publicações confirmadas não entram novamente na fila.
+
+O workflow fornece os tokens por GitHub Secrets. São necessários
+`LINKEDIN_ACCESS_TOKEN` e `LINKEDIN_PERSON_URN`; para Meta,
+`FACEBOOK_ACCESS_TOKEN` + `FACEBOOK_PAGE_ID` e
+`INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ACCOUNT_ID`. Os testes não
+fazem chamadas externas. A ativação dos canais depende de permissões válidas
+nas contas, incluindo `pages_manage_posts` para a Página e permissão de
+publicação da conta profissional do Instagram.
