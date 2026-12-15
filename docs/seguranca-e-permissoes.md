@@ -90,4 +90,11 @@ A migration `database/migrations/003_security_hardening.sql`:
 5. Testar login, logout, e-mail não verificado, perfil leitor, editor e admin; testar cada role diretamente no PostgreSQL.
 6. Só depois repetir o procedimento em produção, com backup e janela de mudança.
 
-O Neon Auth usa código OTP de seis dígitos porque o provedor SMTP compartilhado não suporta links de verificação. A tela do painel implementa envio, validação e reenvio do código. Em produção, o SMTP deve ser configurado de acordo com o checklist do Neon antes do uso com usuários reais.\n\nA branch de desenvolvimento já tem os trusted origins `https://digitaltech.digital`, `http://localhost:3000`, `http://localhost:5173` e `http://localhost:8000`, com verificação de e-mail obrigatória. O domínio público do serviço FastAPI/painel ainda precisa ser informado e cadastrado antes do deploy do painel.
+O Neon Auth usa código OTP de seis dígitos porque o provedor SMTP compartilhado não suporta links de verificação. A tela do painel implementa envio, validação e reenvio do código. Em produção, o SMTP deve ser configurado de acordo com o checklist do Neon antes do uso com usuários reais.\n\nPara a branch atual `security-hardening-dev`, os valores Neon Auth são:
+```env
+NEON_AUTH_BASE_URL=https://ep-muddy-brook-ac6ctpx4.neonauth.sa-east-1.aws.neon.tech/neondb/auth
+NEON_AUTH_JWKS_URL=https://ep-muddy-brook-ac6ctpx4.neonauth.sa-east-1.aws.neon.tech/neondb/auth/.well-known/jwks.json
+```
+Esses endereços são específicos da branch de desenvolvimento; não reutilize no ambiente de produção.
+
+A branch de desenvolvimento já tem os trusted origins `https://digitaltech.digital`, `http://localhost:3000`, `http://localhost:5173` e `http://localhost:8000`, com verificação de e-mail obrigatória. O domínio público do serviço FastAPI/painel ainda precisa ser informado e cadastrado antes do deploy do painel.
