@@ -27,7 +27,9 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
                COALESCE((
                    SELECT e->>'imagem_url'
                    FROM jsonb_array_elements(COALESCE(ru.evidencias, '[]'::jsonb)) AS e
-                   WHERE NULLIF(e->>'imagem_url', '') IS NOT NULL
+                   WHERE e->>'tipo' = 'imagem_item_visual'
+                     AND NULLIF(e->>'imagem_url', '') IS NOT NULL
+                   ORDER BY e->>'produto'
                    LIMIT 1
                ), '') AS imagem_url
         FROM radar_updates ru
