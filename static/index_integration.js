@@ -7,20 +7,27 @@
 // Mesma origem por padrão (útil se o FastAPI também servir o /static).
 // Se a API rodar separada durante o desenvolvimento, troque para
 // 'http://localhost:8000' (sem barra no final).
-const API_BASE = 'http://localhost:8000';
+const API_BASE = window.location.origin;
+let dtAuthClient = null;
+window.dtAuthToken = null;
 
 // ------------------------------------------------------------------
 // Helpers HTTP
 // ------------------------------------------------------------------
+function authHeaders(extra = {}) {
+    const headers = { ...extra };
+    if (window.dtAuthToken) headers.Authorization = `Bearer ${window.dtAuthToken}`;
+    return headers;
+}
 async function apiGet(path) {
-    const r = await fetch(API_BASE + path);
+    const r = await fetch(API_BASE + path, { headers: authHeaders() });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
 async function apiPost(path, body = {}) {
     const r = await fetch(API_BASE + path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(await r.text());
@@ -29,14 +36,14 @@ async function apiPost(path, body = {}) {
 async function apiPatch(path, body = {}) {
     const r = await fetch(API_BASE + path, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
 async function apiDelete(path) {
-    const r = await fetch(API_BASE + path, { method: 'DELETE' });
+    const r = await fetch(API_BASE + path, { method: 'DELETE', headers: authHeaders() });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
@@ -301,8 +308,102 @@ window.checkHealthReal = async function() {
 // ------------------------------------------------------------------
 // 11. INICIALIZAÇÃO: troca o load inicial (mockado) pelo real
 // ------------------------------------------------------------------
-window.addEventListener('DOMContentLoaded', async () => {
+function mostrarTelaAutenticacao(mensagem = '') {
+    if (document.getElementById('dt-auth-overlay')) return;
+    const overlay = document.createElement('div');
+    overlay.id = 'dt-auth-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b1220;color:#f8fafc;display:grid;place-items:center;padding:24px;font-family:Arial,sans-serif;';
+    overlay.innerHTML = `
+      <form id="dt-auth-form" style="width:min(420px,100%);background:#111c30;border:1px solid #334155;border-radius:16px;padding:28px;display:grid;gap:14px;box-shadow:0 20px 60px #0008">
+        <h1 style="margin:0;font-size:24px">Painel DigitalTech</h1>
+        <p style="margin:0;color:#cbd5e1">Entre com sua conta autorizada.</p>
+        <label>Nome (somente para criar conta)<input id="dt-auth-name" autocomplete="name" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
+        <label>E-mail<input id="dt-auth-email" type="email" required autocomplete="username" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
+        <label>Senha<input id="dt-auth-password" type="password" required minlength="8" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="submit" value="signin" style="padding:11px 16px;border:0;border-radius:8px;cursor:pointer">Entrar</button>
+          <button type="submit" value="signup" style="padding:11px 16px;border:1px solid #64748b;background:transparent;color:#f8fafc;border-radius:8px;cursor:pointer">Criar conta</button>
+        </div>
+        <p id="dt-auth-message" role="status" style="margin:0;color:#fbbf24">${mensagem}</p>
+      </form>`;
+    document.body.appendChild(overlay);
+    document.getElementById('dt-auth-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const action = event.submitter?.value || 'signin';
+        const email = document.getElementById('dt-auth-email').value.trim();
+        const password = document.getElementById('dt-auth-password').value;
+        const name = document.getElementById('dt-auth-name').value.trim();
+        const message = document.getElementById('dt-auth-message');
+        message.textContent = 'Validando...';
+        try {
+            if (action === 'signup') {
+                if (!name) throw new Error('Informe seu nome para criar a conta.');
+                const result = await dtAuthClient.signUp.email({ name, email, password });
+                if (result?.error) throw new Error(result.error.message || 'Não foi possível criar a conta.');
+                message.textContent = 'Conta criada. Confirme o código enviado ao e-mail e depois entre.';
+                return;
+            }
+            const result = await dtAuthClient.signIn.email({ email, password });
+            if (result?.error) throw new Error(result.error.message || 'Falha no login.');
+            window.dtAuthToken = await dtAuthClient.getJWTToken();
+            const me = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
+            if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
+            const profile = await me.json();
+            if (!profile.access) throw new Error('Conta criada, mas ainda sem perfil de editor/admin. Solicite a liberação administrativa.');
+            overlay.remove();
+            await iniciarPainelAutenticado();
+        } catch (error) {
+            message.textContent = error.message || 'Falha de autenticação.';
+        }
+    });
+}
+
+async function iniciarPainelAutenticado() {
+    const meResponse = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
+    if (!meResponse.ok) {
+        mostrarTelaAutenticacao('Sessão inválida. Entre novamente.');
+        return;
+    }
+    const me = await meResponse.json();
+    if (!me.access) {
+        mostrarTelaAutenticacao('Seu perfil ainda não tem permissão de editor ou administrador.');
+        return;
+    }
+    if (!document.getElementById('dt-logout')) {
+        const logout = document.createElement('button');
+        logout.id = 'dt-logout';
+        logout.type = 'button';
+        logout.textContent = 'Sair';
+        logout.style.cssText = 'position:fixed;top:12px;right:16px;z-index:9998;padding:8px 12px;border-radius:8px;cursor:pointer';
+        logout.addEventListener('click', async () => {
+            await dtAuthClient.signOut();
+            window.dtAuthToken = null;
+            window.location.reload();
+        });
+        document.body.appendChild(logout);
+    }
     await loadStateFromAPI();
     setInterval(checkHealthReal, 30000);
     checkHealthReal();
-});
+}
+
+async function inicializarAutenticacao() {
+    try {
+        const configResponse = await fetch(API_BASE + '/auth/config');
+        if (!configResponse.ok) throw new Error('Configuração do Neon Auth indisponível.');
+        const config = await configResponse.json();
+        const { createAuthClient } = await import('https://esm.sh/@neon/auth@0.8.2');
+        dtAuthClient = createAuthClient(config.base_url);
+        const session = await dtAuthClient.getSession();
+        if (session?.data?.user) {
+            window.dtAuthToken = await dtAuthClient.getJWTToken();
+            await iniciarPainelAutenticado();
+        } else {
+            mostrarTelaAutenticacao();
+        }
+    } catch (error) {
+        mostrarTelaAutenticacao(error.message || 'Não foi possível iniciar a autenticação.');
+    }
+}
+
+window.addEventListener('DOMContentLoaded', inicializarAutenticacao);
