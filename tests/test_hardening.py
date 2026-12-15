@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,6 +12,57 @@ if str(ROOT) not in sys.path:
 
 
 class HardeningTests(unittest.TestCase):
+    def test_research_extracts_sources_before_calling_llm(self):
+        from unittest.mock import patch
+        import agents.pesquisador as pesquisador
+
+        feed = SimpleNamespace(entries=[SimpleNamespace(
+            title="Python mudou",
+            summary="novidades de Python",
+            link="https://example.com/fonte",
+        )])
+        evidencia = {
+            "fonte_extraida": True,
+            "conteudo_fonte": "Evidência real",
+            "titulo_fonte": "Fonte",
+            "erro_extracao": None,
+        }
+        resposta = '{"pergunta_principal":"O que mudou?","angulo":"mudanças","pontos_chave":["fato"]}'
+        prompts = []
+
+        def fake_llm(prompt):
+            prompts.append(prompt)
+            return resposta
+
+        with patch.dict("sys.modules", {"feedparser": SimpleNamespace(parse=lambda _: feed)}), \
+             patch.object(pesquisador, "extrair_conteudo_fonte", return_value=evidencia), \
+             patch.object(pesquisador, "gerar_texto", side_effect=fake_llm):
+            briefing = pesquisador.pesquisar_tema("Python", "Tecnologia")
+
+        self.assertEqual(briefing["estado_pesquisa"], "ok")
+        self.assertEqual(len(briefing["evidencias"]), 1)
+        self.assertIn("Evidência real", prompts[0])
+
+    def test_research_blocks_briefing_when_extraction_fails(self):
+        from unittest.mock import patch
+        import agents.pesquisador as pesquisador
+
+        feed = SimpleNamespace(entries=[SimpleNamespace(
+            title="Python mudou",
+            summary="novidades de Python",
+            link="https://example.com/fonte",
+        )])
+        with patch.dict("sys.modules", {"feedparser": SimpleNamespace(parse=lambda _: feed)}), \
+             patch.object(pesquisador, "extrair_conteudo_fonte", return_value={
+                 "fonte_extraida": False,
+                 "erro_extracao": "conteudo_principal_nao_identificado",
+             }), \
+             patch.object(pesquisador, "gerar_texto") as llm:
+            briefing = pesquisador.pesquisar_tema("Python", "Tecnologia")
+
+        self.assertEqual(briefing["estado_pesquisa"], "erro_extracao")
+        llm.assert_not_called()
+
     def test_article_markdown_renderer_converts_code_blocks_and_tables(self):
         from repositories.artigo_repository import _renderizar_markdown
 

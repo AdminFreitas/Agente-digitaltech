@@ -28,13 +28,12 @@ publicação.
 import re
 from contextlib import contextmanager
 
-import requests
-
 from config.database import SessionLocal
 from agents import pesquisador, editor, revisor, seo
 from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
+from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 
 
 class SemNoticiaNova(ValueError):
@@ -81,35 +80,10 @@ def _extrair_imagem_og(url_materia: str) -> dict | None:
     encontrar — NUNCA levanta exceção, pra não travar a geração da
     notícia inteira por causa de uma imagem que não carregou.
     """
-    try:
-        resposta = requests.get(
-            url_materia,
-            timeout=TIMEOUT_DOWNLOAD_IMAGEM,
-            headers={"User-Agent": USER_AGENT_DOWNLOAD},
-        )
-        resposta.raise_for_status()
-        html = resposta.text
-    except Exception as erro:
-        print(f"[Pipeline] Falha ao baixar '{url_materia}' para extrair imagem: {erro}")
-        return None
-
-    match_imagem = _REGEX_OG_IMAGE.search(html) or _REGEX_OG_IMAGE_INVERTIDO.search(html)
-    if not match_imagem:
-        print(f"[Pipeline] Nenhuma og:image encontrada em '{url_materia}'.")
-        return None
-
-    imagem_url = match_imagem.group(1)
-    match_alt = _REGEX_OG_IMAGE_ALT.search(html)
-
-    return {
-        "imagem_url": imagem_url,
-        "imagem_original_url": imagem_url,
-        "imagem_alt": match_alt.group(1) if match_alt else None,
-        "imagem_fonte": "og:image",
-        "imagem_autor": None,
-        "imagem_link": url_materia,
-        "imagem_query": None,
-    }
+    resultado = extrair_og_image_segura(url_materia)
+    if not resultado:
+        print(f"[Pipeline] Nenhuma og:image segura encontrada em '{url_materia}'.")
+    return resultado or None
 
 
 def gerar_e_processar_noticia(
@@ -147,21 +121,44 @@ def gerar_e_processar_noticia(
     item_escolhido = None
 
     for item in pauta[:max_tentativas]:
+        rss_guid = getattr(item, "rss_guid", None)
         # Evita gerar novamente uma notícia cuja URL original já foi
         # processada, mesmo que o LLM produza outro título ou slug.
         with _sessao_curta() as db:
-            noticia_da_fonte = NoticiaRepository(db).buscar_por_url_fonte(item.link)
+            repo = NoticiaRepository(db)
+            noticia_da_fonte = repo.buscar_por_url_fonte(item.link)
+            noticia_por_guid = repo.buscar_por_rss_guid(rss_guid) if rss_guid else None
 
-        if noticia_da_fonte:
+        if noticia_da_fonte or noticia_por_guid:
             print(
-                f"[Pipeline] Fonte já cadastrada (slug={noticia_da_fonte.slug}, "
-                f"status={noticia_da_fonte.status}); ignorando '{item.link}'."
+                f"[Noticias] Item já processado (url/guid); ignorando '{item.link}'."
             )
             continue
 
+        evidencia = extrair_conteudo_fonte(item.link)
+        if not evidencia.get("fonte_extraida") or not evidencia.get("conteudo_fonte"):
+            print(
+                f"[Noticias] Extração insuficiente para '{item.link}': "
+                f"{evidencia.get('erro_extracao', 'erro_desconhecido')}"
+            )
+            continue
+        evidencia = {
+            "url": item.link,
+            "titulo": item.titulo,
+            "resumo": item.resumo,
+            "fonte": item.fonte,
+            **evidencia,
+        }
+
         # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
         candidato_artigo = editor.gerar_noticia_base(
-            {"titulo": item.titulo, "resumo": item.resumo, "fonte": item.fonte, "link": item.link},
+            {
+                "titulo": item.titulo,
+                "resumo": item.resumo,
+                "fonte": item.fonte,
+                "link": item.link,
+                "evidencias": [evidencia],
+            },
             categoria=categoria,
         )
 
@@ -181,6 +178,13 @@ def gerar_e_processar_noticia(
 
     # ↓ mais duas chamadas lentas ao LLM — ainda sem sessão de banco aberta
     artigo = revisor.revisar_artigo(artigo)
+    verificacao = artigo.get("verificacao_factual", {})
+    if verificacao.get("estado") != "ok":
+        raise RuntimeError(
+            f"Verificação factual indisponível: {verificacao.get('erro', 'erro_desconhecido')}"
+        )
+    if not verificacao.get("aprovada", False):
+        raise RuntimeError("Notícia reprovada na verificação factual; armazenamento bloqueado")
     artigo = seo.otimizar_seo(artigo)
 
     # ↓ download da matéria original pra extrair a og:image — também
@@ -190,20 +194,9 @@ def gerar_e_processar_noticia(
     if dados_imagem and not dados_imagem.get("imagem_alt"):
         dados_imagem["imagem_alt"] = artigo.get("titulo_seo") or artigo["titulo"]
 
-    # ATENÇÃO — suposições que precisam de confirmação:
-    # 1) rss_guid: pesquisador.py monta os itens da pauta, mas eu não vi
-    #    esse arquivo, então não sei se o item tem um campo `guid` de
-    #    verdade (RSS feeds normalmente expõem <guid> por item). Uso
-    #    getattr com fallback None -- se o atributo tiver outro nome,
-    #    ajuste a linha abaixo.
-    rss_guid = getattr(item_escolhido, "guid", None)
+    rss_guid = getattr(item_escolhido, "rss_guid", None)
 
-    # 2) provedor_llm / modelo_llm / tempo_geracao_ms: eu não vi o módulo
-    #    que imprime "[LLM] (gerar_texto) Tentando Ollama local..." nem
-    #    sei se editor.gerar_noticia_base() devolve essa informação
-    #    dentro do dict `artigo`. Uso .get() com None como fallback --
-    #    se esses dados vierem de outro lugar (ex.: um dict separado
-    #    retornado por editor.py), me mostre esse arquivo que eu ajusto.
+    # Metadados do provedor permanecem opcionais no contrato do editor.
     provedor_llm = artigo.get("provedor_llm")
     modelo_llm = artigo.get("modelo_llm")
     tempo_geracao_ms = artigo.get("tempo_geracao_ms")

@@ -200,6 +200,7 @@ class ItemPauta:
     score: float
     prioridade: str
     quantidade_fontes: int = 1
+    rss_guid: str = ""
 
     # Campos internos de observabilidade (não quebram consumidores existentes)
     componentes_score: dict[str, float] = field(default_factory=dict, repr=False)
@@ -780,6 +781,7 @@ class EditorChefe:
                 score=score,
                 prioridade=self._prioridade_para_score(score),
                 quantidade_fontes=candidato.get("_quantidade_fontes", 1),
+                rss_guid=str(candidato.get("guid", "") or ""),
                 componentes_score=componentes,
                 fontes_relacionadas=candidato.get("_fontes_relacionadas", []),
                 links_relacionados=candidato.get("_links_relacionados", []),

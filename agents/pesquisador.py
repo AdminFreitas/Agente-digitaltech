@@ -36,7 +36,10 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from typing import Any
 
+import requests
+
 from services.llm_service import gerar_texto
+from services.source_extractor import extrair_conteudo_fonte
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -144,6 +147,8 @@ class BriefingEvergreen:
     oportunidades_imagem: list[str] = field(default_factory=list)
     oportunidades_link: list[str] = field(default_factory=list)
     problemas: list[str] = field(default_factory=list)
+    evidencias: list[dict] = field(default_factory=list)
+    estado_pesquisa: str = "pendente"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -159,6 +164,8 @@ class CandidatoNoticia:
     link: str = ""
     guid: str = ""
     publicado_em: str = ""
+    atualizado_em: str = ""
+    data_coleta: str = ""
     categoria: str = ""
     entidades: list[str] = field(default_factory=list)
     tipo: str = "noticia"
@@ -266,14 +273,30 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     Retorna um dict plano compatível com o pipeline existente,
     contendo todos os campos do briefing (antigos + novos).
     """
-    # 1. Prompt para o LLM
-    prompt = _PROMPT_BRIEFING_RICO.format(tema=tema, categoria=categoria)
+    # 1. Descobrir e extrair fontes antes de chamar o LLM. O modelo não pode
+    # escolher URLs e depois transformar as próprias sugestões em evidência.
+    evidencias, erros = _descobrir_e_extrair_fontes(tema)
+    if not evidencias:
+        return BriefingEvergreen(
+            tema=tema,
+            categoria=categoria,
+            problemas=erros or ["pesquisa_insuficiente: nenhuma fonte encontrada"],
+            evidencias=[],
+            estado_pesquisa=(
+                "erro_extracao" if any("extracao" in erro for erro in erros)
+                else "erro_descoberta"
+            ),
+        ).to_dict()
 
-    # 2. Chamar LLM com tratamento de erro
+    # 2. O briefing só é solicitado depois de as evidências estarem prontas.
+    prompt = _montar_prompt_briefing_com_evidencias(tema, categoria, evidencias)
+
+    # 3. Chamar LLM com tratamento de erro
     try:
         texto_resposta = gerar_texto(prompt)
-    except Exception as e:
+    except Exception:
         texto_resposta = ""
+        erros.append("servico_llm_indisponivel")
 
     # 3. Parsing
     briefing = _parsear_briefing(texto_resposta)
@@ -285,7 +308,76 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     # 5. Fallbacks e validação
     briefing = _validar_e_fallback_briefing(briefing)
 
+    briefing.evidencias = evidencias
+    campos_essenciais_ausentes = not all((
+        briefing.pergunta_principal,
+        briefing.angulo,
+        briefing.pontos_chave,
+    ))
+    if "servico_llm_indisponivel" in erros:
+        briefing.estado_pesquisa = "erro_servico"
+    elif campos_essenciais_ausentes:
+        briefing.estado_pesquisa = "pesquisa_insuficiente"
+        briefing.problemas.append("briefing_incompleto: campos editoriais essenciais ausentes")
+    else:
+        briefing.estado_pesquisa = "ok"
+    if erros:
+        briefing.problemas.extend(erros)
+
     return briefing.to_dict()
+
+
+def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
+    """Descobre fontes públicas via RSS e extrai apenas conteúdo obtido com sucesso."""
+    try:
+        import feedparser
+    except ImportError:
+        return [], ["servico_descoberta_indisponivel"]
+
+    termos = {termo.lower() for termo in re.findall(r"[\wÀ-ÿ]{4,}", tema) if termo.lower() not in {"como", "para", "sobre", "qual", "quem"}}
+    candidatos = []
+    erros = []
+    for url_feed in FEEDS_NOTICIAS_TECH:
+        try:
+            feed = feedparser.parse(url_feed)
+        except Exception:
+            erros.append("falha_na_descoberta_de_fontes")
+            continue
+        for entrada in getattr(feed, "entries", [])[:20]:
+            titulo = str(getattr(entrada, "title", "") or "").strip()
+            resumo = str(getattr(entrada, "summary", "") or "").strip()
+            url = str(getattr(entrada, "link", "") or "").strip()
+            texto = f"{titulo} {resumo}".lower()
+            if url.startswith(("http://", "https://")) and termos and any(t in texto for t in termos):
+                candidatos.append({"url": url, "titulo": titulo, "resumo": resumo, "fonte": url_feed})
+
+    vistos = set()
+    evidencias = []
+    for candidato in candidatos:
+        if candidato["url"] in vistos or len(evidencias) >= max_fontes:
+            continue
+        vistos.add(candidato["url"])
+        extraido = extrair_conteudo_fonte(candidato["url"])
+        if extraido.get("fonte_extraida") and extraido.get("conteudo_fonte"):
+            evidencias.append({**candidato, **extraido})
+        else:
+            erros.append(f"falha_extracao_fonte:{extraido.get('erro_extracao', 'desconhecida')}")
+    if not evidencias and not erros:
+        erros.append("nenhuma_fonte_relevante_encontrada")
+    return evidencias, erros
+
+
+def _montar_prompt_briefing_com_evidencias(tema: str, categoria: str, evidencias: list[dict]) -> str:
+    base = _PROMPT_BRIEFING_RICO.format(tema=tema, categoria=categoria)
+    fontes = "\n\n".join(
+        f"FONTE {indice}:\nURL: {e.get('url')}\nTítulo: {e.get('titulo_fonte') or e.get('titulo')}\n"
+        f"Conteúdo extraído:\n{e.get('conteudo_fonte', '')[:6000]}"
+        for indice, e in enumerate(evidencias, 1)
+    )
+    return (
+        f"{base}\n\nEVIDÊNCIAS REAIS EXTRAÍDAS ANTES DESTA SOLICITAÇÃO:\n{fontes}\n\n"
+        "Use somente estas evidências. Preserve as URLs em links_oficiais e não invente fontes, dados ou campos."
+    )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -429,20 +521,14 @@ def _validar_e_fallback_briefing(b: BriefingEvergreen) -> BriefingEvergreen:
         b.nivel_tecnico = "nao_especificado"
         problemas.append("nivel_tecnico inválido; usado fallback")
 
-    # Pergunta principal
+    # Campos editoriais ausentes permanecem ausentes: não são fatos e não
+    # podem ser fabricados para fazer a pesquisa parecer completa.
     if not b.pergunta_principal:
-        b.pergunta_principal = f"O que é {b.tema} e por que importa?"
-        problemas.append("pergunta_principal vazia; usado fallback")
-
-    # Ângulo
+        problemas.append("pergunta_principal ausente")
     if not b.angulo:
-        b.angulo = b.tema
-        problemas.append("angulo vazio; usado fallback do tema")
-
-    # Pontos-chave mínimos
+        problemas.append("angulo ausente")
     if not b.pontos_chave:
-        b.pontos_chave = [f"Conceitos fundamentais sobre {b.tema}"]
-        problemas.append("pontos_chave vazios; usado fallback")
+        problemas.append("pontos_chave ausentes")
 
     # Entidades mínimas
     if not b.entidades:
@@ -490,27 +576,47 @@ def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
     todos_candidatos: list[CandidatoNoticia] = []
     for url_feed in FEEDS_NOTICIAS_TECH:
         try:
-            feed = feedparser.parse(url_feed)
+            feed = _baixar_e_parsear_feed(url_feed, feedparser)
             fonte_nome = feed.feed.get("title", url_feed)
             for entrada in feed.entries[:15]:
                 candidato = _extrair_candidato_do_feed(entrada, fonte_nome, url_feed)
                 if candidato:
                     todos_candidatos.append(candidato)
-        except Exception as e:
-            # Feed falhou silenciosamente — log opcional
-            pass
+            if not getattr(feed, "entries", []):
+                print(f"[Noticias] Feed sem resultados: {url_feed}")
+        except Exception as exc:
+            print(f"[Noticias] Falha no feed {url_feed}: {type(exc).__name__}")
+
+    coletados = len(todos_candidatos)
 
     # 2. Deduplicar por similaridade
     todos_candidatos = _deduplicar_por_similaridade(todos_candidatos)
+    apos_deduplicacao = len(todos_candidatos)
 
     # 3. Filtrar e classificar por qualidade/recência
     todos_candidatos = _classificar_e_filtrar(todos_candidatos)
+    apos_filtragem = len(todos_candidatos)
 
     # 4. Agrupar múltiplas fontes para mesma história
     todos_candidatos = _agrupar_fontes(todos_candidatos)
+    print(
+        f"[Noticias] candidatos coletados={coletados} "
+        f"deduplicados={apos_deduplicacao} filtrados={apos_filtragem} "
+        f"pauta={len(todos_candidatos[:max_itens])}"
+    )
 
     # 5. Limitar resultado
     return [c.to_dict() for c in todos_candidatos[:max_itens]]
+
+
+def _baixar_e_parsear_feed(url_feed: str, feedparser: Any) -> Any:
+    resposta = requests.get(
+        url_feed,
+        timeout=10,
+        headers={"User-Agent": "DigitalTechNewsBot/1.0"},
+    )
+    resposta.raise_for_status()
+    return feedparser.parse(resposta.content)
 
 
 def _extrair_candidato_do_feed(entrada: Any, fonte_nome: str, url_feed: str) -> CandidatoNoticia | None:
@@ -525,14 +631,11 @@ def _extrair_candidato_do_feed(entrada: Any, fonte_nome: str, url_feed: str) -> 
     guid = str(entrada.get("id", "")).strip() or link
 
     # Tentar extrair data
-    publicado_em = ""
-    recencia_horas = -1.0
-    for campo in ("published", "updated", "created"):
-        val = entrada.get(campo)
-        if val:
-            publicado_em = str(val)
-            recencia_horas = _calcular_recencia_horas(publicado_em)
-            break
+    publicado_em = str(entrada.get("published", "") or entrada.get("created", "") or "")
+    atualizado_em = str(entrada.get("updated", "") or "")
+    data_recencia = publicado_em or atualizado_em
+    recencia_horas = _calcular_recencia_horas(data_recencia) if data_recencia else -1.0
+    data_coleta = datetime.now(timezone.utc).isoformat()
 
     # Detectar entidades no título
     entidades = _extrair_entidades_do_texto(titulo + " " + resumo)
@@ -557,6 +660,8 @@ def _extrair_candidato_do_feed(entrada: Any, fonte_nome: str, url_feed: str) -> 
         link=link,
         guid=guid,
         publicado_em=publicado_em,
+        atualizado_em=atualizado_em,
+        data_coleta=data_coleta,
         categoria="tecnologia",
         entidades=entidades,
         tipo="noticia",
@@ -841,7 +946,7 @@ def _classificar_e_filtrar(candidatos: list[CandidatoNoticia]) -> list[Candidato
 
         # Rejeitar candidatos sem link
         if not c.link:
-            problemas.append("sem link")
+            continue
 
         # Rejeitar spam
         if _eh_spam(c.titulo, c.resumo):
@@ -851,13 +956,13 @@ def _classificar_e_filtrar(candidatos: list[CandidatoNoticia]) -> list[Candidato
         # Verificar recência
         if c.recencia_horas >= 0:
             if c.recencia_horas > RECENCIA_ACEITAVEL_HORAS:
-                problemas.append(f"notícia antiga ({c.recencia_horas:.0f}h)")
+                continue
         else:
-            problemas.append("data não interpretável")
+            continue
 
         # Verificar relação com tecnologia
         if not _eh_tecnologia(c.titulo, c.resumo, c.entidades):
-            problemas.append("possivelmente fora do escopo de tecnologia")
+            continue
 
         c.problemas = problemas
         c.prioridade = _classificar_prioridade(c)

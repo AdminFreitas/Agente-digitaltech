@@ -46,6 +46,7 @@ def gerar_artigo_base(
     briefing: dict | None = None,
 ) -> dict:
     briefing = briefing or {}
+    _exigir_pesquisa_suficiente(briefing)
     urls_permitidas = _extrair_urls_permitidas(briefing)
 
     prompt = _montar_prompt_artigo(
@@ -85,6 +86,8 @@ def gerar_artigo_base(
         "provedor_llm": resultado_llm["provedor"],
         "modelo_llm": resultado_llm["modelo"],
         "tempo_geracao_ms": resultado_llm["tempo_ms"],
+        "briefing": briefing,
+        "evidencias": briefing.get("evidencias", []),
     }
 
 
@@ -104,9 +107,17 @@ def gerar_noticia_base(
         )
 
     url_fonte = fonte.get("link")
+    evidencias = [
+        item for item in fonte.get("evidencias", [])
+        if isinstance(item, dict) and item.get("fonte_extraida") and item.get("conteudo_fonte")
+    ]
     urls_permitidas = {url_fonte} if url_fonte else set()
+    for evidencia in evidencias:
+        for chave in ("url", "url_canonica_fonte"):
+            if evidencia.get(chave):
+                urls_permitidas.add(evidencia[chave])
 
-    prompt = _montar_prompt_noticia(fonte, categoria)
+    prompt = _montar_prompt_noticia(fonte, categoria, evidencias=evidencias)
     resultado_llm = gerar_texto_com_metadados(prompt)
 
     dados = _parsear_resposta(
@@ -127,6 +138,8 @@ def gerar_noticia_base(
         "provedor_llm": resultado_llm["provedor"],
         "modelo_llm": resultado_llm["modelo"],
         "tempo_geracao_ms": resultado_llm["tempo_ms"],
+        "evidencias": evidencias,
+        "fonte_original": dict(fonte),
     }
 
 
@@ -180,6 +193,7 @@ def _montar_prompt_artigo(
     pergunta_principal = briefing.get("pergunta_principal")
     fatos = briefing.get("fatos_confirmados") or briefing.get("fatos")
     contexto = briefing.get("contexto")
+    evidencias = [e for e in briefing.get("evidencias", []) if e.get("fonte_extraida") and e.get("conteudo_fonte")]
 
     partes_briefing = [
         f"Tema: {tema}",
@@ -196,6 +210,12 @@ def _montar_prompt_artigo(
         )
     if contexto:
         partes_briefing.append(f"Contexto adicional: {contexto}")
+    partes_briefing.append("EVIDÊNCIAS EXTRAÍDAS (única base permitida para fatos):")
+    for evidencia in evidencias:
+        partes_briefing.append(
+            f"Fonte: {evidencia.get('titulo_fonte') or evidencia.get('site_fonte') or 'Fonte'} | "
+            f"URL: {evidencia.get('url')} | Texto: {evidencia.get('conteudo_fonte')}"
+        )
 
     if urls_permitidas:
         partes_briefing.append(
@@ -254,6 +274,8 @@ Regras editoriais obrigatorias:
 - Use blocos de codigo quando forem realmente necessarios.
 - O titulo deve ser claro, especifico e sem clickbait.
 - Nunca invente fatos.
+- Toda afirmação factual deve ser sustentada pelas evidências extraídas acima.
+- Se uma informação não estiver nas evidências, omita-a ou indique que não foi verificada.
 - Nunca invente URLs.
 - So utilize URLs presentes na lista fornecida.
 - Se nenhuma URL foi fornecida, nao coloque links externos.
@@ -289,7 +311,13 @@ dejixe isso explicitamente claro no texto.
 """
 
 
-def _montar_prompt_noticia(fonte: dict, categoria: str) -> str:
+def _montar_prompt_noticia(fonte: dict, categoria: str, evidencias: list[dict] | None = None) -> str:
+    evidencias = evidencias or []
+    contexto_extraido = "\n\n".join(
+        f"Fonte extraída: {e.get('titulo_fonte') or e.get('site_fonte') or fonte.get('fonte', 'não informada')}\n"
+        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\nConteúdo:\n{e.get('conteudo_fonte', '')}"
+        for e in evidencias
+    ) or "Nenhum conteúdo completo da fonte foi extraído."
     return f"""Voce e o Editor/Redator do blog de tecnologia DigitalTech,
 escrevendo a secao de NOTICIAS.
 
@@ -303,6 +331,9 @@ Resumo original:
 
 Fonte:
 {fonte.get('fonte', 'nao informada')}
+
+Conteúdo extraído das fontes (base factual prioritária):
+{contexto_extraido}
 
 IMPORTANTE:
 
@@ -323,6 +354,8 @@ Regras editoriais obrigatorias:
 - Explique por que o acontecimento importa.
 - Explique quem pode ser afetado.
 - Acrescente apenas contexto que possa ser sustentado pelo material.
+- Use prioritariamente o conteúdo extraído acima; o resumo RSS é apenas apoio.
+- Se o conteúdo extraído não sustentar uma informação, não a apresente como fato.
 - NAO invente informacao.
 - Se o material for curto, o texto tambem deve ser curto.
 - Nao invente detalhes para atingir uma quantidade de palavras.
@@ -346,6 +379,9 @@ def _formatar_lista(valor) -> str:
 
 def _extrair_urls_permitidas(briefing: dict) -> set[str]:
     urls: set[str] = set()
+    for item in briefing.get("evidencias", []):
+        if isinstance(item, dict) and item.get("fonte_extraida") and item.get("url"):
+            urls.add(item["url"])
     for chave in ("links", "urls", "fontes"):
         valor = briefing.get(chave)
         if not valor:
@@ -367,6 +403,20 @@ def _extrair_urls_permitidas(briefing: dict) -> set[str]:
         url for url in urls
         if isinstance(url, str) and url.startswith(("http://", "https://"))
     }
+
+
+def _exigir_pesquisa_suficiente(briefing: dict) -> None:
+    if not isinstance(briefing, dict):
+        raise ValueError("pesquisa_insuficiente: briefing ausente")
+    validas = [
+        evidencia for evidencia in briefing.get("evidencias", [])
+        if isinstance(evidencia, dict)
+        and evidencia.get("fonte_extraida")
+        and evidencia.get("conteudo_fonte")
+    ]
+    if briefing.get("estado_pesquisa") != "ok" or not validas:
+        estado = briefing.get("estado_pesquisa") or "pesquisa_insuficiente"
+        raise ValueError(f"{estado}: geração bloqueada sem evidências extraídas")
 
 
 # ---------------------------------------------------------------------------
