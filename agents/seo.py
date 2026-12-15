@@ -43,9 +43,9 @@ from services.llm_service import gerar_texto
 TITULO_SEO_MIN = 30
 TITULO_SEO_MAX = 65
 META_DESC_MIN = 120
-META_DESC_MAX = 165
-TAGS_MIN = 5
-TAGS_MAX = 8
+META_DESC_MAX = 160
+TAGS_MIN = 3
+TAGS_MAX = 6
 OG_TITULO_MAX = 90
 OG_DESC_MAX = 200
 ALT_MIN = 10
@@ -119,15 +119,16 @@ Sua tarefa é analisar o artigo fornecido e produzir metadados estruturados em J
 REGRAS FUNDAMENTAIS:
 1. NUNCA invente estatísticas, fontes, especialistas, citações ou eventos.
 2. NUNCA use clickbait, palavras como "URGENTE", "Você Não Vai Acreditar", "Descubra Tudo".
-3. O título SEO deve ser claro, específico, natural e ter entre 50–60 caracteres quando possível.
-4. A meta description deve resumir o conteúdo, ser específica, ter 140–160 caracteres e NÃO conter CTA genérico como "Leia mais!" ou "Saiba tudo!".
-5. Tags devem ser 5–8, relacionadas ao conteúdo, priorizando entidades, tecnologias e conceitos. NÃO use tags genéricas como "tecnologia", "artigo", "notícia", "blog", "digitaltech".
-6. OG title pode ser ligeiramente mais chamativo que o título SEO, mas sem sensacionalismo. OG description complementa o título.
-7. Alt da imagem deve descrever objetivamente a imagem, NUNCA repetir o título do artigo genericamente.
-8. GEO: identifique entidades (pessoas, empresas, produtos, tecnologias, organizações, países, eventos) e perguntas que o conteúdo responde.
-9. Intenção de busca: informacional, navegacional, transacional, investigacional ou noticiosa.
-10. NÃO altere o slug. Se quiser sugerir algo, coloque em slug_sugestao apenas como informativo.
-11. NÃO reescreva o conteúdo do artigo.
+3. O título SEO deve representar a intenção de busca com linguagem natural, ser específico e ter até 60 caracteres sempre que possível. Não corte palavras de forma artificial.
+4. A meta description deve resumir o benefício e o conteúdo real da página, com 120–160 caracteres quando possível. Não use CTA genérico nem prometa algo que o artigo não entrega.
+5. Gere de 3 a 6 tags realmente específicas, priorizando tecnologias, entidades e conceitos centrais. Não complete a quantidade com termos genéricos ou repetidos.
+6. OG title e OG description devem funcionar bem em compartilhamentos, complementar os metadados de busca e manter fidelidade ao artigo.
+7. O alt deve descrever o que aparece na imagem fornecida. Não invente elementos visuais e não use uma descrição genérica apenas para preencher o campo.
+8. GEO: identifique entidades relevantes e perguntas que o texto efetivamente responde. Não invente entidades nem force perguntas artificiais.
+9. A intenção de busca deve refletir o que o leitor pretende resolver: informacional, navegacional, transacional, investigacional ou noticiosa.
+10. Preserve o slug atual. Uma sugestão alternativa pode ser registrada em slug_sugestao, apenas como informação.
+11. Não reescreva o conteúdo do artigo, não acrescente palavras-chave ao texto e não force links, números ou listas para aumentar pontuação.
+12. Não trate limites de caracteres como garantia de exibição: título e descrição devem priorizar clareza, precisão e utilidade.
 
 FORMATO DE RESPOSTA — JSON ESTRITO, sem markdown, sem explicações:
 
@@ -653,55 +654,67 @@ def _validar_e_score(
     else:
         problemas.append("nenhuma pergunta respondida identificada (GEO)")
 
-    # ── GEO: ESTRUTURA DO CONTEÚDO (0–25) ──
+    # ── GEO: ESTRUTURA E LEGIBILIDADE (0–25) ──
     geo_max += 25
     conteudo = artigo.get("conteudo_markdown", "")
+    texto_plano = _extrair_texto_plano(conteudo)
+
     if conteudo:
         subtitulos = len(re.findall(r"^#{2,3}\s+", conteudo, re.MULTILINE))
         if subtitulos >= 3:
             geo_pontos += 8
         elif subtitulos >= 1:
             geo_pontos += 4
-        else:
-            problemas.append("conteúdo sem subtítulos suficientes (GEO)")
+        elif len(texto_plano) > 900:
+            problemas.append("artigo longo sem subtítulos claros (GEO)")
 
-        if re.search(r"^[-*]\s+", conteudo, re.MULTILINE):
+        # Listas ajudam em tutoriais e comparações, mas não são requisito
+        # universal: um texto explicativo não deve ser penalizado por não usá-las.
+        if re.search(r"^(?:[-*+]\s+|\d+\.\s+)", conteudo, re.MULTILINE):
             geo_pontos += 5
-        else:
-            problemas.append("conteúdo sem listas (GEO)")
 
-        paragrafos = [p for p in conteudo.split("\n\n") if p.strip()]
-        paragrafos_curtos = sum(1 for p in paragrafos if len(p) < 300)
-        if paragrafos and paragrafos_curtos / len(paragrafos) >= 0.5:
+        paragrafos = [
+            p.strip() for p in re.split(r"\n\s*\n", conteudo)
+            if p.strip() and not p.strip().startswith("#")
+            and not p.strip().startswith("```")
+        ]
+        paragrafos_curto_medio = sum(1 for p in paragrafos if len(p) <= 450)
+        if paragrafos and paragrafos_curto_medio / len(paragrafos) >= 0.6:
             geo_pontos += 7
-        else:
-            problemas.append("parágrafos muito longos (GEO)")
+        elif paragrafos:
+            problemas.append("há parágrafos longos que podem prejudicar a leitura")
 
-        primeiro_bloco = _extrair_texto_plano(conteudo)[:500]
-        if primeiro_bloco and len(primeiro_bloco) > 50:
+        introducao = texto_plano[:500]
+        if len(introducao) > 80:
             geo_pontos += 5
         else:
-            problemas.append("introdução muito curta ou ausente (GEO)")
+            problemas.append("introdução curta ou pouco informativa (GEO)")
     else:
         problemas.append("conteudo_markdown vazio (GEO)")
 
-    # ── GEO: EVIDÊNCIAS E FONTES (0–25) ──
+    # ── GEO: RESPOSTA DIRETA E USO NATURAL DA KEYWORD (0–25) ──
     geo_max += 25
-    if re.search(r"https?://", conteudo):
+    keyword = (resultado.keyword_principal or "").strip().lower()
+    introducao = texto_plano[:500].lower()
+
+    if keyword and keyword in introducao:
         geo_pontos += 10
     else:
-        problemas.append("nenhuma fonte externa/link detectada (GEO)")
+        problemas.append("tema principal pouco explícito na introdução (GEO)")
 
-    if re.search(r"\b\d{1,3}(?:[.,]\d+)?%?\b", conteudo):
+    if len(texto_plano) >= 350:
         geo_pontos += 8
     else:
-        problemas.append("nenhum dado numérico no conteúdo (GEO)")
+        problemas.append("conteúdo com pouco contexto para responder à intenção de busca")
 
-    if re.search(r"(?:é|significa|refere-se|definido como)\s+", conteudo, re.IGNORECASE):
-        geo_pontos += 7
-    else:
-        problemas.append("nenhuma definição clara detectada (GEO)")
-
+    if keyword:
+        ocorrencias = texto_plano.lower().count(keyword)
+        palavras = max(1, len(re.findall(r"\w+", texto_plano)))
+        densidade = (ocorrencias * max(1, len(keyword.split()))) / palavras
+        if densidade <= 0.04:
+            geo_pontos += 7
+        else:
+            problemas.append("possível repetição excessiva da palavra-chave")
     # ── CÁLCULO FINAL ──
     resultado.seo_score = round((seo_pontos / seo_max) * 100) if seo_max > 0 else 0
     resultado.geo_score = round((geo_pontos / geo_max) * 100) if geo_max > 0 else 0

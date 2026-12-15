@@ -13,7 +13,8 @@ import json
 import re
 import unicodedata
 
-from services.llm_service import gerar_texto_com_metadados
+from services.llm_service import gerar_texto, gerar_texto_com_metadados
+from agents.idioma import trechos_suspeitos_de_ingles
 
 
 # ---------------------------------------------------------------------------
@@ -62,6 +63,7 @@ def gerar_artigo_base(
         resultado_llm["texto"],
         contexto="artigo",
     )
+    dados = _garantir_pt_br(dados, contexto="artigo")
 
     corpo_normalizado = _normalizar_markdown_escapado(dados["corpo"])
     corpo_normalizado = _remover_h1_inicial(corpo_normalizado)
@@ -124,6 +126,7 @@ def gerar_noticia_base(
         resultado_llm["texto"],
         contexto="noticia",
     )
+    dados = _garantir_pt_br(dados, contexto="notícia")
 
     corpo_normalizado = _normalizar_markdown_escapado(dados["corpo"])
     corpo_normalizado = _remover_h1_inicial(corpo_normalizado)
@@ -279,6 +282,25 @@ Regras editoriais obrigatorias:
 - Nunca invente URLs.
 - So utilize URLs presentes na lista fornecida.
 - Se nenhuma URL foi fornecida, nao coloque links externos.
+- Comece respondendo ao problema ou à pergunta central; não faça introdução genérica.
+- Escreva integralmente em português brasileiro natural, com voz editorial segura, clara e próxima.
+- Título, resumo, subtítulos, legendas e texto corrido devem estar em português do Brasil. Não deixe frases ou chamadas em inglês.
+- Preserve sem tradução apenas nomes próprios, marcas, comandos, código e termos técnicos consagrados, como commit, pre-commit, lint e Git Hooks.
+- Varie o comprimento e a construção das frases; evite ritmo mecânico e frases com a mesma estrutura.
+- Desenvolva cada ideia em parágrafos coesos, em geral com 2 a 4 frases. Não transforme cada frase em um parágrafo isolado.
+- Use uma linha em branco entre parágrafos e seções; nunca deixe blocos de linhas vazias em excesso.
+- Crie transições naturais entre as ideias. Não use conectivos repetitivos ou fórmulas como "Neste artigo", "No mundo atual" e "Em conclusão".
+- Evite repetir o título, o resumo ou a mesma explicação em diferentes seções.
+- Não force perguntas retóricas, listas, subtítulos, conclusões ou chamadas promocionais. Use-os somente quando acrescentarem informação.
+- Prefira verbos concretos, exemplos verificáveis e explicações específicas a adjetivos vagos e frases de efeito.
+- Explique termos técnicos no ponto em que aparecem, sem simplificar incorretamente.
+- Use títulos e subtítulos em Markdown apenas quando ajudarem a organizar o raciocínio.
+- Use listas, tabelas e blocos de código somente quando melhorarem a compreensão.
+- O tamanho deve ser proporcional à complexidade do tema; não aumente o texto para atingir uma contagem artificial.
+- O título deve ser claro, específico e sem clickbait.
+- Nunca invente fatos, resultados de testes, estatísticas, fontes ou URLs.
+- Só utilize URLs presentes na lista fornecida. Se nenhuma URL foi fornecida, não coloque links externos.
+- Preserve ressalvas, limitações e incertezas; não transforme hipótese em fato.
 
 Marcadores de imagem:
 
@@ -359,6 +381,8 @@ Regras editoriais obrigatorias:
 - NAO invente informacao.
 - Se o material for curto, o texto tambem deve ser curto.
 - Nao invente detalhes para atingir uma quantidade de palavras.
+- Escreva título, resumo e notícia em português brasileiro; não deixe frases em inglês.
+- Preserve nomes próprios, marcas, código, comandos e termos técnicos consagrados.
 - Titulo claro e especifico.
 - Sem clickbait.
 - Nao utilize marcador de imagem em noticia curta.
@@ -672,6 +696,46 @@ def _extrair_campos_json_tolerante(texto: str) -> dict:
         "corpo_markdown": corpo,
     }
 
+def _garantir_pt_br(dados: dict, contexto: str) -> dict:
+    """Corrige trechos em inglês uma vez e bloqueia a saída se persistirem."""
+    campos = ("titulo", "excerpt", "corpo")
+    texto = "\n".join(str(dados.get(campo) or "") for campo in campos)
+    if not trechos_suspeitos_de_ingles(texto):
+        return dados
+
+    prompt = f"""Você é revisor editorial brasileiro do DigitalTech.
+Corrija exclusivamente os trechos em inglês do conteúdo abaixo, deixando
+todo o texto editorial em português brasileiro natural.
+
+Regras obrigatórias:
+- Traduza frases, títulos, subtítulos, resumos e legendas em inglês.
+- Preserve o sentido técnico e os fatos; não acrescente nem remova informações.
+- Preserve nomes próprios, marcas, URLs, links, comandos, código e identificadores.
+- Preserve literalmente blocos de código Markdown e trechos inline formatados como código.
+- Mantenha termos técnicos consagrados: commit, pre-commit, lint, Git Hooks,
+  pull request, deploy, API, backend e frontend.
+- Não traduza nomes de produtos, bibliotecas, linguagens ou tecnologias.
+- Não duplique título, resumo ou introdução.
+- Retorne somente JSON válido com as chaves titulo, resumo e corpo_markdown.
+
+Conteúdo a corrigir:
+{json.dumps({
+    "titulo": dados.get("titulo", ""),
+    "resumo": dados.get("excerpt", ""),
+    "corpo_markdown": dados.get("corpo", ""),
+}, ensure_ascii=False)}
+"""
+    resposta = gerar_texto(prompt)
+    corrigido = _parsear_resposta(resposta, contexto=f"correção de idioma ({contexto})")
+    texto_corrigido = "\n".join(
+        str(corrigido.get(campo) or "")
+        for campo in ("titulo", "excerpt", "corpo")
+    )
+    suspeitos = trechos_suspeitos_de_ingles(texto_corrigido)
+    if suspeitos:
+        raise ValueError("Não foi possível garantir português brasileiro em " + contexto + ": " + " | ".join(suspeitos[:3]))
+    return corrigido
+
 
 # ---------------------------------------------------------------------------
 # Validacao pos-geracao
@@ -702,14 +766,46 @@ def _remover_h1_inicial(corpo_markdown: str) -> str:
 
 
 def _normalizar_markdown_escapado(corpo_markdown: str) -> str:
-    """Converte Markdown serializado com \\n literal em Markdown multilinha."""
+    """Normaliza quebras e espaços do Markdown sem alterar blocos de código."""
     texto = corpo_markdown or ""
     if "\\n" in texto and "\n" not in texto:
         texto = texto.replace("\\r\\n", "\n")
         texto = texto.replace("\\n", "\n")
         texto = texto.replace('\\"', '"')
         texto = _remover_h1_inicial(texto)
-    return texto.strip()
+    return _compactar_espacamento_markdown(texto)
+
+def _compactar_espacamento_markdown(texto: str) -> str:
+    """Mantém no máximo uma linha vazia entre blocos, preservando código."""
+    linhas = (texto or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    saida: list[str] = []
+    cerca_ativa: str | None = None
+    vazias = 0
+
+    for linha in linhas:
+        marcador = re.match(r"^\s*(\x60{3,}|~{3,})", linha)
+        if cerca_ativa:
+            saida.append(linha)
+            if marcador and marcador.group(1)[0] == cerca_ativa[0]:
+                cerca_ativa = None
+            continue
+
+        if marcador:
+            vazias = 0
+            cerca_ativa = marcador.group(1)
+            saida.append(linha.rstrip())
+            continue
+
+        if not linha.strip():
+            vazias += 1
+            if vazias <= 1:
+                saida.append("")
+            continue
+
+        vazias = 0
+        saida.append(linha.rstrip())
+
+    return "\n".join(saida).strip()
 
 
 def _remover_marcadores_imagem(corpo_markdown: str) -> str:

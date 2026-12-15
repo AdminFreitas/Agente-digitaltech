@@ -1,0 +1,105 @@
+name: Testes do publicador LinkedIn
+
+on:
+  # Execução somente sob demanda; não iniciar baterias de teste a cada push/PR.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências do publicador
+        run: python -m pip install requests Pillow markdown python-dotenv
+      - name: Executar testes unitários do LinkedIn
+        run: python -m unittest discover -s tests -p "test_linkedin_publisher.py" -v
+
+  diagnose-configuration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+      LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
+    steps:
+      - name: Verificar presença dos Secrets
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          required = ("DATABASE_URL", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_PERSON_URN")
+          missing = [name for name in required if not os.getenv(name)]
+          for name in required:
+              print(f"{name}: " + ("CONFIGURADO" if os.getenv(name) else "AUSENTE"))
+          if missing:
+              sys.exit(1)
+          if not os.environ["LINKEDIN_PERSON_URN"].startswith("urn:li:person:"):
+              print("LINKEDIN_PERSON_URN: FORMATO INVÁLIDO")
+              sys.exit(1)
+          PY
+      - name: Validar token e Person URN no LinkedIn (somente leitura)
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          import requests
+
+          response = requests.get(
+              "https://api.linkedin.com/v2/userinfo",
+              headers={"Authorization": f"Bearer {os.environ['LINKEDIN_ACCESS_TOKEN']}"},
+              timeout=20,
+          )
+          if response.status_code != 200:
+              print(f"LinkedIn userinfo: HTTP {response.status_code}")
+              print("Não foi possível validar a identidade; nenhum token foi exibido.")
+              sys.exit(1)
+          subject = response.json().get("sub")
+          if not subject:
+              print("LinkedIn userinfo não retornou o campo sub.")
+              sys.exit(1)
+          matches = f"urn:li:person:{subject}" == os.environ["LINKEDIN_PERSON_URN"]
+          print("LinkedIn token válido: SIM")
+          print(f"Person URN corresponde ao token: {'SIM' if matches else 'NÃO'}")
+          if not matches:
+              sys.exit(1)
+          PY
+      - name: Conferir artigo e tabelas no Neon sem escrita
+        run: |
+          python -m pip install "psycopg2-binary==2.9.12"
+          python - <<'PY'
+          import os
+          import sys
+          import psycopg2
+          conn = psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15)
+          try:
+              with conn.cursor() as cur:
+                  cur.execute("""
+                      SELECT a.id, a.status, r.codigo, r.ativa,
+                             to_regclass('public.social_publicacoes') IS NOT NULL,
+                             to_regclass('public.social_redes') IS NOT NULL
+                      FROM public.artigos a
+                      CROSS JOIN public.social_redes r
+                      WHERE a.id = 147
+                        AND a.slug = 'como-criar-um-pipeline-cicd-que-gera-imagens-docker-imutaveis-e-as-distribui-em'
+                        AND r.codigo = 'linkedin'
+                  """)
+                  row = cur.fetchone()
+                  if not row:
+                      print("ARTIGO/REDE: não encontrados no banco conectado.")
+                      sys.exit(1)
+                  print(f"ARTIGO_ID: {row[0]}")
+                  print(f"ARTIGO_STATUS: {row[1]}")
+                  print(f"REDE: {row[2]}")
+                  print(f"LINKEDIN_ATIVO_NO_BANCO: {row[3]}")
+                  print(f"TABELA_SOCIAL_PUBLICACOES: {row[4]}")
+                  print(f"TABELA_SOCIAL_REDES: {row[5]}")
+          finally:
+              conn.close()
+          PY

@@ -34,6 +34,7 @@ from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
+from agents.idioma import validar_texto_pt_br
 
 
 class SemNoticiaNova(ValueError):
@@ -186,6 +187,36 @@ def gerar_e_processar_noticia(
     if not verificacao.get("aprovada", False):
         raise RuntimeError("Notícia reprovada na verificação factual; armazenamento bloqueado")
     artigo = seo.otimizar_seo(artigo)
+
+    # Se o SEO devolver metadados em inglês, usa os campos editoriais
+    # já validados em português para manter a publicação no idioma correto.
+    for campo_seo, campo_base, rotulo in (
+        ("titulo_seo", "titulo", "título SEO da notícia"),
+        ("meta_description", "excerpt", "descrição SEO da notícia"),
+    ):
+        valor_seo = artigo.get(campo_seo)
+        if valor_seo:
+            try:
+                validar_texto_pt_br(valor_seo, campo=rotulo)
+            except ValueError as erro:
+                print(f"[Idioma] {erro} Usando o campo editorial em português.")
+                artigo[campo_seo] = artigo.get(campo_base, "")
+
+    # Barreira final antes de salvar a notícia ou enviá-la ao site.
+    validar_texto_pt_br(artigo.get("titulo", ""), campo="título da notícia")
+    validar_texto_pt_br(
+        artigo.get("titulo_seo") or artigo.get("titulo", ""),
+        campo="título SEO da notícia",
+    )
+    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo da notícia")
+    validar_texto_pt_br(
+        artigo.get("meta_description") or artigo.get("excerpt", ""),
+        campo="descrição SEO da notícia",
+    )
+    validar_texto_pt_br(
+        artigo.get("conteudo_markdown", ""),
+        campo="corpo da notícia",
+    )
 
     # ↓ download da matéria original pra extrair a og:image — também
     # sem sessão de banco aberta. Se falhar, dados_imagem fica {} e a

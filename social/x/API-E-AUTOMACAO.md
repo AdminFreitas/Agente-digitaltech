@@ -1,38 +1,30 @@
 # X — API e automação
 
-## Viabilidade 100% automática: SIM, **com custo por post** `[OFICIAL]`
-Fonte: docs.x.com/x-api/getting-started/pricing (lida 2026-12-04).
+## Decisão do DigitalTech: NÃO usar a API paga
 
-## Preço (pay-per-usage) `[OFICIAL]`
+O projeto tem requisito obrigatório de custo operacional zero. Por isso, a API do X fica **fora da distribuição automática** enquanto a criação de posts exigir créditos ou cobrança por requisição.
+
+## Preço oficial consultado em 04/12/2026
+
 | Ação | Custo |
-|---|---|
+|---|---:|
 | Post: Create (sem URL) | US$ 0,015 por requisição |
-| **Post: Create (com URL)** | **US$ 0,200 por requisição** (≈ 13x) |
+| Content: Create with URL | US$ 0,200 por requisição |
 | Post: Read | US$ 0,005 por recurso |
-| Leituras dos próprios dados ("Owned Reads") | US$ 0,001 por recurso |
 
-"Prices are subject to change": conferir no Developer Console antes de ativar.
+**Importante:** retirar a URL reduz o custo, mas não torna a criação do post gratuita. Até um post simples, sem link, custa US$ 0,015 na tabela oficial consultada.
 
-### Consequência de projeto
-Com 3 posts/dia **todos com URL**: ≈ US$ 0,60/dia ≈ US$ 18/mês. Sem URL: ≈ US$ 1,35/mês.
-Decisão sugerida `[PROJETO]`: **post com URL** só para artigos de maior potencial (ex.: 1 por dia) e os demais
-sem URL (ideia + imagem). Definir `X_ORCAMENTO_MENSAL_USD` e deixar o agente **parar** ao atingir o teto
-(a API também permite *spending limit* no console `[OFICIAL]`).
-Não se sabe se uma **resposta** contendo URL também é cobrada como "com URL"; assumir que sim até testar. `[A-VALIDAR]`
+Fonte oficial: https://developer.x.com/ (Transparent Pricing).
 
-## Créditos
-Compra de créditos no Developer Console; **auto-recharge** com limites de segurança (1 recarga por 5 min; pausa com saldo zero ou negativo). Se o saldo zerar, as chamadas são bloqueadas: tratar como erro operacional (alerta), não como violação.
+## Regra obrigatória
 
-## Autenticação e mídia
-Para postar com imagem é preciso enviar mídia pela API de mídia e depois criar o post com o `media_id`. Endpoints,
-tamanhos e formatos: `[A-VALIDAR]` (docs.x.com/x-api/media). Contagem de caracteres: usar a regra oficial de
-contagem do X (URLs contam de forma especial) `[A-VALIDAR]` em docs.x.com/fundamentals/counting-characters.
+- Não adicionar cartão, créditos ou auto-recharge ao X Developer Console.
+- Não executar chamadas de criação de post pela API do X.
+- Não habilitar a rede X no banco de distribuição.
+- Não criar variável de orçamento pago como autorização para gastar.
+- A geração de uma cópia textual para uso manual pode existir, mas não é publicação automática.
 
-## Limites
-`[A-VALIDAR]` em docs.x.com/x-api/fundamentals/rate-limits. Tratar 429 com backoff.
+## Condição para reavaliar
 
-## Testes
-Conta de teste com orçamento pequeno; testar post com e sem URL e medir o custo real no console; testar saldo zerado.
+Só considerar uma integração automática se o X oferecer um plano ou endpoint de publicação comprovadamente gratuito, sem cartão, saldo pré-pago, cobrança por requisição ou risco de cobrança automática. Verificar preço atual no portal oficial antes de qualquer alteração.
 
-## Fonte
-docs.x.com/x-api/getting-started/pricing (2026-12-04)
