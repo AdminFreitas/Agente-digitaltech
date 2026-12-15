@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+import requests
+
+from agents.pesquisador import FEEDS_NOTICIAS_TECH
+from radar.config import RADAR_GITHUB_QUERIES, RADAR_LOOKBACK_DAYS, RADAR_SOURCE_TIMEOUT
+from radar.models import RadarSignal
+
+
+@dataclass
+class SourceCollection:
+    signals: list[RadarSignal] = field(default_factory=list)
+    errors: list[dict[str, str]] = field(default_factory=list)
+
+
+def _normalizar_topico(value: str) -> str:
+    value = re.sub(r"[^\w\s-]", " ", (value or "").lower())
+    return re.sub(r"\s+", " ", value).strip()[:180]
+
+
+class RadarCollector:
+    """Coleta apenas fontes públicas e gratuitas, sem afirmar crescimento."""
+
+    def __init__(
+        self,
+        fetch_json: Callable[[str], Any] | None = None,
+        fetch_feed: Callable[[str], Any] | None = None,
+    ):
+        self.fetch_json = fetch_json or self._fetch_json
+        self.fetch_feed = fetch_feed or self._fetch_feed
+
+    def collect(self, now: datetime | None = None) -> SourceCollection:
+        agora = now or datetime.now(timezone.utc)
+        result = SourceCollection()
+        for query in RADAR_GITHUB_QUERIES:
+            try:
+                result.signals.extend(self._github_signals(query, agora))
+            except Exception as exc:
+                result.errors.append({"source": "github", "query": query, "error": type(exc).__name__})
+        for feed_url in FEEDS_NOTICIAS_TECH:
+            try:
+                result.signals.extend(self._rss_signals(feed_url, agora))
+            except Exception as exc:
+                result.errors.append({"source": feed_url, "error": type(exc).__name__})
+        return result
+
+    def _fetch_json(self, url: str) -> dict[str, Any]:
+        response = requests.get(
+            url,
+            timeout=RADAR_SOURCE_TIMEOUT,
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "DigitalTechRadar/1.0"},
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def _fetch_feed(self, url: str) -> Any:
+        import feedparser
+
+        response = requests.get(url, timeout=RADAR_SOURCE_TIMEOUT, headers={"User-Agent": "DigitalTechRadar/1.0"})
+        response.raise_for_status()
+        return feedparser.parse(response.content)
+
+    def _github_signals(self, query: str, now: datetime) -> list[RadarSignal]:
+        from urllib.parse import quote_plus
+
+        endpoint = (
+            "https://api.github.com/search/repositories?q=" + quote_plus(query)
+            + "&sort=updated&order=desc&per_page=10"
+        )
+        data = self.fetch_json(endpoint)
+        signals = []
+        period_start = now - timedelta(days=RADAR_LOOKBACK_DAYS)
+        for item in data.get("items", [])[:10]:
+            full_name = str(item.get("full_name", "")).strip()
+            url = str(item.get("html_url", "")).strip()
+            if not full_name or not url:
+                continue
+            topic = _normalizar_topico(query)
+            signals.append(RadarSignal(
+                topic=topic,
+                title=full_name,
+                summary=str(item.get("description", "") or "").strip(),
+                source_type="github",
+                source_name="GitHub public API",
+                source_url=url,
+                observed_at=now,
+                period_start=period_start,
+                period_end=now,
+                external_id=str(item.get("id", "") or full_name),
+                metrics={
+                    "stars": item.get("stargazers_count"),
+                    "forks": item.get("forks_count"),
+                    "open_issues": item.get("open_issues_count"),
+                    "pushed_at": item.get("pushed_at"),
+                    "created_at": item.get("created_at"),
+                },
+                raw={"query": query, "full_name": full_name},
+            ))
+        return signals
+
+    def _rss_signals(self, feed_url: str, now: datetime) -> list[RadarSignal]:
+        feed = self.fetch_feed(feed_url)
+        source_name = str(getattr(feed.feed, "title", "") or feed_url)
+        signals = []
+        period_start = now - timedelta(days=RADAR_LOOKBACK_DAYS)
+        for entry in getattr(feed, "entries", [])[:20]:
+            title = str(entry.get("title", "") or "").strip()
+            url = str(entry.get("link", "") or "").strip()
+            if not title or not url.startswith(("http://", "https://")):
+                continue
+            published = str(entry.get("published", "") or entry.get("updated", "") or "")
+            signals.append(RadarSignal(
+                topic=_normalizar_topico(title),
+                title=title,
+                summary=re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(entry.get("summary", "") or ""))).strip()[:1000],
+                source_type="rss",
+                source_name=source_name,
+                source_url=url,
+                observed_at=now,
+                period_start=period_start,
+                period_end=now,
+                external_id=str(entry.get("id", "") or url),
+                metrics={"published": published},
+                raw={"feed_url": feed_url},
+            ))
+        return signals
