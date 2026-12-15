@@ -11,7 +11,6 @@ from sqlalchemy import text
 from config.database import SessionLocal
 from social.radar_publishers import (
     FalhaPublicacaoTemporaria,
-    ResultadoPublicacaoIndeterminado,
     publicar_facebook,
     publicar_instagram,
     publicar_linkedin,
@@ -131,7 +130,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                     mensagem = str(error)[:2000]
                     _atualizar_falha(db, reserved, "temporary_error", mensagem)
                     resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
-                except (ResultadoPublicacaoIndeterminado, Exception) as error:
+                except Exception as error:
                     mensagem = str(error)[:2000]
                     _atualizar_falha(db, reserved, "permanent_error", mensagem)
                     resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
