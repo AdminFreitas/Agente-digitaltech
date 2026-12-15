@@ -308,8 +308,15 @@ window.checkHealthReal = async function() {
 // ------------------------------------------------------------------
 // 11. INICIALIZAÇÃO: troca o load inicial (mockado) pelo real
 // ------------------------------------------------------------------
+let dtPendingEmail = "";
+let dtPendingPassword = "";
+
 function mostrarTelaAutenticacao(mensagem = '') {
-    if (document.getElementById('dt-auth-overlay')) return;
+    if (document.getElementById('dt-auth-overlay')) {
+        const current = document.getElementById('dt-auth-message');
+        if (current) current.textContent = mensagem;
+        return;
+    }
     const overlay = document.createElement('div');
     overlay.id = 'dt-auth-overlay';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b1220;color:#f8fafc;display:grid;place-items:center;padding:24px;font-family:Arial,sans-serif;';
@@ -320,41 +327,124 @@ function mostrarTelaAutenticacao(mensagem = '') {
         <label>Nome (somente para criar conta)<input id="dt-auth-name" autocomplete="name" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
         <label>E-mail<input id="dt-auth-email" type="email" required autocomplete="username" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
         <label>Senha<input id="dt-auth-password" type="password" required minlength="8" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
+        <label id="dt-auth-otp-wrap" style="display:none">Código enviado por e-mail<input id="dt-auth-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" style="display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border-radius:8px"></label>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <button type="submit" value="signin" style="padding:11px 16px;border:0;border-radius:8px;cursor:pointer">Entrar</button>
-          <button type="submit" value="signup" style="padding:11px 16px;border:1px solid #64748b;background:transparent;color:#f8fafc;border-radius:8px;cursor:pointer">Criar conta</button>
+          <button id="dt-auth-signin" type="submit" value="signin" style="padding:11px 16px;border:0;border-radius:8px;cursor:pointer">Entrar</button>
+          <button id="dt-auth-signup" type="submit" value="signup" style="padding:11px 16px;border:1px solid #64748b;background:transparent;color:#f8fafc;border-radius:8px;cursor:pointer">Criar conta</button>
+          <button id="dt-auth-verify" type="button" style="display:none;padding:11px 16px;border:0;border-radius:8px;cursor:pointer">Verificar código</button>
+          <button id="dt-auth-resend" type="button" style="display:none;padding:11px 16px;border:1px solid #64748b;background:transparent;color:#f8fafc;border-radius:8px;cursor:pointer">Reenviar código</button>
         </div>
         <p id="dt-auth-message" role="status" style="margin:0;color:#fbbf24"></p>
       </form>`;
     document.body.appendChild(overlay);
     document.getElementById('dt-auth-message').textContent = mensagem;
+
+    const message = document.getElementById('dt-auth-message');
+    const showOtp = (email, password) => {
+        dtPendingEmail = email;
+        dtPendingPassword = password;
+        document.getElementById('dt-auth-email').value = email;
+        document.getElementById('dt-auth-email').readOnly = true;
+        document.getElementById('dt-auth-password').value = '';
+        document.getElementById('dt-auth-password').readOnly = true;
+        document.getElementById('dt-auth-otp-wrap').style.display = 'block';
+        document.getElementById('dt-auth-verify').style.display = 'inline-block';
+        document.getElementById('dt-auth-resend').style.display = 'inline-block';
+        document.getElementById('dt-auth-signin').style.display = 'none';
+        document.getElementById('dt-auth-signup').style.display = 'none';
+        message.textContent = 'Digite o código de seis dígitos enviado ao seu e-mail.';
+    };
+
     document.getElementById('dt-auth-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         const action = event.submitter?.value || 'signin';
-        const email = document.getElementById('dt-auth-email').value.trim();
+        const email = document.getElementById('dt-auth-email').value.trim().toLowerCase();
         const password = document.getElementById('dt-auth-password').value;
         const name = document.getElementById('dt-auth-name').value.trim();
-        const message = document.getElementById('dt-auth-message');
         message.textContent = 'Validando...';
         try {
             if (action === 'signup') {
                 if (!name) throw new Error('Informe seu nome para criar a conta.');
                 const result = await dtAuthClient.signUp.email({ name, email, password });
                 if (result?.error) throw new Error(result.error.message || 'Não foi possível criar a conta.');
-                message.textContent = 'Conta criada. Confirme o código enviado ao e-mail e depois entre.';
+                showOtp(email, password);
                 return;
             }
+
             const result = await dtAuthClient.signIn.email({ email, password });
-            if (result?.error) throw new Error(result.error.message || 'Falha no login.');
+            if (result?.error) {
+                const detail = result.error.message || 'Falha no login.';
+                if (/email.*(not|isn't|is not).*verified/i.test(detail)) {
+                    const sent = await dtAuthClient.emailOtp.sendVerificationOtp({
+                        email,
+                        type: 'email-verification',
+                    });
+                    if (sent?.error) throw new Error(sent.error.message || detail);
+                    showOtp(email, password);
+                    return;
+                }
+                throw new Error(detail);
+            }
+            dtPendingEmail = email;
+            dtPendingPassword = '';
             window.dtAuthToken = await dtAuthClient.getJWTToken();
             const me = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
             if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
             const profile = await me.json();
-            if (!profile.access) throw new Error('Conta criada, mas ainda sem perfil de editor/admin. Solicite a liberação administrativa.');
+            if (!profile.access) throw new Error('Conta autenticada, mas ainda sem perfil de editor/admin. Solicite a liberação administrativa.');
             overlay.remove();
             await iniciarPainelAutenticado();
         } catch (error) {
             message.textContent = error.message || 'Falha de autenticação.';
+        }
+    });
+
+    document.getElementById('dt-auth-verify').addEventListener('click', async () => {
+        const otp = document.getElementById('dt-auth-otp').value.trim();
+        if (!/^\d{6}$/.test(otp)) {
+            message.textContent = 'Informe o código de seis dígitos.';
+            return;
+        }
+        message.textContent = 'Verificando código...';
+        try {
+            const result = await dtAuthClient.emailOtp.verifyEmail({
+                email: dtPendingEmail,
+                otp,
+            });
+            if (result?.error) throw new Error(result.error.message || 'Código inválido ou expirado.');
+            let session = await dtAuthClient.getSession();
+            if (!session?.data?.user && dtPendingPassword) {
+                const login = await dtAuthClient.signIn.email({
+                    email: dtPendingEmail,
+                    password: dtPendingPassword,
+                });
+                if (login?.error) throw new Error(login.error.message || 'E-mail confirmado. Entre novamente.');
+                session = await dtAuthClient.getSession();
+            }
+            dtPendingPassword = '';
+            if (!session?.data?.user) throw new Error('E-mail confirmado. Faça login novamente.');
+            window.dtAuthToken = await dtAuthClient.getJWTToken();
+            const me = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
+            if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
+            const profile = await me.json();
+            if (!profile.access) throw new Error('Conta criada como leitor. Um administrador precisa liberar o perfil.');
+            overlay.remove();
+            await iniciarPainelAutenticado();
+        } catch (error) {
+            message.textContent = error.message || 'Não foi possível validar o código.';
+        }
+    });
+
+    document.getElementById('dt-auth-resend').addEventListener('click', async () => {
+        try {
+            const result = await dtAuthClient.emailOtp.sendVerificationOtp({
+                email: dtPendingEmail,
+                type: 'email-verification',
+            });
+            if (result?.error) throw new Error(result.error.message || 'Não foi possível reenviar o código.');
+            message.textContent = 'Novo código enviado. Confira seu e-mail.';
+        } catch (error) {
+            message.textContent = error.message || 'Falha ao reenviar o código.';
         }
     });
 }
