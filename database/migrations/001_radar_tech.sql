@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS radar_signals (
 );
 CREATE INDEX IF NOT EXISTS idx_radar_signals_topic_observed ON radar_signals (topic, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_radar_signals_external_id ON radar_signals (source_type, external_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_radar_signals_source_external_id
+    ON radar_signals (source_type, external_id) WHERE external_id <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_radar_signals_source_url_without_external_id
+    ON radar_signals (source_type, source_url) WHERE external_id = '';
 
 CREATE TABLE IF NOT EXISTS radar_updates (
     id BIGSERIAL PRIMARY KEY,
