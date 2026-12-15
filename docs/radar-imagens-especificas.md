@@ -23,3 +23,7 @@ As imagens são persistidas junto às evidências do registro radar_updates. O s
 
 Isolamento:
 Nenhum arquivo do fluxo de artigos foi alterado para implementar esta regra.
+
+## Encaminhamento editorial de gadgets
+
+A categoria Hardware foi removida da seleção aleatória de pautas evergreen em rodar_agente.py. Lançamentos, listas e comparativos de gadgets/modelos de dispositivos passam a ser tratados como pauta do Radar Tech, que tem coleta e publicação próprias. Isso não altera o serviço de imagens nem as regras editoriais dos artigos existentes.
