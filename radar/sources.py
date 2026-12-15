@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -24,15 +25,17 @@ def _normalizar_topico(value: str) -> str:
 
 
 class RadarCollector:
-    """Coleta apenas fontes públicas e gratuitas, sem afirmar crescimento."""
+    """Coleta fontes públicas gratuitas e integra resultados opcionais do Last30Days."""
 
     def __init__(
         self,
         fetch_json: Callable[[str], Any] | None = None,
         fetch_feed: Callable[[str], Any] | None = None,
+        last30days_json: str | None = None,
     ):
         self.fetch_json = fetch_json or self._fetch_json
         self.fetch_feed = fetch_feed or self._fetch_feed
+        self.last30days_json = last30days_json if last30days_json is not None else os.getenv("RADAR_LAST30DAYS_JSON")
 
     def collect(self, now: datetime | None = None) -> SourceCollection:
         agora = now or datetime.now(timezone.utc)
@@ -47,6 +50,14 @@ class RadarCollector:
                 result.signals.extend(self._rss_signals(feed_url, agora))
             except Exception as exc:
                 result.errors.append({"source": feed_url, "error": type(exc).__name__})
+
+        if self.last30days_json:
+            try:
+                from radar.last30days import carregar_sinais_last30days
+
+                result.signals.extend(carregar_sinais_last30days(self.last30days_json, agora))
+            except Exception as exc:
+                result.errors.append({"source": "last30days", "error": type(exc).__name__})
         return result
 
     def _fetch_json(self, url: str) -> dict[str, Any]:

@@ -27,7 +27,9 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
                COALESCE((
                    SELECT e->>'imagem_url'
                    FROM jsonb_array_elements(COALESCE(ru.evidencias, '[]'::jsonb)) AS e
-                   WHERE NULLIF(e->>'imagem_url', '') IS NOT NULL
+                   WHERE e->>'tipo' = 'imagem_item_visual'
+                     AND NULLIF(e->>'imagem_url', '') IS NOT NULL
+                   ORDER BY e->>'produto'
                    LIMIT 1
                ), '') AS imagem_url
         FROM radar_updates ru
@@ -35,6 +37,12 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
           AND COALESCE(ru.verificacao_factual->>'estado', '') = 'ok'
           AND COALESCE(ru.verificacao_factual->>'aprovada', 'false') = 'true'
           AND jsonb_array_length(COALESCE(ru.evidencias, '[]'::jsonb)) > 0
+          AND EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(COALESCE(ru.evidencias, '[]'::jsonb)) AS visual(e)
+              WHERE e->>'tipo' = 'imagem_item_visual'
+                AND NULLIF(e->>'imagem_url', '') IS NOT NULL
+          )
           AND EXISTS (
               SELECT 1
               FROM jsonb_array_elements_text(COALESCE(ru.fontes, '[]'::jsonb)) AS f(url)

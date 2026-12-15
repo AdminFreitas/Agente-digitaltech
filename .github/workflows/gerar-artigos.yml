@@ -7,8 +7,8 @@ on:
     branches:
       - main
   schedule:
-    # UTC: 09:17 e 17:17 (06:17 e 14:17 BRT)
-    - cron: "17 9,17 * * *"
+    # 09:41 BRT (12:41 UTC): uma pauta evergreen por dia.
+    - cron: "41 12 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -89,6 +89,45 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12 para Last30Days
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configurar Node.js 22 para Last30Days
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Obter Last30Days v4.10.0 (commit fixado)
+        uses: actions/checkout@v4
+        with:
+          repository: mvanhorn/last30days-skill
+          ref: 392dc4f4fb2b1a7ff8286b4481f17276a07f262b
+          path: .tmp/last30days-skill
+          persist-credentials: false
+
+      - name: Descobrir pautas para Artigos
+        id: last30days-artigos
+        continue-on-error: true
+        env:
+          LAST30DAYS_MEMORY_DIR: ""
+          OPENROUTER_API_KEY: ""
+        run: |
+          set -euo pipefail
+          ENGINE=".tmp/last30days-skill/skills/last30days/scripts/last30days.py"
+          OUTPUT="$RUNNER_TEMP/last30days-artigos.json"
+          python "$ENGINE" --discover "evergreen technology topics programming AI cybersecurity databases cloud DevOps practical tutorials" --emit=json > "$OUTPUT"
+          python - "$OUTPUT" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if data.get("kind") != "discovery" or str(data.get("schema_version")) != "1.1":
+              raise SystemExit("Contrato JSON do Last30Days incompatível")
+          print("Last30Days:", data.get("outcome"), "-", len(data.get("results", [])), "tópico(s)")
+          PY
+          echo "ARTIGOS_LAST30DAYS_JSON=$OUTPUT" >> "$GITHUB_ENV"
 
       - name: Configurar Python
         uses: actions/setup-python@v5
