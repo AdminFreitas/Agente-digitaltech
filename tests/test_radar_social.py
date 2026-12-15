@@ -39,10 +39,13 @@ class RadarSocialTests(unittest.TestCase):
             Mock(status_code=200, json=lambda: {"id": "container-1"}),
             Mock(status_code=200, json=lambda: {"id": "media-1"}),
         ]
-        fake.get.return_value = Mock(status_code=200, json=lambda: {"status_code": "FINISHED"})
+        fake.get.side_effect = [
+            Mock(status_code=200, json=lambda: {"status_code": "FINISHED"}),
+            Mock(status_code=200, json=lambda: {"permalink": "https://www.instagram.com/p/shortcode-1/"}),
+        ]
         resultado = publicar_instagram(self.update, requests_module=fake)
         self.assertEqual(resultado["external_id"], "media-1")
-        self.assertEqual(resultado["external_url"], "https://www.instagram.com/p/media-1/")
+        self.assertEqual(resultado["external_url"], "https://www.instagram.com/p/shortcode-1/")
         self.assertEqual(fake.post.call_count, 2)
 
     @patch("social.facebook.config.FACEBOOK_ACCESS_TOKEN", "token")
@@ -52,7 +55,7 @@ class RadarSocialTests(unittest.TestCase):
         fake.post.return_value = Mock(status_code=200, json=lambda: {"id": "page-1_99"})
         resultado = publicar_facebook(self.update, requests_module=fake)
         self.assertEqual(resultado["external_id"], "page-1_99")
-        self.assertEqual(resultado["external_url"], "https://www.facebook.com/page-1_99")
+        self.assertEqual(resultado["external_url"], "https://www.facebook.com/page-1/posts/99")
         request = fake.post.call_args.kwargs
         self.assertEqual(request["data"]["link"], self.update["url"])
 

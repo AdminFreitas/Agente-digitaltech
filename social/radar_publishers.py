@@ -74,7 +74,13 @@ def publicar_facebook(update: dict, *, requests_module=requests) -> dict:
     post_id = response.json().get("id")
     if not post_id:
         raise ResultadoPublicacaoIndeterminado("Facebook não confirmou o identificador da publicação")
-    return {"external_id": post_id, "external_url": f"https://www.facebook.com/{post_id}"}
+    page_id, post_reference = str(post_id).split("_", 1) if "_" in str(post_id) else ("", str(post_id))
+    external_url = (
+        f"https://www.facebook.com/{page_id}/posts/{post_reference}"
+        if page_id
+        else f"https://www.facebook.com/{post_reference}"
+    )
+    return {"external_id": post_id, "external_url": external_url}
 
 
 def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
@@ -131,4 +137,17 @@ def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
     post_id = response.json().get("id")
     if not post_id:
         raise ResultadoPublicacaoIndeterminado("Instagram não confirmou o identificador da publicação")
-    return {"external_id": post_id, "external_url": f"https://www.instagram.com/p/{post_id}/"}
+    try:
+        permalink_response = requests_module.get(
+            f"{base}/{post_id}",
+            params={"fields": "permalink", "access_token": INSTAGRAM_ACCESS_TOKEN},
+            timeout=30,
+        )
+    except requests.RequestException as exc:
+        raise ResultadoPublicacaoIndeterminado("Instagram publicou, mas a consulta do permalink foi interrompida") from exc
+    if permalink_response.status_code != 200:
+        raise ResultadoPublicacaoIndeterminado("Instagram publicou, mas não foi possível confirmar o permalink")
+    permalink = permalink_response.json().get("permalink")
+    if not permalink:
+        raise ResultadoPublicacaoIndeterminado("Instagram publicou, mas não retornou o permalink público")
+    return {"external_id": post_id, "external_url": permalink}
