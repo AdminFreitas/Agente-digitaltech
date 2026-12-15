@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -10,19 +10,21 @@ from radar.models import RadarSignal, RadarUpdate
 
 
 class RadarRepository:
-    """Persistência do Radar sem alterar as tabelas existentes."""
+    """Persistência do Radar com deduplicação garantida pelo banco."""
 
     def __init__(self, db):
         self.db = db
 
-    def salvar_sinal(self, sinal: RadarSignal) -> None:
-        self.db.execute(text("""
+    def salvar_sinal(self, sinal: RadarSignal) -> bool:
+        result = self.db.execute(text("""
             INSERT INTO radar_signals
               (topic, title, summary, source_type, source_name, source_url,
                external_id, observed_at, period_start, period_end, metrics, raw)
             VALUES (:topic, :title, :summary, :source_type, :source_name,
                     :source_url, :external_id, :observed_at, :period_start,
                     :period_end, CAST(:metrics AS JSONB), CAST(:raw AS JSONB))
+            ON CONFLICT DO NOTHING
+            RETURNING id
         """), {
             "topic": sinal.topic, "title": sinal.title, "summary": sinal.summary,
             "source_type": sinal.source_type, "source_name": sinal.source_name,
@@ -31,6 +33,7 @@ class RadarRepository:
             "period_end": sinal.period_end, "metrics": json.dumps(sinal.metrics),
             "raw": json.dumps(sinal.raw),
         })
+        return result.scalar_one_or_none() is not None
 
     def historico(self, topic: str, limite: int = 30) -> list[dict[str, Any]]:
         rows = self.db.execute(text("""
