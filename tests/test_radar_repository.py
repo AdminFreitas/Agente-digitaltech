@@ -40,7 +40,7 @@ class RadarRepositoryTests(unittest.TestCase):
         self.assertIn("ON CONFLICT DO NOTHING", db.statement)
         self.assertEqual(db.params["external_id"], "repo-1")
 
-    def test_external_id_vazio_e_normalizado_para_null(self):
+    def test_external_id_vazio_permanece_string_vazia_para_respeitar_not_null(self):
         db = FakeDB()
         repo = RadarRepository(db)
         now = datetime.now(timezone.utc)
@@ -61,7 +61,7 @@ class RadarRepositoryTests(unittest.TestCase):
 
         repo.salvar_sinal(signal)
 
-        self.assertIsNone(db.params["external_id"])
+        self.assertEqual(db.params["external_id"], "")
 
 
 if __name__ == "__main__":
