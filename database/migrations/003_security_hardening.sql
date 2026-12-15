@@ -130,6 +130,24 @@ AS $$
   FROM neon_auth."user" AS u WHERE u.id = p_user_id
 $$;
 
+CREATE OR REPLACE FUNCTION public.dt_sync_user_email(p_user_id uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+DECLARE changed_count integer;
+BEGIN
+  UPDATE public.usuarios AS profile
+  SET email = auth_user.email, atualizado_em = NOW()
+  FROM neon_auth."user" AS auth_user
+  WHERE profile.auth_user_id = p_user_id
+    AND auth_user.id = p_user_id
+    AND auth_user."emailVerified" = true
+    AND profile.email IS DISTINCT FROM auth_user.email;
+  GET DIAGNOSTICS changed_count = ROW_COUNT;
+  RETURN changed_count > 0;
+END
+$;
+
 REVOKE ALL ON FUNCTION public.dt_current_auth_user_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dt_current_user_level() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dt_current_internal_user_id() FROM PUBLIC;
@@ -138,6 +156,7 @@ REVOKE ALL ON FUNCTION public.dt_is_admin() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dt_auth_user_email(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dt_auth_user_name(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dt_auth_user_verified(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.dt_sync_user_email(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   public.dt_current_auth_user_id(),
   public.dt_current_user_level(),
@@ -146,7 +165,8 @@ GRANT EXECUTE ON FUNCTION
   public.dt_is_admin(),
   public.dt_auth_user_email(uuid),
   public.dt_auth_user_name(uuid),
-  public.dt_auth_user_verified(uuid)
+  public.dt_auth_user_verified(uuid),
+  public.dt_sync_user_email(uuid)
 TO dt_admin_api;
 
 -- Remover permissões amplas criadas durante a provisão das roles.
