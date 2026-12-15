@@ -32,7 +32,7 @@ As três roles da aplicação não são superusuárias e não têm `BYPASSRLS`. 
 ### Variáveis do serviço FastAPI
 
 - `DATABASE_URL`: connection string da role `dt_agent_rw`.
-- `ADMIN_DATABASE_URL`: connection string da role `dt_admin_api`.
+- `ADMIN_DATABASE_URL`: connection string direta (não pooled) da role `dt_admin_api`; o contexto RLS usa variável de sessão e precisa persistir entre commits da requisição.
 - `NEON_AUTH_BASE_URL`: Auth URL da branch ativa.
 - `NEON_AUTH_JWKS_URL`: URL JWKS da mesma branch.
 - `CORS_ORIGINS`: lista separada por vírgula com as origens exatas do painel; nunca use `*` com credenciais.
@@ -49,7 +49,7 @@ O `DATABASE_URL` do projeto Vercel deve usar `dt_site_read`. A variável é cons
 4. O middleware valida a assinatura com `NEON_AUTH_JWKS_URL`, expiração, papel `authenticated` e UUID `sub`.
 5. `/api/me` cria o perfil como `leitor` no primeiro acesso. O backend aplica o UUID validado à conexão administrativa com `set_config('app.neon_user_id', ..., false)`.
 6. As policies RLS consultam o perfil no PostgreSQL. Um usuário comum não pode elevar o próprio nível.
-7. A conexão administrativa limpa o contexto de usuário antes de retornar ao pool.
+7. A conexão administrativa usa URL direta (sem PgBouncer/`-pooler`), mantém uma conexão física durante a requisição e limpa o contexto de usuário antes de devolver a conexão ao pool local do SQLAlchemy.
 
 A chave `X-API-Key` permanece somente para endpoints máquina-a-máquina fora de `/api/*`; ela não é enviada pelo JavaScript do painel e não representa uma pessoa.
 
