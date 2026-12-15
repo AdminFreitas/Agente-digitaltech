@@ -12,7 +12,7 @@ Os eventos `push` em `main` só executam as rotinas de produção quando a mensa
 
 ## Configuração necessária
 
-- `DATABASE_URL`: conexão com o Neon de produção.
+- Secret `DT_AGENT_DATABASE_URL`: conexão do Neon de produção com a role `dt_agent_rw`; os workflows expõem o valor ao processo Python como `DATABASE_URL`.
 - `DIGITALTECH_PAT`: token com permissão de escrita no repositório `AdminFreitas/DigitalTech`.
 - Pelo menos uma chave de provedor de IA configurada. A cadeia de fallback é definida por `FALLBACK_ORDER`.
 - `GEMINI_API_KEY` e `GROQ_API_KEY` são atualmente fornecidas aos workflows. O limite TPM da Groq deve avançar para o próximo provedor sem retry curto.
