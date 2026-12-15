@@ -99,5 +99,10 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get) -> 
         if not nome or chave in nomes:
             raise RadarImageError("item_visual_vazio_ou_duplicado")
         nomes.add(chave)
-        imagens.append(buscar_imagem_item(nome, consulta, http_get=http_get))
+        try:
+            imagens.append(buscar_imagem_item(nome, consulta, http_get=http_get))
+        except RadarImageError:
+            raise
+        except Exception as exc:
+            raise RadarImageError("servico_de_imagens_indisponivel") from exc
     return imagens
