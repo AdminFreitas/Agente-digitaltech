@@ -14,7 +14,7 @@ permissions:
 
 env:
   PYTHONUNBUFFERED: "1"
-  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  DATABASE_URL: ${{ secrets.DT_AGENT_DATABASE_URL }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
   OPENROUTER_MODEL: "baidu/ernie-5.5-flash-preview:free"
   OPENROUTER_FALLBACK_MODELS: "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
