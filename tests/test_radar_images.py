@@ -11,9 +11,9 @@ class RadarImagesTests(unittest.TestCase):
                     pass
                 def json(self):
                     return {"results": [
-                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone"},
+                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by"},
                         {"url": "https://img.example/phone.jpg", "title": "Samsung Galaxy S26 Ultra front view",
-                         "alt": "Samsung Galaxy S26 Ultra smartphone"},
+                         "alt": "Samsung Galaxy S26 Ultra smartphone", "license": "by", "creator": "Photographer", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
                     ]}
             return Response()
 
@@ -46,7 +46,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/" + str(len(calls)) + ".jpg",
                         "title": name,
-                        "alt": name,
+                        "alt": name, "license": "by",
                     }]}
             return Response()
 
@@ -59,6 +59,22 @@ class RadarImagesTests(unittest.TestCase):
         images = buscar_imagens_radar(items, http_get=fake_get)
         self.assertEqual(len(images), 4)
         self.assertEqual(len(calls), 4)
+
+    def test_rejects_noncommercial_license(self):
+        def fake_get(url, **kwargs):
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    return {"results": [{
+                        "url": "https://img.example/noncommercial.jpg",
+                        "title": "Samsung Galaxy S26 Ultra",
+                        "license": "by-nc",
+                    }]}
+            return Response()
+
+        with self.assertRaises(RadarImageError):
+            buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra", fake_get)
 
     def test_rejects_duplicate_visual_items(self):
         items = [{"nome": "Phone Alpha"}, {"nome": "Phone Alpha"}]
