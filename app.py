@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from pydantic import BaseModel, Field
-from config.database import get_db, SessionLocal
+from config.database import get_admin_db, get_db, SessionLocal
 from repositories.produto_repository import ProdutoRepository
 from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
@@ -17,6 +17,8 @@ import unicodedata
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
 from security.api_auth import validar_api_key
+from security.neon_auth import validar_bearer_token
+from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
@@ -39,12 +41,34 @@ app = FastAPI(
 
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
-    publico = request.url.path in {"/health", "/docs", "/openapi.json", "/redoc"}
-    administrativo = request.url.path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
-    if administrativo and not publico:
-        permitido, codigo, motivo = validar_api_key(request.headers.get("X-API-Key"))
-        if not permitido:
-            return JSONResponse(status_code=codigo, content={"detail": motivo})
+    path = request.url.path
+    publico = {
+        "/", "/health", "/docs", "/openapi.json", "/redoc",
+        "/painel", "/auth/config", "/api/health",
+    }
+    if path in publico or path.startswith("/static/"):
+        return await call_next(request)
+
+    if path.startswith("/api/"):
+        try:
+            claims = await run_in_threadpool(
+                validar_bearer_token,
+                request.headers.get("Authorization"),
+            )
+        except Exception:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Sessão ausente, expirada ou inválida."},
+            )
+        request.state.neon_user_id = claims["sub"]
+        request.state.neon_claims = claims
+        return await call_next(request)
+
+    # Endpoints de serviço usados por rotinas máquina-a-máquina exigem
+    # X-API-Key em TODOS os métodos, inclusive GET.
+    permitido, codigo, motivo = validar_api_key(request.headers.get("X-API-Key"))
+    if not permitido:
+        return JSONResponse(status_code=codigo, content={"detail": motivo})
     return await call_next(request)
 
 class ProdutoInput(BaseModel):
@@ -198,12 +222,17 @@ def buscar_artigo(artigo_id: int, db: Session = Depends(get_db)):
 # API do painel administrativo — usa a mesma base PostgreSQL do agente
 # =====================================================================
 
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
 
 _PANEL_STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -316,7 +345,7 @@ def painel_listar_conteudos(
     search: str | None = Query(None),
     sort: str = Query("recent"),
     limite: int = Query(100, ge=1, le=500),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_admin_db),
 ):
     items = [_painel_row(r, "artigo") for r in _painel_query_artigos(db, limite=limite)]
     if tipo != "artigo":
@@ -341,7 +370,7 @@ def painel_listar_conteudos(
 
 
 @app.get("/api/conteudos/{id}")
-def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
+def painel_obter_conteudo(id: str, db: Session = Depends(get_admin_db)):
     tipo, ref_id = _parse_ref(id)
     if tipo == "noticia":
         row = NoticiaRepository(db).buscar_por_id(ref_id)
@@ -355,7 +384,7 @@ def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
 
 
 @app.post("/api/conteudos", status_code=201)
-def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(get_db)):
+def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(get_admin_db)):
     slug = payload.slug or slugify(payload.titulo)
 
     if payload.tipo == "noticia":
@@ -388,7 +417,7 @@ def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(g
 
 
 @app.patch("/api/conteudos/{id}")
-def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session = Depends(get_db)):
+def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session = Depends(get_admin_db)):
     tipo, ref_id = _parse_ref(id)
     dados = payload.model_dump(exclude_unset=True)
     if "status" in dados:
@@ -475,7 +504,7 @@ def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session =
 
 
 @app.delete("/api/conteudos/{id}")
-def painel_excluir_conteudo(id: str, db: Session = Depends(get_db)):
+def painel_excluir_conteudo(id: str, db: Session = Depends(get_admin_db)):
     tipo, ref_id = _parse_ref(id)
     if tipo == "noticia":
         repo = NoticiaRepository(db)
@@ -526,7 +555,7 @@ def painel_gerar_noticia(payload: PainelGeracaoNoticia):
 
 
 @app.post("/api/conteudos/{id}/publicar")
-def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
+def painel_publicar_conteudo(id: str, db: Session = Depends(get_admin_db)):
     tipo, ref_id = _parse_ref(id)
     try:
         if tipo == "noticia":
@@ -550,8 +579,51 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=502, detail="Erro ao publicar conteúdo") from exc
 
 
+@app.get("/auth/config", include_in_schema=False)
+def auth_config():
+    base_url = os.getenv("NEON_AUTH_BASE_URL", "").strip()
+    if not base_url:
+        raise HTTPException(status_code=503, detail="Neon Auth não configurado.")
+    return {"base_url": base_url}
+
+
+@app.get("/api/me")
+def painel_me(request: Request, db: Session = Depends(get_admin_db)):
+    claims = request.state.neon_claims
+    user_id = request.state.neon_user_id
+    email = str(claims.get("email") or "").strip().lower()
+    nome = str(claims.get("name") or (email.split("@")[0] if email else "")).strip()
+    if not email:
+        raise HTTPException(status_code=401, detail="O token não contém e-mail verificado.")
+
+    usuario = db.execute(
+        text("SELECT id, nome, email, nivel, ativo FROM usuarios WHERE auth_user_id = :id"),
+        {"id": user_id},
+    ).mappings().first()
+
+    if not usuario:
+        db.execute(
+            text("""
+                INSERT INTO usuarios (nome, email, senha_hash, nivel, ativo, auth_user_id)
+                VALUES (:nome, :email, NULL, 'leitor', TRUE, :id)
+                ON CONFLICT (auth_user_id) DO NOTHING
+            """),
+            {"nome": nome or "Usuário", "email": email, "id": user_id},
+        )
+        db.commit()
+        usuario = db.execute(
+            text("SELECT id, nome, email, nivel, ativo FROM usuarios WHERE auth_user_id = :id"),
+            {"id": user_id},
+        ).mappings().first()
+
+    if not usuario or not usuario["ativo"]:
+        raise HTTPException(status_code=403, detail="Perfil desativado ou não provisionado.")
+
+    return {"user": dict(usuario), "access": usuario["nivel"] in {"editor", "admin"}}
+
+
 @app.get("/api/dashboard")
-def painel_dashboard(db: Session = Depends(get_db)):
+def painel_dashboard(db: Session = Depends(get_admin_db)):
     row = db.execute(text("""
         SELECT COUNT(*) FILTER (WHERE TRUE) AS total,
                COUNT(*) FILTER (WHERE status = 'rascunho') AS revisao,
@@ -575,7 +647,7 @@ def painel_dashboard(db: Session = Depends(get_db)):
 
 
 @app.get("/api/categorias")
-def painel_categorias(db: Session = Depends(get_db)):
+def painel_categorias(db: Session = Depends(get_admin_db)):
     rows = db.execute(text("SELECT nome FROM categorias WHERE ativo = TRUE ORDER BY nome")).fetchall()
     return [r[0] for r in rows]
 
