@@ -1,0 +1,92 @@
+# Segurança e permissões — DigitalTech
+
+## Estado desta implementação
+
+A implementação está sendo validada na branch Neon `security-hardening-dev` e nas branches Git `security-hardening`. Não aplicar a migration em `production` nem integrar as branches à `main` antes de concluir os testes e configurar os ambientes.
+
+O entrypoint de produção do contêiner é `uvicorn app:app` (Dockerfile/Procfile). `api.py` é um módulo alternativo/legado e não é o entrypoint definido pelo deploy atual.
+
+## Fonte única de identidade
+
+**Neon Auth (Managed Better Auth)** é a autoridade de identidade. O JWT fornece o `sub` UUID; o backend valida a assinatura com o JWKS do Neon Auth e consulta os dados de e-mail/nome/verificação por funções SQL restritas. O campo `public.usuarios.auth_user_id` referencia `neon_auth.user.id`.
+
+A tabela `public.usuarios` continua sendo o perfil e o mapa de permissões da aplicação:
+- `leitor`: sem acesso ao painel;
+- `colaborador`: perfil ainda sem permissão de edição nesta primeira política;
+- `editor`: pode gerenciar conteúdo e Radar;
+- `admin`: pode gerenciar conteúdo, perfis, comentários e logs.
+
+A senha nunca é armazenada em `public.usuarios`. `senha_hash` permanece apenas como coluna legada nullable e não deve ser usada.
+
+## Credenciais PostgreSQL
+
+| Consumidor | Role | Variável | Permissões |
+|---|---|---|---|
+| Site DigitalTech | `dt_site_read` | `DATABASE_URL` no projeto do site | SELECT em conteúdo público; INSERT em assinantes |
+| Agente/pipelines | `dt_agent_rw` | `DATABASE_URL` no serviço e workflows do agente | CRUD operacional nas tabelas de conteúdo, Radar e distribuição |
+| Painel administrativo | `dt_admin_api` | `ADMIN_DATABASE_URL` no serviço FastAPI | operações condicionadas a JWT e perfil RLS |
+| Migrations/manutenção | `neondb_owner` | não configurar na aplicação | uso manual e controlado para migrations |
+
+As três roles da aplicação não são superusuárias e não têm `BYPASSRLS`. Não reutilize `neondb_owner` em Vercel, GitHub Actions, FastAPI, site ou navegador. Não publique URLs de conexão, senhas ou tokens.
+
+### Variáveis do serviço FastAPI
+
+- `DATABASE_URL`: connection string da role `dt_agent_rw`.
+- `ADMIN_DATABASE_URL`: connection string da role `dt_admin_api`.
+- `NEON_AUTH_BASE_URL`: Auth URL da branch ativa.
+- `NEON_AUTH_JWKS_URL`: URL JWKS da mesma branch.
+- `CORS_ORIGINS`: lista separada por vírgula com as origens exatas do painel; nunca use `*` com credenciais.
+
+### Variáveis do site
+
+O `DATABASE_URL` do projeto Vercel deve usar `dt_site_read`. A variável é consumida no servidor por `src/lib/db.ts`; não a renomeie para `VITE_*` nem a exponha ao bundle do navegador.
+
+## Fluxo de autenticação do painel
+
+1. O painel chama `/auth/config` e inicializa `@neon/auth`.
+2. O usuário entra ou cria uma conta no Neon Auth. O cadastro exige verificação de e-mail.
+3. O painel obtém o JWT e envia `Authorization: Bearer ...` nas chamadas `/api/*).
+4. O middleware valida a assinatura com `NEON_AUTH_JWKS_URL`, expiração, papel `authenticated` e UUID `sub`.
+5. `/api/me` cria o perfil como `leitor` no primeiro acesso. O backend aplica o UUID validado à conexão administrativa com `set_config('app.neon_user_id', ..., false)`.
+6. As policies RLS consultam o perfil no PostgreSQL. Um usuário comum não pode elevar o próprio nível.
+7. A conexão administrativa limpa o contexto de usuário antes de retornar ao pool.
+
+A chave `X-API-Key` permanece somente para endpoints máquina-a-máquina fora de `/api/*`; ela não é enviada pelo JavaScript do painel e não representa uma pessoa.
+
+## Primeiro administrador
+
+Após criar a conta e verificar o e-mail no ambiente de desenvolvimento, entre no painel uma vez para provisionar o perfil `leitor`. Depois, como operador do PostgreSQL, promova explicitamente o UUID correspondente:
+
+```sql
+UPDATE public.usuarios
+SET nivel = 'admin', atualizado_em = NOW()
+WHERE email = lower('EMAIL_VERIFICADO')
+  AND auth_user_id IS NOT NULL;
+```
+
+Confirme que exatamente uma linha foi alterada. Não coloque esse SQL em endpoint público nem em rotina automática. Os demais usuários permanecem `leitor` até aprovação administrativa.
+
+## RLS e integridade do Radar
+
+A migration `database/migrations/003_security_hardening.sql`:
+- remove grants amplos e concede privilégios por consumidor;
+- restringe artigos/notícias publicados ao site;
+- restringe Radar público a atualizações com status `aprovado`;
+- permite ao agente operar as tabelas de coleta e distribuição;
+- limita favoritos e comentários ao usuário proprietário, com moderação administrativa;
+- restringe assinantes a INSERT no site e leitura/gestão no painel autorizado;
+- vincula o perfil ao UUID Neon Auth;
+- cria unicidade de sinal por `source_type + external_id`, ou por `source_type + source_url` quando `external_id` é vazio;
+- valida período do sinal, classificação/status do Radar e tentativas não negativas;
+- preserva a unicidade `radar_update_id + platform` e NÃO torna `correlation_id` único.
+
+## Aplicação por ambiente
+
+1. Criar as roles com senhas próprias na branch de destino.
+2. Executar a migration como `neondb_owner`.
+3. Configurar as variáveis do site, do serviço FastAPI e dos workflows separadamente.
+4. Cadastrar a origem real do painel na lista de trusted origins do Neon Auth e em `CORS_ORIGINS`.
+5. Testar login, logout, e-mail não verificado, perfil leitor, editor e admin; testar cada role diretamente no PostgreSQL.
+6. Só depois repetir o procedimento em produção, com backup e janela de mudança.
+
+A branch de desenvolvimento já tem os trusted origins `https://digitaltech.digital`, `http://localhost:3000`, `http://localhost:5173` e `http://localhost:8000`, com verificação de e-mail obrigatória. O domínio público do serviço FastAPI/painel ainda precisa ser informado e cadastrado antes do deploy do painel.
