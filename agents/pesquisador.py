@@ -572,6 +572,12 @@ def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
     except ImportError:
         return []
 
+    # 1b. Complementar RSS com cobertura recente em português via GDELT (API pública, sem chave).
+    try:
+        todos_candidatos.extend(_buscar_candidatos_gdelt())
+    except Exception as exc:
+        print(f"[Noticias] GDELT indisponível: {type(exc).__name__}")
+
     # 1. Coletar todos os candidatos dos feeds
     todos_candidatos: list[CandidatoNoticia] = []
     for url_feed in FEEDS_NOTICIAS_TECH:
@@ -607,6 +613,65 @@ def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
 
     # 5. Limitar resultado
     return [c.to_dict() for c in todos_candidatos[:max_itens]]
+
+
+def _buscar_candidatos_gdelt(max_itens: int = 25) -> list[CandidatoNoticia]:
+    """Busca cobertura recente em português pela API pública do GDELT."""
+    from urllib.parse import urlsplit
+
+    params = {
+        "query": "(technology OR artificial intelligence OR cybersecurity OR software OR cloud) sourcelang:por",
+        "mode": "ArtList",
+        "format": "json",
+        "maxrecords": max(1, min(int(max_itens), 50)),
+        "sort": "DateDesc",
+        "timespan": "72h",
+    }
+    resposta = requests.get(
+        "https://api.gdeltproject.org/api/v2/doc/doc",
+        params=params,
+        timeout=10,
+        headers={"User-Agent": "DigitalTechNewsBot/1.0", "Accept": "application/json"},
+    )
+    resposta.raise_for_status()
+    artigos = resposta.json().get("articles", [])
+    candidatos: list[CandidatoNoticia] = []
+    agora = datetime.now(timezone.utc).isoformat()
+
+    for item in artigos if isinstance(artigos, list) else []:
+        if not isinstance(item, dict):
+            continue
+        titulo = str(item.get("title") or "").strip()
+        link = str(item.get("url") or "").strip()
+        if not titulo or not link.startswith("https://"):
+            continue
+        publicado = str(item.get("seendate") or item.get("published") or "")
+        recencia = _calcular_recencia_horas(publicado)
+        if recencia < 0 or recencia > RECENCIA_ACEITAVEL_HORAS:
+            continue
+        dominio = str(item.get("domain") or urlsplit(link).hostname or "GDELT").strip()
+        resumo = _limpar_resumo(str(item.get("title") or ""), 300)
+        candidatos.append(CandidatoNoticia(
+            titulo=titulo,
+            resumo=resumo,
+            fonte=dominio,
+            link=link,
+            guid=link,
+            publicado_em=publicado,
+            data_coleta=agora,
+            categoria="tecnologia",
+            entidades=_extrair_entidades_do_texto(titulo),
+            tipo="noticia",
+            recencia_horas=recencia,
+            fonte_tipo="secundaria",
+            confiabilidade=65,
+            necessita_verificacao=False,
+            prioridade="nao_classificada",
+            classificacao_veracidade="fato_reportado",
+            total_fontes=1,
+            tema_sensivel=_eh_tema_sensivel(titulo, resumo),
+        ))
+    return candidatos
 
 
 def _baixar_e_parsear_feed(url_feed: str, feedparser: Any) -> Any:
@@ -690,6 +755,7 @@ def _calcular_recencia_horas(data_str: str) -> float:
         "%Y-%m-%dT%H:%M:%SZ",
         "%Y-%m-%d %H:%M:%S",
         "%d %b %Y %H:%M:%S %Z",
+        "%Y%m%dT%H%M%SZ",
     ]
     for fmt in formatos_comuns:
         try:
@@ -1126,12 +1192,12 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tenden
                 linhas.append(f"- {tema_atual}: {motivo[:260]} Fontes: {fontes or 'não informadas'}. Evidência: {urls[0] if urls else 'não disponível'}")
         if linhas:
             prompt += (
-                "\\nSINAIS RECENTES PARA DESCOBRIR OPORTUNIDADES EVERGREEN:\\n"
-                + "\\n".join(linhas)
-                + "\\nUse esses sinais apenas para identificar assuntos que despertam interesse. "
+                "\nSINAIS RECENTES PARA DESCOBRIR OPORTUNIDADES EVERGREEN:\n"
+                + "\n".join(linhas)
+                + "\nUse esses sinais apenas para identificar assuntos que despertam interesse. "
                 "Escolha um ângulo educativo, prático e duradouro para a categoria. "
                 "Não escreva uma notícia, não afirme volume de buscas e não apresente o sinal como tendência comprovada. "
-                "Se nenhum sinal combinar com a categoria, proponha outro tema evergreen relevante.\\n"
+                "Se nenhum sinal combinar com a categoria, proponha outro tema evergreen relevante.\n"
             )
 
     try:

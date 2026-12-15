@@ -13,4 +13,4 @@ O export JSON `discovery/1.1` é validado e os links de evidência precisam ser 
 
 Se a coleta Last30Days falhar, estiver vazia ou não produzir evidências válidas, Artigos e Notícias seguem com os coletores atuais. Nenhuma chave de provedor de IA é passada ao processo Last30Days. O agente principal permanece em Python 3.11; a skill roda isolada em Python 3.12 e Node 22.
 
-O Search Console e a API oficial do Google Trends não são ativados implicitamente: dependem de acesso/credenciais próprios. A pontuação editorial é um ranking interno dos sinais recebidos, não uma métrica de pesquisa do Google.
+O GDELT complementa as notícias com cobertura recente em português (janela máxima de 72 horas), sem chave de API. O RSS atual já inclui o Hacker News; o Radar mantém consultas à API pública do GitHub. O Search Console e a API oficial do Google Trends não são ativados implicitamente: dependem de acesso/credenciais próprios. A pontuação editorial é um ranking interno dos sinais recebidos, não uma métrica de pesquisa do Google.
