@@ -22,7 +22,7 @@ A senha nunca é armazenada em `public.usuarios`. `senha_hash` permanece apenas 
 
 | Consumidor | Role | Variável | Permissões |
 |---|---|---|---|
-| Site DigitalTech | `dt_site_read` | `DATABASE_URL` no projeto do site | SELECT em conteúdo público; INSERT em assinantes |
+| Site DigitalTech | `dt_site_read` | `DATABASE_URL` no projeto do site | SELECT em conteúdo público; EXECUTE na função restrita de cadastro de assinantes |
 | Agente/pipelines | `dt_agent_rw` | `DATABASE_URL` no serviço e workflows do agente | CRUD operacional nas tabelas de conteúdo, Radar e distribuição |
 | Painel administrativo | `dt_admin_api` | `ADMIN_DATABASE_URL` no serviço FastAPI | operações condicionadas a JWT e perfil RLS |
 | Migrations/manutenção | `neondb_owner` | não configurar na aplicação | uso manual e controlado para migrations |
@@ -74,7 +74,7 @@ A migration `database/migrations/003_security_hardening.sql`:
 - restringe Radar público a atualizações com status `aprovado`;
 - permite ao agente operar as tabelas de coleta e distribuição;
 - limita favoritos e comentários ao usuário proprietário, com moderação administrativa;
-- restringe assinantes a INSERT no site e leitura/gestão no painel autorizado;
+- restringe assinantes a uma função SQL de cadastro com validação; a role do site não recebe SELECT nem INSERT direto na tabela;
 - vincula o perfil ao UUID Neon Auth;
 - cria unicidade de sinal por `source_type + external_id`, ou por `source_type + source_url` quando `external_id` é vazio;
 - valida período do sinal, classificação/status do Radar e tentativas não negativas;
@@ -89,4 +89,4 @@ A migration `database/migrations/003_security_hardening.sql`:
 5. Testar login, logout, e-mail não verificado, perfil leitor, editor e admin; testar cada role diretamente no PostgreSQL.
 6. Só depois repetir o procedimento em produção, com backup e janela de mudança.
 
-A branch de desenvolvimento já tem os trusted origins `https://digitaltech.digital`, `http://localhost:3000`, `http://localhost:5173` e `http://localhost:8000`, com verificação de e-mail obrigatória. O domínio público do serviço FastAPI/painel ainda precisa ser informado e cadastrado antes do deploy do painel.
+O Neon Auth usa código OTP de seis dígitos porque o provedor SMTP compartilhado não suporta links de verificação. A tela do painel implementa envio, validação e reenvio do código. Em produção, o SMTP deve ser configurado de acordo com o checklist do Neon antes do uso com usuários reais.\n\nA branch de desenvolvimento já tem os trusted origins `https://digitaltech.digital`, `http://localhost:3000`, `http://localhost:5173` e `http://localhost:8000`, com verificação de e-mail obrigatória. O domínio público do serviço FastAPI/painel ainda precisa ser informado e cadastrado antes do deploy do painel.
