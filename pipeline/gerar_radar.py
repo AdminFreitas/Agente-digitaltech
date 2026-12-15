@@ -30,7 +30,7 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
     por_topico: dict[str, list[RadarSignal]] = defaultdict(list)
     for sinal in coleta.signals:
         por_topico[sinal.topic].append(sinal)
-    resultado = {"coletados": len(coleta.signals), "fontes_com_erro": coleta.errors, "atualizacoes_aprovadas": 0, "atualizacoes_rejeitadas": 0, "topicos_sem_evidencia": 0, "ids": []}
+    resultado = {"coletados": len(coleta.signals), "fontes_com_erro": coleta.errors, "atualizacoes_aprovadas": 0, "atualizacoes_rejeitadas": 0, "atualizacoes_sem_imagem": 0, "topicos_sem_evidencia": 0, "ids": []}
     try:
         historicos = {topic: repo.historico(topic) for topic in por_topico}
         for sinal in coleta.signals:
@@ -55,9 +55,12 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
             try:
                 imagens = buscar_imagens_radar(artigo["itens_visuais"])
             except RadarImageError as exc:
-                resultado["atualizacoes_rejeitadas"] += 1
-                resultado.setdefault("erros_imagens", []).append(str(exc))
-                continue
+                # A imagem é opcional para o Blog: nunca substituímos por arte
+                # genérica. A distribuição social continua exigindo imagem
+                # específica e filtra estes registros na consulta própria.
+                imagens = []
+                resultado["atualizacoes_sem_imagem"] += 1
+                resultado.setdefault("avisos_imagens", []).append(str(exc))
             evidencias.extend({
                 "tipo": "imagem_item_visual", "titulo": imagem["produto"], "produto": imagem["produto"],
                 "imagem_url": imagem["imagem_url"], "imagem_alt": imagem["imagem_alt"],

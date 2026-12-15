@@ -1,0 +1,107 @@
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from pipeline import gerar_radar
+from radar.images import RadarImageError
+
+
+class FakeRepository:
+    def __init__(self):
+        self.saved_update = None
+        self.commits = 0
+
+    def historico(self, topic):
+        return []
+
+    def salvar_sinal(self, signal):
+        pass
+
+    def possui_atualizacao_recente(self, topic, desde):
+        return False
+
+    def salvar_atualizacao(self, update):
+        self.saved_update = update
+        return 42
+
+    def commit(self):
+        self.commits += 1
+
+    def rollback(self):
+        pass
+
+
+class RadarPublicationWithoutImageTests(unittest.TestCase):
+    def test_imagem_especifica_ausente_nao_bloqueia_persistencia_no_blog(self):
+        now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        signal = SimpleNamespace(
+            topic="ferramentas de desenvolvimento",
+            period_start=now,
+            period_end=now,
+        )
+        collector = SimpleNamespace(
+            collect=lambda _now: SimpleNamespace(signals=[signal], errors=[])
+        )
+        repository = FakeRepository()
+        evaluation = SimpleNamespace(
+            approved_for_editorial=True,
+            score=0.9,
+            classification="tendencia_identificada",
+            rationale="Sinal confirmado em fontes independentes.",
+            limitations=[],
+            dimensions={"recencia": 0.9},
+        )
+        source_evidence = [{
+            "url": "https://example.org/fonte",
+            "titulo": "Fonte técnica",
+            "conteudo_fonte": "Evidência verificável.",
+        }]
+        generated = {
+            "titulo": "Atualização do Radar",
+            "resumo": "Resumo baseado em fontes.",
+            "descricao": "Conteúdo editorial com evidências.",
+            "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
+            "categoria": "Radar Tech",
+            "classificacao": "tendencia_identificada",
+            "justificativa_editorial": evaluation.rationale,
+            "fontes": ["https://example.org/fonte"],
+            "periodo_analisado": {"inicio": now.isoformat(), "fim": now.isoformat()},
+            "indicadores": evaluation.dimensions,
+            "limitacoes": [],
+        }
+
+        with (
+            patch.object(gerar_radar, "avaliar_tendencia", return_value=evaluation),
+            patch.object(gerar_radar, "_extrair_evidencias", return_value=source_evidence),
+            patch.object(gerar_radar, "_gerar_atualizacao", return_value=generated),
+            patch.object(gerar_radar, "buscar_imagens_radar", side_effect=RadarImageError(
+                "imagem_especifica_nao_encontrada:Ferramenta X"
+            )),
+            patch.object(gerar_radar.revisor, "revisar_artigo", return_value={
+                "verificacao_factual": {"estado": "ok", "aprovada": True}
+            }),
+        ):
+            result = gerar_radar.executar_radar(
+                repository=repository,
+                collector=collector,
+                now=now,
+                max_updates=1,
+            )
+
+        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_sem_imagem"], 1)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 0)
+        self.assertEqual(result["ids"], [42])
+        self.assertIsNotNone(repository.saved_update)
+        self.assertEqual(repository.saved_update.categoria, "Radar Tech")
+        self.assertEqual(repository.saved_update.status, "aprovado")
+        self.assertEqual(repository.saved_update.evidencias, source_evidence)
+        self.assertFalse(any(
+            item.get("tipo") == "imagem_item_visual"
+            for item in repository.saved_update.evidencias
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main()

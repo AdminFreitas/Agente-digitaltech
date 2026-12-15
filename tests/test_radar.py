@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 from pipeline.gerar_radar import executar_radar
+from radar.images import RadarImageError
 from radar.models import RadarSignal
 from radar.sources import SourceCollection
 
@@ -100,6 +101,39 @@ class RadarTests(unittest.TestCase):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
         self.assertEqual(repo.updates[0].status, "aprovado")
+
+    def test_missing_specific_image_does_not_block_approved_blog_update(self):
+        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        generated = {
+            "titulo": "Ferramenta Acme ganha atenção",
+            "resumo": "Resumo factual",
+            "descricao": "Descrição factual",
+            "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
+            "categoria": "Radar Tech",
+            "classificacao": "tendencia_em_crescimento",
+            "justificativa_editorial": "Histórico comparável.",
+            "fontes": ["https://github.com/acme/tool"],
+            "periodo_analisado": {},
+            "indicadores": {},
+            "limitacoes": [],
+        }
+        revisado = {
+            "titulo": generated["titulo"],
+            "conteudo_markdown": "Descrição factual",
+            "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
+        }
+        with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \\
+             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \\
+             patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")), \\
+             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
+            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+
+        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_sem_imagem"], 1)
+        self.assertEqual(repo.updates[0].status, "aprovado")
+        self.assertFalse(any(e.get("tipo") == "imagem_item_visual" for e in repo.updates[0].evidencias))
+        self.assertTrue(repo.updates[0].verificacao_factual["aprovada"])
 
     def test_factual_rejection_is_persisted_as_rejected_and_not_approved(self):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
