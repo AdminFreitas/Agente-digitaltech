@@ -50,7 +50,7 @@ O `DATABASE_URL` do projeto Vercel deve usar `dt_site_read`. A variável é cons
 5. `/api/me` usa uma sessão autenticada sem privilégio administrativo e cria o perfil como `leitor` no primeiro acesso. O backend aplica o UUID validado à conexão com `set_config('app.neon_user_id', ..., false)`.
 6. Todas as demais rotas `/api/*` usam `get_admin_db`, que exige perfil `editor` ou `admin` antes de executar a operação. Isso também bloqueia chamadas de geração de conteúdo por contas leitoras.
 7. As policies RLS consultam o perfil no PostgreSQL. Um usuário comum não pode elevar o próprio nível.
-7. A conexão administrativa usa URL direta (sem PgBouncer/`-pooler`), mantém uma conexão física durante a requisição e limpa o contexto de usuário antes de devolver a conexão ao pool local do SQLAlchemy.
+8. A conexão administrativa usa URL direta (sem PgBouncer/`-pooler`), mantém uma conexão física durante a requisição e limpa o contexto de usuário antes de devolver a conexão ao pool local do SQLAlchemy.
 
 A chave `X-API-Key` permanece somente para endpoints máquina-a-máquina fora de `/api/*`; ela não é enviada pelo JavaScript do painel e não representa uma pessoa.
 
