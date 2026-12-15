@@ -9,8 +9,8 @@ from config.database import SessionLocal
 from agents import editor, revisor
 from services.llm_service import gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte
-from radar.analysis import avaliar_tendencia
-from radar.config import RADAR_LOOKBACK_DAYS, RADAR_TIMEZONE, RADAR_UPDATES_PER_DAY
+from radar.analysis import avaliar_tendencia, normalizar_sinais
+from radar.config import RADAR_UPDATES_PER_DAY
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
@@ -23,7 +23,7 @@ def executar_radar(
     now: datetime | None = None,
     max_updates: int = RADAR_UPDATES_PER_DAY,
 ) -> dict[str, Any]:
-    """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
+    """Coleta, deduplica e persiste sinais antes de avaliar tendências."""
     owns_db = db is None and repository is None
     if owns_db:
         if SessionLocal is None:
@@ -32,12 +32,14 @@ def executar_radar(
     repo = repository or RadarRepository(db)
     agora = now or datetime.now(timezone.utc)
     coleta = (collector or RadarCollector()).collect(agora)
+    sinais = normalizar_sinais(coleta.signals)
     por_topico: dict[str, list[RadarSignal]] = defaultdict(list)
-    for sinal in coleta.signals:
+    for sinal in sinais:
         por_topico[sinal.topic].append(sinal)
 
     resultado = {
         "coletados": len(coleta.signals),
+        "sinais_unicos": len(sinais),
         "fontes_com_erro": coleta.errors,
         "atualizacoes_aprovadas": 0,
         "atualizacoes_rejeitadas": 0,
@@ -46,27 +48,27 @@ def executar_radar(
     }
     try:
         historicos = {topic: repo.historico(topic) for topic in por_topico}
-        for sinal in coleta.signals:
+        for sinal in sinais:
             repo.salvar_sinal(sinal)
         repo.commit()
 
         candidatos = []
-        for topic, sinais in por_topico.items():
+        for topic, sinais_topico in por_topico.items():
             historico = historicos.get(topic, [])
             recente = repo.possui_atualizacao_recente(topic, agora - timedelta(days=1))
-            avaliacao = avaliar_tendencia(topic, sinais, historico, recente)
+            avaliacao = avaliar_tendencia(topic, sinais_topico, historico, recente)
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
-            candidatos.append((avaliacao.score, topic, sinais, avaliacao))
+            candidatos.append((avaliacao.score, topic, sinais_topico, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
 
-        for _, topic, sinais, avaliacao in candidatos[:max_updates]:
-            evidencias = _extrair_evidencias(sinais)
+        for _, topic, sinais_topico, avaliacao in candidatos[:max_updates]:
+            evidencias = _extrair_evidencias(sinais_topico)
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
-            artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
+            artigo = _gerar_atualizacao(topic, sinais_topico, avaliacao, evidencias)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
             revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
@@ -130,8 +132,8 @@ Evidências: {evidencias}
         "justificativa_editorial": avaliacao.rationale,
         "fontes": [e["url"] for e in evidencias],
         "periodo_analisado": {
-            "inicio": min(e.period_start for e in sinais).isoformat(),
-            "fim": max(e.period_end for e in sinais).isoformat(),
+            "inicio": min(s.period_start for s in sinais).isoformat(),
+            "fim": max(s.period_end for s in sinais).isoformat(),
         },
         "indicadores": avaliacao.dimensions,
         "limitacoes": avaliacao.limitations,
