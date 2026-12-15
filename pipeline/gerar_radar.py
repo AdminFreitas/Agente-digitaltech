@@ -53,6 +53,8 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
                 continue
             artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
             try:
+                if artigo.get("aviso_visual"):
+                    raise RadarImageError(artigo["aviso_visual"])
                 imagens = buscar_imagens_radar(artigo["itens_visuais"])
             except RadarImageError as exc:
                 # A imagem é opcional para o Blog: nunca substituímos por arte
@@ -149,13 +151,21 @@ Evidências: {evidencias}
     resumo = str(dados.get("resumo") or "").strip()
     corpo = str(dados.get("corpo_markdown") or "").strip()
     itens = dados.get("itens_visuais")
-    if not titulo or not resumo or not corpo or not isinstance(itens, list) or not itens:
-        raise ValueError("resposta_radar_sem_campos_visuais_obrigatorios")
-    for item in itens:
-        nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
-        if not nome or nome.casefold() not in corpo.casefold():
-            raise ValueError("item_visual_nao_mencionado_no_corpo")
+    aviso_visual = None
+    if not isinstance(itens, list) or not itens:
+        itens = []
+        aviso_visual = "itens_visuais_ausentes_ou_invalidos"
+    else:
+        for item in itens:
+            nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
+            if not nome or nome.casefold() not in corpo.casefold():
+                itens = []
+                aviso_visual = "item_visual_nao_mencionado_no_corpo"
+                break
+    if not titulo or not resumo or not corpo:
+        raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
     return {"titulo": titulo, "resumo": resumo[:120], "descricao": corpo, "itens_visuais": itens,
+        "aviso_visual": aviso_visual,
         "categoria": "Radar Tech", "classificacao": avaliacao.classification,
         "justificativa_editorial": avaliacao.rationale, "fontes": [e["url"] for e in evidencias],
         "periodo_analisado": {"inicio": min(e.period_start for e in sinais).isoformat(),
