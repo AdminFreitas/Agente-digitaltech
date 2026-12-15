@@ -24,7 +24,7 @@ def executar_radar(
     max_updates: int = RADAR_UPDATES_PER_DAY,
 ) -> dict[str, Any]:
     """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
-    owns_db = db is None
+    owns_db = db is None and repository is None
     if owns_db:
         if SessionLocal is None:
             raise RuntimeError("Configuração de banco ausente para o Radar")
