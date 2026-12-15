@@ -190,7 +190,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.logs, public.assinantes, public.social_redes,
   public.social_publicacoes, public.linkedin_shares
 TO dt_admin_api;
-GRANT SELECT, INSERT, DELETE ON public.usuarios TO dt_admin_api;
 GRANT SELECT (id, nome, email, foto_url, nivel, ativo, ultimo_login,
   criado_em, atualizado_em, auth_user_id) ON public.usuarios TO dt_admin_api;
 GRANT INSERT (nome, email, nivel, ativo, auth_user_id) ON public.usuarios TO dt_admin_api;
