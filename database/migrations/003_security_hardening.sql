@@ -133,7 +133,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.dt_sync_user_email(p_user_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $function$
 DECLARE changed_count integer;
 BEGIN
   UPDATE public.usuarios AS profile
@@ -146,7 +146,7 @@ BEGIN
   GET DIAGNOSTICS changed_count = ROW_COUNT;
   RETURN changed_count > 0;
 END
-$;
+$function$;
 
 REVOKE ALL ON FUNCTION public.dt_current_auth_user_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dt_current_user_level() FROM PUBLIC;
@@ -190,7 +190,7 @@ CREATE OR REPLACE FUNCTION public.dt_register_subscriber(
   p_origem text DEFAULT 'footer'
 ) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $function$
 DECLARE inserted_count integer;
 BEGIN
   IF NULLIF(BTRIM(p_nome), '') IS NULL
@@ -208,7 +208,7 @@ BEGIN
   GET DIAGNOSTICS inserted_count = ROW_COUNT;
   RETURN inserted_count = 1;
 END
-$;
+$function$;
 REVOKE ALL ON FUNCTION public.dt_register_subscriber(text,text,text,boolean,boolean,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.dt_register_subscriber(text,text,text,boolean,boolean,text) TO dt_site_read;
 
