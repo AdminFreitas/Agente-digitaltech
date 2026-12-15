@@ -40,6 +40,29 @@ class RadarRepositoryTests(unittest.TestCase):
         self.assertIn("ON CONFLICT DO NOTHING", db.statement)
         self.assertEqual(db.params["external_id"], "repo-1")
 
+    def test_external_id_vazio_e_normalizado_para_null(self):
+        db = FakeDB()
+        repo = RadarRepository(db)
+        now = datetime.now(timezone.utc)
+        signal = RadarSignal(
+            topic="rss topic",
+            title="RSS item",
+            summary="Resumo",
+            source_type="rss",
+            source_name="RSS",
+            source_url="https://feed.example.test/item/1",
+            external_id="",
+            observed_at=now,
+            period_start=now,
+            period_end=now,
+            metrics={},
+            raw={},
+        )
+
+        repo.salvar_sinal(signal)
+
+        self.assertIsNone(db.params["external_id"])
+
 
 if __name__ == "__main__":
     unittest.main()
