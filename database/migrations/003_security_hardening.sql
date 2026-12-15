@@ -115,20 +115,27 @@ AS $$ SELECT COALESCE(public.dt_current_user_level() = 'admin', false) $$;
 CREATE OR REPLACE FUNCTION public.dt_auth_user_email(p_user_id uuid)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $$ SELECT u.email FROM neon_auth."user" AS u WHERE u.id = p_user_id $$;
+AS $function$
+  SELECT u.email FROM neon_auth."user" AS u
+  WHERE u.id = p_user_id AND p_user_id = public.dt_current_auth_user_id()
+$function$;
 
 CREATE OR REPLACE FUNCTION public.dt_auth_user_name(p_user_id uuid)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $$ SELECT u.name FROM neon_auth."user" AS u WHERE u.id = p_user_id $$;
+AS $function$
+  SELECT u.name FROM neon_auth."user" AS u
+  WHERE u.id = p_user_id AND p_user_id = public.dt_current_auth_user_id()
+$function$;
 
 CREATE OR REPLACE FUNCTION public.dt_auth_user_verified(p_user_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $$
+AS $function$
   SELECT COALESCE(u."emailVerified", false)
-  FROM neon_auth."user" AS u WHERE u.id = p_user_id
-$$;
+  FROM neon_auth."user" AS u
+  WHERE u.id = p_user_id AND p_user_id = public.dt_current_auth_user_id()
+$function$;
 
 CREATE OR REPLACE FUNCTION public.dt_sync_user_email(p_user_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
@@ -141,6 +148,7 @@ BEGIN
   FROM neon_auth."user" AS auth_user
   WHERE profile.auth_user_id = p_user_id
     AND auth_user.id = p_user_id
+    AND p_user_id = public.dt_current_auth_user_id()
     AND auth_user."emailVerified" = true
     AND profile.email IS DISTINCT FROM auth_user.email;
   GET DIAGNOSTICS changed_count = ROW_COUNT;
