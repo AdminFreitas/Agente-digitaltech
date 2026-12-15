@@ -38,6 +38,9 @@ integração não inventa sinais nem transforma falha em ausência de tendência
   para o agente nem alterar prompts ou executar ações.
 - Fontes que dependem de credenciais não são habilitadas automaticamente.
   Nenhuma chave adicional é obrigatória para esta integração.
+- A etapa de pesquisa recebe `OPENROUTER_API_KEY` vazio, mesmo que o agente
+  principal use OpenRouter; assim, o coletor não consome a chave nem dispara
+  chamadas de modelo por essa credencial.
 
 ## Contrato e fallback
 

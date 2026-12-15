@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from radar.last30days import carregar_sinais_last30days
+from radar.analysis import avaliar_tendencia
 
 
 class Last30DaysRadarTests(unittest.TestCase):
@@ -41,6 +42,8 @@ class Last30DaysRadarTests(unittest.TestCase):
         self.assertEqual(signals[0].metrics["sources"], ["reddit", "hackernews"])
         self.assertEqual(signals[0].metrics["velocity_score"], 0.82)
         self.assertEqual(signals[0].source_url, "https://reddit.com/r/example/1")
+        evaluation = avaliar_tendencia("IA generativa", signals, [{"metrics": {"stars": 100}}])
+        self.assertAlmostEqual(evaluation.dimensions["confiabilidade"], 2 / 3, places=3)
 
     def test_nothing_solid_returns_no_signals(self):
         path = self._write({
@@ -52,20 +55,13 @@ class Last30DaysRadarTests(unittest.TestCase):
         self.assertEqual(carregar_sinais_last30days("/tmp/arquivo-que-nao-existe.json"), [])
 
     def test_wrong_contract_is_rejected(self):
-        path = self._write({
-            "schema_version": "9.0", "kind": "discovery", "outcome": "ok", "results": []
-        })
+        path = self._write({"schema_version": "9.0", "kind": "discovery", "outcome": "ok", "results": []})
         with self.assertRaises(ValueError):
             carregar_sinais_last30days(path)
 
     def test_duplicate_topic_url_is_removed(self):
-        row = {
-            "topic": "Tópico",
-            "evidence_urls": ["https://example.org/post", "https://example.org/post"],
-        }
-        path = self._write({
-            "schema_version": "1.1", "kind": "discovery", "outcome": "ok", "results": [row]
-        })
+        row = {"topic": "Tópico", "evidence_urls": ["https://example.org/post", "https://example.org/post"]}
+        path = self._write({"schema_version": "1.1", "kind": "discovery", "outcome": "ok", "results": [row]})
         self.assertEqual(len(carregar_sinais_last30days(path)), 1)
 
 
