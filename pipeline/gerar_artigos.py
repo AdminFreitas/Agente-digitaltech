@@ -52,22 +52,27 @@ def gerar_e_processar_artigo(
     sessões curtas internamente, seguindo o mesmo padrão de
     gerar_noticias.py.
     """
-    # 1. Geração de conteúdo — SEM conexão com banco aberta
-    # CORREÇÃO v4: pesquisar_tema() era chamada mas o briefing era
-    # descartado por editor.gerar_artigo_base() (parâmetro aceito mas
-    # nunca usado no prompt). Removida para economizar uma chamada LLM.
-    # TODO: quando editor.py for ajustado para usar briefing no prompt,
-    # descomentar a linha abaixo.
-    # briefing = pesquisador.pesquisar_tema(tema, categoria)
-    artigo = editor.gerar_artigo_base(tema, categoria, briefing=None)
+    # 1. Pesquisa real e briefing estruturado — sem geração quando faltam fontes.
+    briefing = pesquisador.pesquisar_tema(tema, categoria)
+    if briefing.get("estado_pesquisa") != "ok":
+        raise RuntimeError(
+            f"{briefing.get('estado_pesquisa', 'pesquisa_insuficiente')}: "
+            f"{'; '.join(briefing.get('problemas', []))}"
+        )
+    artigo = editor.gerar_artigo_base(tema, categoria, briefing=briefing)
 
     # 2. Checa slug duplicado — sessão CURTA, fecha imediatamente
     with _sessao_curta() as db:
         if ArtigoRepository(db).buscar_por_slug(artigo["slug"]):
             raise ValueError(f"Já existe um artigo com o slug '{artigo['slug']}'")
 
-    # 3. Revisão, imagem, SEO — SEM conexão com banco aberta
-    artigo = revisor.revisar_artigo(artigo)
+    # 3. Verificação factual automática e revisão editorial — fontes seguem no artigo.
+    artigo = revisor.revisar_artigo(artigo, briefing=briefing)
+    if artigo.get("verificacao_factual", {}).get("estado") != "ok":
+        raise RuntimeError(
+            f"verificacao_factual_falhou: "
+            f"{artigo.get('verificacao_factual', {}).get('erro')}"
+        )
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
 

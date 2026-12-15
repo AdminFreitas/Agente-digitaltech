@@ -1,0 +1,117 @@
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+from pipeline.gerar_radar import executar_radar
+from radar.models import RadarSignal
+from radar.sources import SourceCollection
+
+
+class FakeRepository:
+    def __init__(self, history=None):
+        self.history = history or []
+        self.signals = []
+        self.updates = []
+
+    def historico(self, topic):
+        return list(self.history)
+
+    def possui_atualizacao_recente(self, topic, desde):
+        return False
+
+    def salvar_sinal(self, signal):
+        self.signals.append(signal)
+
+    def salvar_atualizacao(self, update):
+        self.updates.append(update)
+        return len(self.updates)
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+
+class FakeCollector:
+    def __init__(self, signals):
+        self.signals = signals
+
+    def collect(self, now):
+        return SourceCollection(signals=self.signals)
+
+
+def sinal(stars=150):
+    agora = datetime.now(timezone.utc)
+    return RadarSignal(
+        topic="developer tools",
+        title="acme/tool",
+        summary="Ferramenta técnica",
+        source_type="github",
+        source_name="GitHub public API",
+        source_url="https://github.com/acme/tool",
+        observed_at=agora,
+        period_start=agora,
+        period_end=agora,
+        metrics={"stars": stars},
+        external_id="1",
+    )
+
+
+class RadarTests(unittest.TestCase):
+    def test_first_snapshot_does_not_claim_growth_or_generate_update(self):
+        repo = FakeRepository()
+        with patch("pipeline.gerar_radar._gerar_atualizacao") as generate:
+            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+        self.assertEqual(result["coletados"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 0)
+        generate.assert_not_called()
+        self.assertEqual(len(repo.signals), 1)
+
+    def test_comparable_history_allows_only_verified_update(self):
+        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        generated = {
+            "titulo": "Ferramentas de desenvolvimento em crescimento",
+            "resumo": "Resumo factual",
+            "descricao": "Descrição factual",
+            "categoria": "Radar Tech",
+            "classificacao": "tendencia_em_crescimento",
+            "justificativa_editorial": "Histórico comparável.",
+            "fontes": ["https://github.com/acme/tool"],
+            "periodo_analisado": {},
+            "indicadores": {},
+            "limitacoes": [],
+        }
+        revisado = {
+            "titulo": generated["titulo"],
+            "conteudo_markdown": "Descrição factual",
+            "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
+        }
+        with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \
+             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \
+             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
+            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(repo.updates[0].status, "aprovado")
+
+    def test_factual_rejection_is_persisted_as_rejected_and_not_approved(self):
+        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        generated = {"titulo": "Atualização", "resumo": "R", "descricao": "D", "fontes": [], "periodo_analisado": {}, "indicadores": {}, "limitacoes": []}
+        revisado = {
+            "titulo": "Atualização",
+            "conteudo_markdown": "D",
+            "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
+            "verificacao_factual": {"estado": "ok", "aprovada": False, "afirmacoes": [{"suportada": False}]},
+        }
+        with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \
+             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \
+             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
+            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+        self.assertEqual(result["atualizacoes_aprovadas"], 0)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
+        self.assertEqual(repo.updates[0].status, "rejeitado")
+
+
+if __name__ == "__main__":
+    unittest.main()

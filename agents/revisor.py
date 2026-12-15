@@ -13,12 +13,58 @@ Não acessa nenhuma API diretamente — todo texto passa por
 services.llm_service.gerar_texto().
 """
 
+import json
 import re
 
 from services.llm_service import gerar_texto
 
 
-def revisar_artigo(artigo: dict) -> dict:
+def verificar_artigo(artigo: dict) -> dict:
+    """Verifica afirmações do artigo exclusivamente contra fontes do artigo."""
+    urls_validas = _urls_das_evidencias(artigo)
+    if not urls_validas:
+        return _erro_verificacao("evidencias_ausentes")
+    try:
+        resposta = gerar_texto(_montar_prompt_verificacao(artigo)).strip()
+    except Exception as exc:
+        return _erro_verificacao("servico_verificacao_indisponivel", str(exc))
+
+    try:
+        inicio, fim = resposta.find("{"), resposta.rfind("}")
+        dados = json.loads(resposta[inicio:fim + 1]) if inicio >= 0 and fim > inicio else None
+    except (TypeError, json.JSONDecodeError) as exc:
+        return _erro_verificacao("resposta_verificacao_invalida", str(exc))
+    if not isinstance(dados, dict) or not isinstance(dados.get("afirmacoes"), list):
+        return _erro_verificacao("estrutura_verificacao_invalida")
+
+    afirmacoes = []
+    for item in dados["afirmacoes"]:
+        if not isinstance(item, dict):
+            return _erro_verificacao("afirmacao_invalida")
+        texto = item.get("texto")
+        suportada = item.get("suportada")
+        fonte = item.get("fonte", "")
+        if not isinstance(texto, str) or not texto.strip():
+            return _erro_verificacao("afirmacao_sem_texto")
+        if type(suportada) is not bool:
+            return _erro_verificacao("campo_suportada_invalido")
+        if not isinstance(fonte, str):
+            return _erro_verificacao("fonte_invalida")
+        fonte = fonte.strip()
+        if suportada and not fonte:
+            return _erro_verificacao("afirmacao_suportada_sem_fonte")
+        if fonte and fonte not in urls_validas:
+            return _erro_verificacao("fonte_nao_presente_nas_evidencias")
+        afirmacoes.append({"texto": texto.strip(), "suportada": suportada, "fonte": fonte})
+
+    return {
+        "estado": "ok",
+        "afirmacoes": afirmacoes,
+        "aprovada": all(item["suportada"] for item in afirmacoes),
+    }
+
+
+def revisar_artigo(artigo: dict, briefing: dict | None = None) -> dict:
     """
     Recebe um dict de artigo (no formato produzido por
     editor.gerar_artigo_base/gerar_noticia_base) e devolve uma CÓPIA
@@ -33,12 +79,20 @@ def revisar_artigo(artigo: dict) -> dict:
     if not isinstance(artigo, dict):
         raise TypeError("revisar_artigo espera um dict")
 
-    conteudo_original = artigo.get("conteudo_markdown", "")
+    artigo_original = dict(artigo)
+    verificacao = verificar_artigo(artigo_original)
+    artigo_revisado = dict(artigo_original)
+    artigo_revisado["verificacao_factual"] = verificacao
+    if verificacao.get("estado") != "ok":
+        return artigo_revisado
+
+    conteudo_original = artigo_original.get("conteudo_markdown", "")
     if not conteudo_original or not isinstance(conteudo_original, str):
         # Nada a revisar; devolve cópia intacta
-        return dict(artigo)
+        return artigo_revisado
 
-    prompt = _montar_prompt_revisao(conteudo_original)
+    contexto = briefing or artigo_original.get("briefing") or {"evidencias": artigo_original.get("evidencias", [])}
+    prompt = _montar_prompt_revisao(conteudo_original, contexto, verificacao)
 
     conteudo_revisado = gerar_texto(prompt)
     conteudo_revisado = _remover_cerca_envolvente(conteudo_revisado)
@@ -49,16 +103,54 @@ def revisar_artigo(artigo: dict) -> dict:
     if not _resposta_eh_valida(conteudo_revisado, conteudo_original):
         conteudo_revisado = conteudo_original
 
-    artigo_revisado = dict(artigo)
     artigo_revisado["conteudo_markdown"] = conteudo_revisado
     return artigo_revisado
 
 
-def _montar_prompt_revisao(texto: str) -> str:
+def _erro_verificacao(erro: str, detalhe: str | None = None) -> dict:
+    resultado = {"estado": "erro", "erro": erro, "afirmacoes": []}
+    if detalhe:
+        resultado["detalhe"] = detalhe
+    return resultado
+
+
+def _urls_das_evidencias(artigo: dict) -> set[str]:
+    urls = set()
+    for evidencia in (artigo or {}).get("evidencias", []):
+        if not isinstance(evidencia, dict) or not evidencia.get("fonte_extraida"):
+            continue
+        if not evidencia.get("conteudo_fonte"):
+            continue
+        for chave in ("url", "url_canonica_fonte"):
+            url = evidencia.get(chave)
+            if isinstance(url, str) and url.strip():
+                urls.add(url.strip())
+    return urls
+
+
+def _montar_prompt_verificacao(artigo: dict) -> str:
+    fontes = "\n".join(
+        f"- URLs válidas: {e.get('url')}, {e.get('url_canonica_fonte')}; Conteúdo: {e.get('conteudo_fonte')}"
+        for e in artigo.get("evidencias", [])
+        if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
+    )
+    return f"""Verifique o artigo abaixo contra as fontes fornecidas.
+Responda somente JSON com {{\"afirmacoes\": [{{\"texto\": \"...\", \"suportada\": true, \"fonte\": \"...\"}}]}}.
+Não use conhecimento externo e não invente correções.
+FONTES:\n{fontes}\nARTIGO:\n{artigo.get('conteudo_markdown', '')}"""
+
+
+def _montar_prompt_revisao(texto: str, briefing: dict | None = None, verificacao: dict | None = None) -> str:
     """
     Monta o prompt completo de revisão editorial com todas as
     instruções e restrições do agente revisor.
     """
+    evidencias = (briefing or {}).get("evidencias", [])
+    fontes = "\n".join(
+        f"- {e.get('url')}: {e.get('conteudo_fonte')}"
+        for e in evidencias if isinstance(e, dict) and e.get("fonte_extraida")
+    ) or "Nenhuma evidência disponível."
+    verificacao_texto = json.dumps(verificacao or {}, ensure_ascii=False)
     return f"""Você é um revisor editorial de qualidade brasileiro, especialista em textos de tecnologia.
 
 Sua única tarefa é revisar o artigo em Markdown abaixo, corrigindo problemas e melhorando a qualidade editorial, MAS SEM reescrever o artigo por completo e SEM mudar sua intenção, assunto ou fatos.
@@ -82,6 +174,15 @@ REGRAS ABSOLUTAS — NEGATIVAS (NUNCA FAÇA)
 13. NUNCA aumente o texto artificialmente apenas para atingir um número de palavras.
 14. NUNCA adicione palavras-chave artificialmente nem faça keyword stuffing.
 15. NUNCA escreva para "enganar" mecanismos de busca ou IA.
+
+16. Avalie cada afirmação factual contra as fontes abaixo. Corrija ou remova
+afirmações sem suporte; nunca substitua uma lacuna por informação inventada.
+
+FONTES E EVIDÊNCIAS:
+{fontes}
+
+RESULTADO DA VERIFICAÇÃO FACTUAL:
+{verificacao_texto}
 
 ============================================================
 REGRAS DE REVISÃO — POSITIVAS (FAÇA)
