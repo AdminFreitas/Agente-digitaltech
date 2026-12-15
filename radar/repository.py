@@ -37,7 +37,7 @@ class RadarRepository:
         """), {
             "topic": sinal.topic, "title": sinal.title, "summary": sinal.summary,
             "source_type": sinal.source_type, "source_name": sinal.source_name,
-            "source_url": sinal.source_url, "external_id": sinal.external_id or None,
+            "source_url": sinal.source_url, "external_id": sinal.external_id or "",
             "observed_at": sinal.observed_at, "period_start": sinal.period_start,
             "period_end": sinal.period_end, "metrics": json.dumps(sinal.metrics),
             "raw": json.dumps(sinal.raw),
