@@ -1,28 +1,23 @@
 """Pipeline independente do Radar Tech: sinais -> análise -> atualização aprovada."""
 from __future__ import annotations
-
+import json
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
-
 from config.database import SessionLocal
-from agents import editor, revisor
+from agents import revisor
 from services.llm_service import gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 from radar.analysis import avaliar_tendencia
-from radar.config import RADAR_LOOKBACK_DAYS, RADAR_TIMEZONE, RADAR_UPDATES_PER_DAY
+from radar.config import RADAR_UPDATES_PER_DAY
+from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
 
 
-def executar_radar(
-    db=None,
-    collector: RadarCollector | None = None,
-    repository: RadarRepository | None = None,
-    now: datetime | None = None,
-    max_updates: int = RADAR_UPDATES_PER_DAY,
-) -> dict[str, Any]:
+def executar_radar(db=None, collector: RadarCollector | None = None, repository: RadarRepository | None = None, now: datetime | None = None, max_updates: int = RADAR_UPDATES_PER_DAY) -> dict[str, Any]:
     """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
     owns_db = db is None and repository is None
     if owns_db:
@@ -35,21 +30,12 @@ def executar_radar(
     por_topico: dict[str, list[RadarSignal]] = defaultdict(list)
     for sinal in coleta.signals:
         por_topico[sinal.topic].append(sinal)
-
-    resultado = {
-        "coletados": len(coleta.signals),
-        "fontes_com_erro": coleta.errors,
-        "atualizacoes_aprovadas": 0,
-        "atualizacoes_rejeitadas": 0,
-        "topicos_sem_evidencia": 0,
-        "ids": [],
-    }
+    resultado = {"coletados": len(coleta.signals), "fontes_com_erro": coleta.errors, "atualizacoes_aprovadas": 0, "atualizacoes_rejeitadas": 0, "topicos_sem_evidencia": 0, "ids": []}
     try:
         historicos = {topic: repo.historico(topic) for topic in por_topico}
         for sinal in coleta.signals:
             repo.salvar_sinal(sinal)
         repo.commit()
-
         candidatos = []
         for topic, sinais in por_topico.items():
             historico = historicos.get(topic, [])
@@ -60,13 +46,24 @@ def executar_radar(
                 continue
             candidatos.append((avaliacao.score, topic, sinais, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
-
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
             evidencias = _extrair_evidencias(sinais)
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
             artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
+            try:
+                imagens = buscar_imagens_radar(artigo["itens_visuais"])
+            except RadarImageError as exc:
+                resultado["atualizacoes_rejeitadas"] += 1
+                resultado.setdefault("erros_imagens", []).append(str(exc))
+                continue
+            evidencias.extend({
+                "tipo": "imagem_item_visual", "titulo": imagem["produto"], "produto": imagem["produto"],
+                "imagem_url": imagem["imagem_url"], "imagem_alt": imagem["imagem_alt"],
+                "imagem_fonte": imagem["imagem_fonte"], "imagem_credito_url": imagem["imagem_credito_url"],
+                "imagem_licenca": imagem["imagem_licenca"],
+            } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
             revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
@@ -97,64 +94,80 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
         if not extraido.get("fonte_extraida") or not extraido.get("conteudo_fonte"):
             continue
         imagem = extrair_og_image_segura(sinal.source_url)
-        evidencias.append({
-            "url": sinal.source_url,
-            "titulo": sinal.title,
-            "resumo": sinal.summary,
-            "fonte": sinal.source_name,
-            "source_type": sinal.source_type,
-            "metrics": sinal.metrics,
-            **extraido,
-            **imagem,
-        })
+        evidencias.append({"url": sinal.source_url, "titulo": sinal.title, "resumo": sinal.summary,
+            "fonte": sinal.source_name, "source_type": sinal.source_type, "metrics": sinal.metrics,
+            **extraido, **imagem})
     return evidencias
+
+
+def _extrair_json_resposta(texto: str) -> dict[str, Any]:
+    bruto = str(texto or "").strip()
+    marcador = chr(96) * 3
+    if bruto.startswith(marcador):
+        bruto = bruto.split("\n", 1)[-1]
+        if bruto.endswith(marcador):
+            bruto = bruto[:-3]
+    inicio, fim = bruto.find("{"), bruto.rfind("}")
+    if inicio < 0 or fim <= inicio:
+        raise ValueError("resposta_radar_sem_json")
+    dados = json.loads(bruto[inicio:fim + 1])
+    if not isinstance(dados, dict):
+        raise ValueError("resposta_radar_formato_invalido")
+    return dados
 
 
 def _gerar_atualizacao(topic, sinais, avaliacao, evidencias) -> dict[str, Any]:
     prompt = f"""Você é editor do Radar Tech do DigitalTech. Escreva uma atualização curta em português brasileiro.
 Explique o sinal, por que merece atenção e limite claramente o que os dados não permitem afirmar.
 Não invente números, crescimento, fontes ou URLs. Use apenas as evidências fornecidas.
-Responda somente JSON com titulo, resumo e corpo_markdown.
+Responda somente JSON válido com exatamente estas chaves:
+{{
+  "titulo": "título",
+  "resumo": "resumo curto",
+  "corpo_markdown": "texto completo em Markdown",
+  "itens_visuais": [{{"nome": "nome exato do produto ou assunto", "consulta": "consulta específica para localizar a imagem correspondente"}}]
+}}
+REGRA VISUAL OBRIGATÓRIA E EXCLUSIVA DO RADAR TECH:
+- Identifique todos os produtos, dispositivos ou modelos diferentes mencionados no corpo.
+- Inclua exatamente um item_visual para cada produto/modelo distinto. Se citar quatro modelos de celular, retorne quatro itens, um por modelo, com nome completo.
+- Se tratar de um único assunto sem listar produtos diferentes, retorne um único item visual representativo.
+- Não agrupe modelos diferentes, não repita produtos e não inclua item não citado no corpo.
+- O campo nome deve aparecer literalmente no corpo_markdown; a consulta deve buscar aquele produto específico, nunca uma imagem genérica da categoria.
 Tema: {topic}
-Classificação determinada por regras: {avaliacao.classification}
+Classificação: {avaliacao.classification}
 Justificativa: {avaliacao.rationale}
 Limitações: {', '.join(avaliacao.limitations) or 'nenhuma'}
 Evidências: {evidencias}
 """
     resultado = gerar_texto_com_metadados(prompt)
-    dados = editor._parsear_resposta(resultado["texto"], contexto="radar")
-    return {
-        "titulo": dados["titulo"],
-        "resumo": dados["excerpt"],
-        "descricao": dados["corpo"],
-        "categoria": "Radar Tech",
-        "classificacao": avaliacao.classification,
-        "justificativa_editorial": avaliacao.rationale,
-        "fontes": [e["url"] for e in evidencias],
-        "periodo_analisado": {
-            "inicio": min(e.period_start for e in sinais).isoformat(),
-            "fim": max(e.period_end for e in sinais).isoformat(),
-        },
-        "indicadores": avaliacao.dimensions,
-        "limitacoes": avaliacao.limitations,
-    }
+    dados = _extrair_json_resposta(resultado["texto"])
+    titulo = str(dados.get("titulo") or "").strip()
+    resumo = str(dados.get("resumo") or "").strip()
+    corpo = str(dados.get("corpo_markdown") or "").strip()
+    itens = dados.get("itens_visuais")
+    if not titulo or not resumo or not corpo or not isinstance(itens, list) or not itens:
+        raise ValueError("resposta_radar_sem_campos_visuais_obrigatorios")
+    for item in itens:
+        nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
+        if not nome or nome.casefold() not in corpo.casefold():
+            raise ValueError("item_visual_nao_mencionado_no_corpo")
+    return {"titulo": titulo, "resumo": resumo[:120], "descricao": corpo, "itens_visuais": itens,
+        "categoria": "Radar Tech", "classificacao": avaliacao.classification,
+        "justificativa_editorial": avaliacao.rationale, "fontes": [e["url"] for e in evidencias],
+        "periodo_analisado": {"inicio": min(e.period_start for e in sinais).isoformat(),
+            "fim": max(e.period_end for e in sinais).isoformat()},
+        "indicadores": avaliacao.dimensions, "limitacoes": avaliacao.limitations}
 
 
 def _montar_modelo_update(artigo, topic, avaliacao, agora) -> RadarUpdate:
-    return RadarUpdate(
-        topic=topic,
-        title=artigo.get("titulo", ""),
-        resumo=artigo.get("resumo", ""),
+    return RadarUpdate(topic=topic, title=artigo.get("titulo", ""), resumo=artigo.get("resumo", ""),
         descricao=artigo.get("conteudo_markdown", artigo.get("descricao", "")),
         categoria=artigo.get("categoria", "Radar Tech"),
         classificacao=artigo.get("classificacao", avaliacao.classification),
         justificativa_editorial=artigo.get("justificativa_editorial", avaliacao.rationale),
-        evidencias=artigo.get("evidencias", []),
-        fontes=artigo.get("fontes", []),
-        data_atualizacao=agora,
-        periodo_analisado=artigo.get("periodo_analisado", {}),
+        evidencias=artigo.get("evidencias", []), fontes=artigo.get("fontes", []),
+        data_atualizacao=agora, periodo_analisado=artigo.get("periodo_analisado", {}),
         indicadores=artigo.get("indicadores", avaliacao.dimensions),
         limitacoes=artigo.get("limitacoes", avaliacao.limitations),
         verificacao_factual=artigo.get("verificacao_factual", {}),
-        status=artigo.get("status", "rascunho"),
-    )
+        status=artigo.get("status", "rascunho"))
