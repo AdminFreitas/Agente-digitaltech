@@ -1,8 +1,10 @@
 import os
 from urllib.parse import quote_plus
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+
 from dotenv import load_dotenv
+from fastapi import HTTPException, Request
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 if os.getenv("SKIP_DOTENV", "").lower() not in {"1", "true", "yes"}:
     load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"), override=False)
@@ -25,6 +27,7 @@ def _build_database_url():
     return f"postgresql+psycopg2://{quote_plus(db_user)}:{quote_plus(db_password)}@{db_host}:{db_port}/{db_name}"
 
 
+# DATABASE_URL usa exclusivamente a credencial técnica do agente.
 DATABASE_URL = _build_database_url()
 engine = None
 SessionLocal = None
@@ -35,15 +38,60 @@ if DATABASE_URL:
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+# ADMIN_DATABASE_URL usa a credencial separada do painel. Não há fallback
+# para DATABASE_URL: uma configuração ausente deve falhar fechada.
+ADMIN_DATABASE_URL = os.getenv("ADMIN_DATABASE_URL")
+admin_engine = None
+AdminSessionLocal = None
+
+if ADMIN_DATABASE_URL:
+    admin_engine = create_engine(ADMIN_DATABASE_URL, pool_pre_ping=True, future=True)
+    AdminSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=admin_engine)
+
+
 def get_db():
-    """Gerador de sessão do banco — usado como dependência no FastAPI."""
+    """Sessão técnica usada pelos pipelines e endpoints máquina-a-máquina."""
     if SessionLocal is None:
         raise RuntimeError(
-            "Configuração de banco ausente. Defina DATABASE_URL ou DB_NAME/DB_USER/DB_PASSWORD."
+            "Configuração do banco do agente ausente. Defina DATABASE_URL."
         )
 
     db = SessionLocal()
     try:
         yield db
     finally:
+        db.close()
+
+
+def get_admin_db(request: Request):
+    """Sessão administrativa com contexto de usuário aplicado para RLS."""
+    if AdminSessionLocal is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Banco administrativo não configurado.",
+        )
+
+    user_id = getattr(request.state, "neon_user_id", None)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Autenticação obrigatória.")
+
+    db = AdminSessionLocal()
+    try:
+        # Configuração de sessão (não LOCAL) sobrevive aos commits internos
+        # dos repositórios. O valor é sempre limpo antes de devolver a conexão.
+        db.execute(
+            text("SELECT set_config('app.neon_user_id', :user_id, false)"),
+            {"user_id": str(user_id)},
+        )
+        db.commit()
+        yield db
+    finally:
+        try:
+            db.rollback()
+            db.execute(
+                text("SELECT set_config('app.neon_user_id', '', false)")
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
         db.close()
