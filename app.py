@@ -589,12 +589,19 @@ def auth_config():
 
 @app.get("/api/me")
 def painel_me(request: Request, db: Session = Depends(get_admin_db)):
-    claims = request.state.neon_claims
     user_id = request.state.neon_user_id
-    email = str(claims.get("email") or "").strip().lower()
-    nome = str(claims.get("name") or (email.split("@")[0] if email else "")).strip()
-    if not email:
-        raise HTTPException(status_code=401, detail="O token não contém e-mail verificado.")
+    identity = db.execute(
+        text("""
+            SELECT public.dt_auth_user_email(:id) AS email,
+                   public.dt_auth_user_name(:id) AS name,
+                   public.dt_auth_user_verified(:id) AS verified
+        """),
+        {"id": user_id},
+    ).mappings().one()
+    email = str(identity["email"] or "").strip().lower()
+    nome = str(identity["name"] or (email.split("@")[0] if email else "")).strip()
+    if not email or not identity["verified"]:
+        raise HTTPException(status_code=403, detail="E-mail não verificado no Neon Auth.")
 
     usuario = db.execute(
         text("SELECT id, nome, email, nivel, ativo FROM usuarios WHERE auth_user_id = :id"),
