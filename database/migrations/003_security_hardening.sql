@@ -262,6 +262,8 @@ ALTER TABLE public.artigos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.noticias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categorias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.autores ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tags ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.noticia_tags ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.imagens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_signals ENABLE ROW LEVEL SECURITY;
@@ -274,6 +276,24 @@ ALTER TABLE public.favoritos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comentarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assinantes ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS dt_agent_all ON public.tags;
+CREATE POLICY dt_agent_all ON public.tags
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.tags;
+CREATE POLICY dt_admin_editor_all ON public.tags
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
+
+DROP POLICY IF EXISTS dt_agent_all ON public.noticia_tags;
+CREATE POLICY dt_agent_all ON public.noticia_tags
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.noticia_tags;
+CREATE POLICY dt_admin_editor_all ON public.noticia_tags
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
 
 DROP POLICY IF EXISTS dt_site_active_categories ON public.categorias;
 CREATE POLICY dt_site_active_categories ON public.categorias
