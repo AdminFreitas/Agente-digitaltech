@@ -39,6 +39,12 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
           AND jsonb_array_length(COALESCE(ru.evidencias, '[]'::jsonb)) > 0
           AND EXISTS (
               SELECT 1
+              FROM jsonb_array_elements(COALESCE(ru.evidencias, '[]'::jsonb)) AS visual(e)
+              WHERE e->>'tipo' = 'imagem_item_visual'
+                AND NULLIF(e->>'imagem_url', '') IS NOT NULL
+          )
+          AND EXISTS (
+              SELECT 1
               FROM jsonb_array_elements_text(COALESCE(ru.fontes, '[]'::jsonb)) AS f(url)
           )
         ORDER BY ru.data_atualizacao ASC
