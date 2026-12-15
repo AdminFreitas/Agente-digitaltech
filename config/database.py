@@ -75,23 +75,25 @@ def get_admin_db(request: Request):
     if not user_id:
         raise HTTPException(status_code=401, detail="Autenticação obrigatória.")
 
-    db = AdminSessionLocal()
+    # Fixar uma conexão física durante toda a requisição. Assim o GUC de
+    # identidade persiste mesmo quando repositórios chamam db.commit().
+    connection = admin_engine.connect()
+    db = AdminSessionLocal(bind=connection)
     try:
-        # Configuração de sessão (não LOCAL) sobrevive aos commits internos
-        # dos repositórios. O valor é sempre limpo antes de devolver a conexão.
-        db.execute(
+        connection.execute(
             text("SELECT set_config('app.neon_user_id', :user_id, false)"),
             {"user_id": str(user_id)},
         )
-        db.commit()
+        connection.commit()
         yield db
     finally:
         try:
             db.rollback()
-            db.execute(
+            connection.execute(
                 text("SELECT set_config('app.neon_user_id', '', false)")
             )
-            db.commit()
+            connection.commit()
         except Exception:
-            db.rollback()
+            connection.rollback()
         db.close()
+        connection.close()
