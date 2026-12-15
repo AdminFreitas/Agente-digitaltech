@@ -162,7 +162,7 @@ GRANT USAGE ON SCHEMA public TO dt_site_read, dt_agent_rw, dt_admin_api;
 
 -- Site: leitura de conteúdo público + INSERT controlado de assinantes.
 GRANT SELECT ON public.artigos, public.noticias, public.categorias,
-  public.autores, public.imagens, public.radar_updates TO dt_site_read;
+  public.imagens, public.radar_updates TO dt_site_read;
 -- O site só pode executar esta função; não recebe INSERT/SELECT direto na tabela.
 CREATE OR REPLACE FUNCTION public.dt_register_subscriber(
   p_nome text, p_email text, p_telefone text,
@@ -232,6 +232,8 @@ TO dt_admin_api;
 -- RLS: conteúdo público, filas internas e dados pessoais.
 ALTER TABLE public.artigos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.noticias ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categorias ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.autores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.imagens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.radar_signals ENABLE ROW LEVEL SECURITY;
@@ -241,6 +243,27 @@ ALTER TABLE public.favoritos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comentarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assinantes ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS dt_site_active_categories ON public.categorias;
+CREATE POLICY dt_site_active_categories ON public.categorias
+  FOR SELECT TO dt_site_read USING (ativo = true);
+DROP POLICY IF EXISTS dt_agent_all ON public.categorias;
+CREATE POLICY dt_agent_all ON public.categorias
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.categorias;
+CREATE POLICY dt_admin_editor_all ON public.categorias
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
+
+DROP POLICY IF EXISTS dt_agent_all ON public.autores;
+CREATE POLICY dt_agent_all ON public.autores
+  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_admin_editor_all ON public.autores;
+CREATE POLICY dt_admin_editor_all ON public.autores
+  FOR ALL TO dt_admin_api
+  USING (public.dt_is_editor_or_admin())
+  WITH CHECK (public.dt_is_editor_or_admin());
 
 DROP POLICY IF EXISTS dt_site_read_published ON public.artigos;
 CREATE POLICY dt_site_read_published ON public.artigos
