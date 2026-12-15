@@ -16,7 +16,7 @@ A tabela `public.usuarios` continua sendo o perfil e o mapa de permissões da ap
 - `editor`: pode gerenciar conteúdo e Radar;
 - `admin`: pode gerenciar conteúdo, perfis, comentários e logs.
 
-A senha nunca é armazenada em `public.usuarios`. `senha_hash` permanece apenas como coluna legada nullable e não deve ser usada.
+O site público atual não possui rotas de login nem recursos ativos de favoritos/comentários para visitantes; por isso, continua anônimo e usa apenas a role de leitura. O painel administrativo é a primeira interface autenticada. Se o site passar a oferecer contas, favoritos ou comentários, deverá reutilizar este mesmo Neon Auth e o mesmo vínculo `auth_user_id`, sem criar outro cadastro de senhas.\n\nA senha nunca é armazenada em `public.usuarios`. `senha_hash` permanece apenas como coluna legada nullable e não deve ser usada.
 
 ## Credenciais PostgreSQL
 
