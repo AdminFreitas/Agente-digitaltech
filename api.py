@@ -36,7 +36,8 @@ import requests
 from urllib.parse import urlencode
 from fastapi.responses import RedirectResponse
 from dotenv import load_dotenv
-from fastapi import FastAPI, Depends, HTTPException, Query, status
+from fastapi import FastAPI, Depends, HTTPException, Query, status, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
@@ -45,12 +46,24 @@ from sqlalchemy import text
 from config.database import get_db
 from repositories.noticia_repository import NoticiaRepository
 from repositories.artigo_repository import ArtigoRepository
+from security.api_auth import validar_api_key
 
 app = FastAPI(
     title="API do Agente DigitalTech",
     description="Interface unificada para artigos e notícias.",
     version="2.0.0"
 )
+
+
+@app.middleware("http")
+async def proteger_operacoes_administrativas(request: Request, call_next):
+    publico = request.url.path in {"/api/health", "/docs", "/openapi.json", "/redoc"}
+    administrativo = request.url.path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    if administrativo and not publico:
+        permitido, codigo, motivo = validar_api_key(request.headers.get("X-API-Key"))
+        if not permitido:
+            return JSONResponse(status_code=codigo, content={"detail": motivo})
+    return await call_next(request)
 
 # --------------------------------------------------------------------------
 # CORS — ajustar antes de ir para produção.
