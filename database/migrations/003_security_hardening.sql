@@ -163,8 +163,34 @@ GRANT USAGE ON SCHEMA public TO dt_site_read, dt_agent_rw, dt_admin_api;
 -- Site: leitura de conteúdo público + INSERT controlado de assinantes.
 GRANT SELECT ON public.artigos, public.noticias, public.categorias,
   public.autores, public.imagens, public.radar_updates TO dt_site_read;
-GRANT INSERT ON public.assinantes TO dt_site_read;
-GRANT USAGE, SELECT ON SEQUENCE public.assinantes_id_seq TO dt_site_read;
+-- O site só pode executar esta função; não recebe INSERT/SELECT direto na tabela.
+CREATE OR REPLACE FUNCTION public.dt_register_subscriber(
+  p_nome text, p_email text, p_telefone text,
+  p_receber_email boolean, p_receber_whatsapp boolean,
+  p_origem text DEFAULT 'footer'
+) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+DECLARE inserted_count integer;
+BEGIN
+  IF NULLIF(BTRIM(p_nome), '') IS NULL
+     OR (NULLIF(BTRIM(p_email), '') IS NULL AND NULLIF(BTRIM(p_telefone), '') IS NULL)
+     OR (NOT COALESCE(p_receber_email, false) AND NOT COALESCE(p_receber_whatsapp, false)) THEN
+    RETURN false;
+  END IF;
+  INSERT INTO public.assinantes
+    (nome, email, telefone, receber_email, receber_whatsapp, origem, confirmado)
+  VALUES
+    (BTRIM(p_nome), NULLIF(LOWER(BTRIM(p_email)), ''), NULLIF(BTRIM(p_telefone), ''),
+     COALESCE(p_receber_email, false), COALESCE(p_receber_whatsapp, false),
+     COALESCE(NULLIF(BTRIM(p_origem), ''), 'footer'), true)
+  ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS inserted_count = ROW_COUNT;
+  RETURN inserted_count = 1;
+END
+$;
+REVOKE ALL ON FUNCTION public.dt_register_subscriber(text,text,text,boolean,boolean,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.dt_register_subscriber(text,text,text,boolean,boolean,text) TO dt_site_read;
 
 -- Agente: escrita operacional somente nas tabelas usadas pelos pipelines.
 GRANT SELECT, INSERT, UPDATE, DELETE ON
@@ -282,13 +308,6 @@ DROP POLICY IF EXISTS dt_admin_read ON public.radar_social_publications;
 CREATE POLICY dt_admin_read ON public.radar_social_publications
   FOR SELECT TO dt_admin_api USING (public.dt_is_editor_or_admin());
 
-DROP POLICY IF EXISTS dt_site_insert_assinantes ON public.assinantes;
-CREATE POLICY dt_site_insert_assinantes ON public.assinantes
-  FOR INSERT TO dt_site_read
-  WITH CHECK (
-    (email IS NOT NULL OR telefone IS NOT NULL)
-    AND (receber_email OR receber_whatsapp)
-  );
 DROP POLICY IF EXISTS dt_admin_editor_assinantes ON public.assinantes;
 CREATE POLICY dt_admin_editor_assinantes ON public.assinantes
   FOR ALL TO dt_admin_api
