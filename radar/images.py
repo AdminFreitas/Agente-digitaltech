@@ -15,6 +15,7 @@ import requests
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
+LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {"de", "da", "do", "das", "dos", "e", "com", "para", "modelo", "celular", "smartphone", "produto"}
 
 
@@ -67,6 +68,9 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
         url = _https_publica(item.get("url") or item.get("thumbnail"))
         if not url:
             continue
+        licenca = str(item.get("license") or "").strip().lower()
+        if licenca not in LICENCAS_PERMITIDAS:
+            continue
         texto = " ".join(str(item.get(key) or "") for key in ("title", "alt", "description"))
         encontrados = _tokens(texto)
         # Não aceita imagem genérica: os termos distintivos do modelo precisam
@@ -78,8 +82,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             "imagem_url": url,
             "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
             "imagem_fonte": "Openverse",
+            "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
             "imagem_credito_url": _https_publica(item.get("foreign_landing_url")) or "https://openverse.org/",
-            "imagem_licenca": str(item.get("license") or ""),
+            "imagem_licenca": licenca,
+            "imagem_licenca_url": _https_publica(item.get("license_url")) or "https://creativecommons.org/licenses/",
         }
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
