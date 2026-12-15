@@ -13,7 +13,7 @@ class RadarSocialTests(unittest.TestCase):
             "descricao": "Descrição preservada.",
             "classificacao": "tendencia identificada",
             "topic": "developer tools",
-            "url": "https://digitaltech.digital/radar/1",
+            "url": "https://digitaltech.digital/radar-tech",
             "imagem_url": "https://cdn.example.test/radar.png",
         }
 
@@ -24,6 +24,8 @@ class RadarSocialTests(unittest.TestCase):
         self.assertNotEqual(linkedin["texto"], instagram["texto"])
         self.assertNotEqual(linkedin["texto"], facebook["texto"])
         self.assertIn("#RadarTech", instagram["texto"])
+        self.assertIn(self.update["url"], linkedin["texto"])
+        self.assertIn(self.update["url"], instagram["texto"])
         self.assertIn(self.update["url"], facebook["url"])
 
     @patch("social.instagram.config.INSTAGRAM_ACCESS_TOKEN", "token")
