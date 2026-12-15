@@ -324,9 +324,10 @@ function mostrarTelaAutenticacao(mensagem = '') {
           <button type="submit" value="signin" style="padding:11px 16px;border:0;border-radius:8px;cursor:pointer">Entrar</button>
           <button type="submit" value="signup" style="padding:11px 16px;border:1px solid #64748b;background:transparent;color:#f8fafc;border-radius:8px;cursor:pointer">Criar conta</button>
         </div>
-        <p id="dt-auth-message" role="status" style="margin:0;color:#fbbf24">${mensagem}</p>
+        <p id="dt-auth-message" role="status" style="margin:0;color:#fbbf24"></p>
       </form>`;
     document.body.appendChild(overlay);
+    document.getElementById('dt-auth-message').textContent = mensagem;
     document.getElementById('dt-auth-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         const action = event.submitter?.value || 'signin';
