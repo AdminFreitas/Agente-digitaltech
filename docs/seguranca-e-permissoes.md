@@ -23,7 +23,7 @@ O site público atual não possui rotas de login nem recursos ativos de favorito
 | Consumidor | Role | Variável | Permissões |
 |---|---|---|---|
 | Site DigitalTech | `dt_site_read` | `DATABASE_URL` no projeto do site | SELECT em conteúdo público; EXECUTE na função restrita de cadastro de assinantes |
-| Agente/pipelines | `dt_agent_rw` | `DATABASE_URL` no serviço e workflows do agente | CRUD operacional nas tabelas de conteúdo, Radar e distribuição |
+| Agente/pipelines | `dt_agent_rw` | `DATABASE_URL` no serviço FastAPI; secret `DT_AGENT_DATABASE_URL` nos workflows GitHub Actions (mapeado para `DATABASE_URL`) | CRUD operacional nas tabelas de conteúdo, Radar e distribuição |
 | Painel administrativo | `dt_admin_api` | `ADMIN_DATABASE_URL` no serviço FastAPI | operações condicionadas a JWT e perfil RLS |
 | Migrations/manutenção | `neondb_owner` | não configurar na aplicação | uso manual e controlado para migrations |
 
@@ -31,7 +31,8 @@ As três roles da aplicação não são superusuárias e não têm `BYPASSRLS`. 
 
 ### Variáveis do serviço FastAPI
 
-- `DATABASE_URL`: connection string da role `dt_agent_rw`.
+- `DATABASE_URL`: connection string da role `dt_agent_rw` no serviço FastAPI.
+- GitHub Actions: cadastrar o secret `DT_AGENT_DATABASE_URL` com a connection string da role `dt_agent_rw`; os workflows mapeiam esse secret para a variável de execução `DATABASE_URL`. Não manter fallback para o secret genérico `DATABASE_URL`.
 - `ADMIN_DATABASE_URL`: connection string direta (não pooled) da role `dt_admin_api`; o contexto RLS usa variável de sessão e precisa persistir entre commits da requisição.
 - `NEON_AUTH_BASE_URL`: Auth URL da branch ativa.
 - `NEON_AUTH_JWKS_URL`: URL JWKS da mesma branch.
