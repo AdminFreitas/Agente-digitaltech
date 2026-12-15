@@ -11,13 +11,15 @@ from config.database import SessionLocal
 from social.radar_publishers import publicar_facebook, publicar_instagram, publicar_linkedin
 
 PLATAFORMAS = ("linkedin", "instagram", "facebook")
+RADAR_PUBLIC_URL = "https://digitaltech.digital/radar-tech"
 
 
 def _pendentes(db, limite: int) -> list[dict[str, Any]]:
     rows = db.execute(text("""
         SELECT ru.id, ru.topic, ru.title, ru.resumo, ru.descricao, ru.classificacao,
                ru.evidencias, ru.fontes, ru.data_atualizacao, ru.indicadores,
-               COALESCE((ru.evidencias->0->>'imagem_url'), '') AS imagem_url
+               COALESCE((ru.evidencias->0->>'imagem_url'), '') AS imagem_url,
+               :public_url AS url
         FROM radar_updates ru
         WHERE ru.status = 'aprovado'
           AND COALESCE(ru.verificacao_factual->>'estado', '') = 'ok'
@@ -26,7 +28,7 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
           AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(ru.fontes) AS f(url))
         ORDER BY ru.data_atualizacao ASC
         LIMIT :limite
-    """), {"limite": limite}).mappings().all()
+    """), {"limite": limite, "public_url": RADAR_PUBLIC_URL}).mappings().all()
     return [dict(row) for row in rows]
 
 
@@ -37,7 +39,11 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
         if SessionLocal is None:
             raise RuntimeError("DATABASE_URL não configurado")
         db = SessionLocal()
-    publishers = publishers or {"linkedin": publicar_linkedin, "instagram": publicar_instagram, "facebook": publicar_facebook}
+    publishers = publishers or {
+        "linkedin": publicar_linkedin,
+        "instagram": publicar_instagram,
+        "facebook": publicar_facebook,
+    }
     resultado = {platform: [] for platform in PLATAFORMAS}
     try:
         for row in _pendentes(db, limite):
