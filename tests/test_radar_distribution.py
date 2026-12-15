@@ -1,0 +1,117 @@
+import unittest
+from unittest.mock import Mock
+
+from social.radar_distribution import distribuir_radar
+from social.radar_publishers import ResultadoPublicacaoIndeterminado
+
+
+class FakeResult:
+    def __init__(self, rows=None, scalar=None):
+        self.rows = rows or []
+        self.scalar_value = scalar
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+    def scalar(self):
+        return self.scalar_value
+
+
+class FakeDB:
+    def __init__(self, imagem_url="https://cdn.example.test/radar.png"):
+        self.calls = []
+        self.next_id = 1
+        self.commits = 0
+        self.imagem_url = imagem_url
+
+    def execute(self, statement, params=None):
+        query = str(statement)
+        params = params or {}
+        self.calls.append((query, dict(params)))
+        if "SELECT ru.id" in query:
+            return FakeResult(rows=[{
+                "id": 7,
+                "topic": "developer tools",
+                "title": "Sinal tecnológico",
+                "resumo": "Resumo com evidências reais.",
+                "descricao": "Análise.",
+                "classificacao": "tendencia_identificada",
+                "evidencias": [{"url": "https://source.example.test", "imagem_url": self.imagem_url}],
+                "fontes": ["https://source.example.test"],
+                "data_atualizacao": None,
+                "indicadores": {},
+                "imagem_url": self.imagem_url,
+            }])
+        if "INSERT INTO radar_social_publications" in query:
+            value = self.next_id
+            self.next_id += 1
+            return FakeResult(scalar=value)
+        if "RETURNING id" in query:
+            return FakeResult(scalar=None)
+        return FakeResult()
+
+    def commit(self):
+        self.commits += 1
+
+    def close(self):
+        pass
+
+
+class RadarDistributionTests(unittest.TestCase):
+    def test_url_publica_e_external_url_sao_persistidas_sem_erro_de_mapeamento(self):
+        db = FakeDB()
+        publishers = {
+            platform: Mock(return_value={
+                "external_id": platform + "-post",
+                "external_url": "https://social.example.test/" + platform,
+            })
+            for platform in ("linkedin", "instagram", "facebook")
+        }
+
+        result = distribuir_radar(db=db, publishers=publishers)
+
+        for platform in publishers:
+            self.assertTrue(result[platform][0]["ok"])
+            self.assertEqual(
+                publishers[platform].call_args.args[0]["url"],
+                "https://digitaltech.digital/radar-tech/7",
+            )
+        success_updates = [
+            params for query, params in db.calls
+            if "SET status='published'" in query
+        ]
+        self.assertEqual(len(success_updates), 3)
+        self.assertTrue(all(params["external_url"].startswith("https://social.example.test/") for params in success_updates))
+
+    def test_instagram_sem_imagem_fica_em_erro_permanente_sem_tentar_publicar(self):
+        db = FakeDB(imagem_url="")
+        publishers = {
+            platform: Mock(return_value={"external_id": "id", "external_url": "https://social.example.test/post"})
+            for platform in ("linkedin", "instagram", "facebook")
+        }
+
+        result = distribuir_radar(db=db, publishers=publishers)
+
+        publishers["instagram"].assert_not_called()
+        self.assertFalse(result["instagram"][0]["ok"])
+        self.assertTrue(any("SET status=:status" in query and params.get("status") == "permanent_error" for query, params in db.calls))
+
+    def test_resultado_indeterminado_nao_fica_retentavel_automaticamente(self):
+        db = FakeDB()
+        publishers = {
+            "linkedin": Mock(side_effect=ResultadoPublicacaoIndeterminado("resposta perdida")),
+            "instagram": Mock(return_value={"external_id": "ig", "external_url": "https://social.example.test/ig"}),
+            "facebook": Mock(return_value={"external_id": "fb", "external_url": "https://social.example.test/fb"}),
+        }
+
+        result = distribuir_radar(db=db, publishers=publishers)
+
+        self.assertFalse(result["linkedin"][0]["ok"])
+        self.assertTrue(any("SET status=:status" in query and params.get("status") == "permanent_error" for query, params in db.calls))
+
+
+if __name__ == "__main__":
+    unittest.main()

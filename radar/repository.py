@@ -20,9 +20,20 @@ class RadarRepository:
             INSERT INTO radar_signals
               (topic, title, summary, source_type, source_name, source_url,
                external_id, observed_at, period_start, period_end, metrics, raw)
-            VALUES (:topic, :title, :summary, :source_type, :source_name,
-                    :source_url, :external_id, :observed_at, :period_start,
-                    :period_end, CAST(:metrics AS JSONB), CAST(:raw AS JSONB))
+            SELECT :topic, :title, :summary, :source_type, :source_name,
+                   :source_url, :external_id, :observed_at, :period_start,
+                   :period_end, CAST(:metrics AS JSONB), CAST(:raw AS JSONB)
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM radar_signals existing
+                WHERE existing.source_type = :source_type
+                  AND (
+                    (NULLIF(:external_id, '') IS NOT NULL AND existing.external_id = :external_id)
+                    OR
+                    (NULLIF(:external_id, '') IS NULL AND existing.source_url = :source_url)
+                  )
+            )
+            ON CONFLICT DO NOTHING
         """), {
             "topic": sinal.topic, "title": sinal.title, "summary": sinal.summary,
             "source_type": sinal.source_type, "source_name": sinal.source_name,

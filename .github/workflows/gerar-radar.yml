@@ -29,6 +29,7 @@ env:
   INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
   INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
   META_GRAPH_API_VERSION: "v27.0"
+  DIGITALTECH_BASE_URL: "https://digitaltech.digital"
 
 jobs:
   radar:
@@ -42,8 +43,6 @@ jobs:
           cache: pip
       - name: Instalar dependências
         run: pip install -r requirements.txt
-      - name: Aplicar migração do Radar
-        run: python scripts/aplicar_migracao_radar.py
       - name: Executar Radar Tech
         run: python scripts/rodar_radar.py
       - name: Distribuir atualizações aprovadas

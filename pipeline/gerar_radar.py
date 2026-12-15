@@ -8,7 +8,7 @@ from typing import Any
 from config.database import SessionLocal
 from agents import editor, revisor
 from services.llm_service import gerar_texto_com_metadados
-from services.source_extractor import extrair_conteudo_fonte
+from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 from radar.analysis import avaliar_tendencia
 from radar.config import RADAR_LOOKBACK_DAYS, RADAR_TIMEZONE, RADAR_UPDATES_PER_DAY
 from radar.models import RadarSignal, RadarUpdate
@@ -96,6 +96,7 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
         extraido = extrair_conteudo_fonte(sinal.source_url)
         if not extraido.get("fonte_extraida") or not extraido.get("conteudo_fonte"):
             continue
+        imagem = extrair_og_image_segura(sinal.source_url)
         evidencias.append({
             "url": sinal.source_url,
             "titulo": sinal.title,
@@ -104,6 +105,7 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
             "source_type": sinal.source_type,
             "metrics": sinal.metrics,
             **extraido,
+            **imagem,
         })
     return evidencias
 
