@@ -61,8 +61,9 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
             evidencias.extend({
                 "tipo": "imagem_item_visual", "titulo": imagem["produto"], "produto": imagem["produto"],
                 "imagem_url": imagem["imagem_url"], "imagem_alt": imagem["imagem_alt"],
-                "imagem_fonte": imagem["imagem_fonte"], "imagem_credito_url": imagem["imagem_credito_url"],
-                "imagem_licenca": imagem["imagem_licenca"],
+                "imagem_fonte": imagem["imagem_fonte"], "imagem_autor": imagem["imagem_autor"],
+                "imagem_credito_url": imagem["imagem_credito_url"], "imagem_licenca": imagem["imagem_licenca"],
+                "imagem_licenca_url": imagem["imagem_licenca_url"],
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
