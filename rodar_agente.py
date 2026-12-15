@@ -46,7 +46,9 @@ CATEGORIAS_ARTIGOS = [
     "Cloud e DevOps",
     "Desenvolvimento Web",
     "Engenharia de Software",
-    "Hardware",
+    # Lançamentos de hardware, gadgets e modelos de dispositivos são pauta do Radar Tech.
+    # A categoria Hardware sai da seleção automática de artigos evergreen para evitar
+    # que notícias/comparativos de produtos sejam publicados no blog de artigos.
     "Open Source",
     "Carreira",
 ]
