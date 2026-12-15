@@ -32,6 +32,8 @@ class FakeDB:
         params = params or {}
         self.calls.append((query, dict(params)))
         if "SELECT ru.id" in query:
+            if not self.imagem_url:
+                return FakeResult(rows=[])
             return FakeResult(rows=[{
                 "id": 7,
                 "topic": "developer tools",
@@ -39,7 +41,8 @@ class FakeDB:
                 "resumo": "Resumo com evidências reais.",
                 "descricao": "Análise.",
                 "classificacao": "tendencia_identificada",
-                "evidencias": [{"url": "https://source.example.test", "imagem_url": self.imagem_url}],
+                "evidencias": [{"tipo": "imagem_item_visual", "produto": "Acme Tool",
+                                "url": None, "imagem_url": self.imagem_url}],
                 "fontes": ["https://source.example.test"],
                 "data_atualizacao": None,
                 "indicadores": {},
@@ -86,7 +89,7 @@ class RadarDistributionTests(unittest.TestCase):
         self.assertEqual(len(success_updates), 3)
         self.assertTrue(all(params["external_url"].startswith("https://social.example.test/") for params in success_updates))
 
-    def test_instagram_sem_imagem_fica_em_erro_permanente_sem_tentar_publicar(self):
+    def test_atualizacao_sem_imagem_especifica_nao_entra_na_fila_social(self):
         db = FakeDB(imagem_url="")
         publishers = {
             platform: Mock(return_value={"external_id": "id", "external_url": "https://social.example.test/post"})
@@ -95,9 +98,11 @@ class RadarDistributionTests(unittest.TestCase):
 
         result = distribuir_radar(db=db, publishers=publishers)
 
-        publishers["instagram"].assert_not_called()
-        self.assertFalse(result["instagram"][0]["ok"])
-        self.assertTrue(any("SET status=:status" in query and params.get("status") == "permanent_error" for query, params in db.calls))
+        for publisher in publishers.values():
+            publisher.assert_not_called()
+        self.assertEqual(result["linkedin"], [])
+        self.assertEqual(result["instagram"], [])
+        self.assertEqual(result["facebook"], [])
 
     def test_resultado_indeterminado_nao_fica_retentavel_automaticamente(self):
         db = FakeDB()
