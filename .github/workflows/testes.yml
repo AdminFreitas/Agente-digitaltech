@@ -1,6 +1,7 @@
 name: Testes do Agente DigitalTech
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
