@@ -25,6 +25,15 @@ class DashboardNoDemoDataTests(unittest.TestCase):
         self.assertIn("Integrações ainda não configuradas", google_module)
         self.assertNotIn("Sincronizado com APIs do Google com sucesso!", google_module)
 
+    def test_social_module_does_not_show_simulated_reach_or_scheduled_posts(self):
+        start = HTML.index("function renderSocialModule")
+        end = HTML.index("function initSocialChart", start)
+        social_module = HTML[start:end]
+        for value in ("32.4k", "6.2%", "+840", "Agendado", "Dicas de produtividade"):
+            self.assertNotIn(value, social_module)
+        self.assertIn("Validação de credenciais pendente", social_module)
+        self.assertIn("Pinterest, X e TikTok", social_module)
+
     def test_operational_demo_users_comments_social_and_notifications_are_removed(self):
         self.assertIn("operational:{users:[],comments:[],social:[]}", HTML)
         self.assertIn("const realtimeNotifications=[];", HTML)
