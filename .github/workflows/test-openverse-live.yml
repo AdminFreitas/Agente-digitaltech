@@ -37,8 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      OPENVERSE_PRODUCT_NAME: \${{ inputs.product_name || 'Raspberry Pi 5' }}
-      OPENVERSE_SEARCH_QUERY: \${{ inputs.search_query || 'Raspberry Pi 5 product photo' }}
+      OPENVERSE_PRODUCT_NAME: ${{ inputs.product_name || 'Raspberry Pi 5' }}
+      OPENVERSE_SEARCH_QUERY: ${{ inputs.search_query || 'Raspberry Pi 5 product photo' }}
     steps:
       - name: Baixar código da branch de validação
         uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: openverse-live-report-\${{ github.run_id }}
+          name: openverse-live-report-${{ github.run_id }}
           path: openverse-live-report.json
           if-no-files-found: warn
           retention-days: 7
