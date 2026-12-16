@@ -1,10 +1,11 @@
 """Pipeline independente do Radar Tech: sinais -> análise -> atualização aprovada."""
 from __future__ import annotations
+
 import json
-import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
 from config.database import SessionLocal
 from agents import revisor
 from services.llm_service import gerar_texto_com_metadados
@@ -17,7 +18,13 @@ from radar.repository import RadarRepository
 from radar.sources import RadarCollector
 
 
-def executar_radar(db=None, collector: RadarCollector | None = None, repository: RadarRepository | None = None, now: datetime | None = None, max_updates: int = RADAR_UPDATES_PER_DAY) -> dict[str, Any]:
+def executar_radar(
+    db=None,
+    collector: RadarCollector | None = None,
+    repository: RadarRepository | None = None,
+    now: datetime | None = None,
+    max_updates: int = RADAR_UPDATES_PER_DAY,
+) -> dict[str, Any]:
     """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
     owns_db = db is None and repository is None
     if owns_db:
@@ -30,7 +37,16 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
     por_topico: dict[str, list[RadarSignal]] = defaultdict(list)
     for sinal in coleta.signals:
         por_topico[sinal.topic].append(sinal)
-    resultado = {"coletados": len(coleta.signals), "fontes_com_erro": coleta.errors, "atualizacoes_aprovadas": 0, "atualizacoes_rejeitadas": 0, "atualizacoes_sem_imagem": 0, "topicos_sem_evidencia": 0, "ids": []}
+    resultado = {
+        "coletados": len(coleta.signals),
+        "fontes_com_erro": coleta.errors,
+        "atualizacoes_aprovadas": 0,
+        "atualizacoes_editorialmente_aprovadas": 0,
+        "atualizacoes_rejeitadas": 0,
+        "atualizacoes_sem_imagem": 0,
+        "topicos_sem_evidencia": 0,
+        "ids": [],
+    }
     try:
         historicos = {topic: repo.historico(topic) for topic in por_topico}
         for sinal in coleta.signals:
@@ -54,7 +70,6 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
             try:
                 artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
             except ValueError as exc:
-                # Uma resposta editorial inválida rejeita somente esta pauta.
                 resultado["atualizacoes_rejeitadas"] += 1
                 resultado.setdefault("avisos_editoriais", []).append({
                     "topico": topic,
@@ -62,32 +77,45 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
                 })
                 continue
             if artigo.get("aviso_visual"):
-                # Inconsistência entre corpo e item visual é falha editorial,
-                # não ausência de imagem. Não persiste nem distribui esta pauta.
                 resultado["atualizacoes_rejeitadas"] += 1
                 resultado.setdefault("avisos_editoriais", []).append({
                     "topico": topic,
                     "motivo": artigo["aviso_visual"],
                 })
                 continue
+
             try:
                 imagens = buscar_imagens_radar(artigo["itens_visuais"])
+                if len(imagens) != len(artigo["itens_visuais"]):
+                    raise RadarImageError("quantidade_de_imagens_incompleta")
             except RadarImageError as exc:
-                # A imagem é opcional para o Blog: nunca substituímos por arte
-                # genérica. A distribuição social continua exigindo imagem
-                # específica e filtra estes registros na consulta própria.
                 imagens = []
                 resultado["atualizacoes_sem_imagem"] += 1
-                resultado.setdefault("avisos_imagens", []).append(str(exc))
+                resultado.setdefault("avisos_imagens", []).append({
+                    "topico": topic,
+                    "motivo": str(exc),
+                })
+
+            imagem_pronta = (
+                bool(artigo.get("itens_visuais"))
+                and len(imagens) == len(artigo["itens_visuais"])
+            )
             evidencias.extend({
-                "tipo": "imagem_item_visual", "titulo": imagem["produto"], "produto": imagem["produto"],
-                "imagem_url": imagem["imagem_url"], "imagem_alt": imagem["imagem_alt"],
-                "imagem_fonte": imagem["imagem_fonte"], "imagem_autor": imagem["imagem_autor"],
-                "imagem_credito_url": imagem["imagem_credito_url"], "imagem_licenca": imagem["imagem_licenca"],
+                "tipo": "imagem_item_visual",
+                "titulo": imagem["produto"],
+                "produto": imagem["produto"],
+                "imagem_url": imagem["imagem_url"],
+                "imagem_alt": imagem["imagem_alt"],
+                "imagem_fonte": imagem["imagem_fonte"],
+                "imagem_autor": imagem["imagem_autor"],
+                "imagem_credito_url": imagem["imagem_credito_url"],
+                "imagem_licenca": imagem["imagem_licenca"],
                 "imagem_licenca_url": imagem["imagem_licenca_url"],
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
+            artigo["imagem_pronta"] = imagem_pronta
+
             revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
             verificacao = revisado.get("verificacao_factual", {})
             artigo["verificacao_factual"] = verificacao
@@ -95,8 +123,26 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
                 resultado["atualizacoes_rejeitadas"] += 1
                 artigo["status"] = "erro_verificacao" if verificacao.get("estado") != "ok" else "rejeitado"
             else:
-                resultado["atualizacoes_aprovadas"] += 1
-                artigo["status"] = "aprovado"
+                resultado["atualizacoes_editorialmente_aprovadas"] += 1
+                if imagem_pronta:
+                    resultado["atualizacoes_aprovadas"] += 1
+                    artigo["status"] = "aprovado"
+                    artigo["verificacao_factual"] = {
+                        **verificacao,
+                        "estado_visual": "pronto",
+                        "motivo_visual": None,
+                    }
+                else:
+                    # A revisão factual continua válida, mas o site e a fila
+                    # social só consomem status aprovado. Sem imagem completa,
+                    # o registro fica guardado como rascunho e não é publicado.
+                    artigo["status"] = "rascunho"
+                    artigo["verificacao_factual"] = {
+                        **verificacao,
+                        "estado_visual": "pendente_imagem",
+                        "motivo_visual": "imagem_especifica_ausente_ou_incompleta",
+                    }
+
             update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
             resultado["ids"].append(update_id)
         repo.commit()
@@ -116,9 +162,16 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
         if not extraido.get("fonte_extraida") or not extraido.get("conteudo_fonte"):
             continue
         imagem = extrair_og_image_segura(sinal.source_url)
-        evidencias.append({"url": sinal.source_url, "titulo": sinal.title, "resumo": sinal.summary,
-            "fonte": sinal.source_name, "source_type": sinal.source_type, "metrics": sinal.metrics,
-            **extraido, **imagem})
+        evidencias.append({
+            "url": sinal.source_url,
+            "titulo": sinal.title,
+            "resumo": sinal.summary,
+            "fonte": sinal.source_name,
+            "source_type": sinal.source_type,
+            "metrics": sinal.metrics,
+            **extraido,
+            **imagem,
+        })
     return evidencias
 
 
@@ -180,24 +233,40 @@ Evidências: {evidencias}
                 break
     if not titulo or not resumo or not corpo:
         raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
-    return {"titulo": titulo, "resumo": resumo[:120], "descricao": corpo, "itens_visuais": itens,
+    return {
+        "titulo": titulo,
+        "resumo": resumo[:120],
+        "descricao": corpo,
+        "itens_visuais": itens,
         "aviso_visual": aviso_visual,
-        "categoria": "Radar Tech", "classificacao": avaliacao.classification,
-        "justificativa_editorial": avaliacao.rationale, "fontes": [e["url"] for e in evidencias],
-        "periodo_analisado": {"inicio": min(e.period_start for e in sinais).isoformat(),
-            "fim": max(e.period_end for e in sinais).isoformat()},
-        "indicadores": avaliacao.dimensions, "limitacoes": avaliacao.limitations}
+        "categoria": "Radar Tech",
+        "classificacao": avaliacao.classification,
+        "justificativa_editorial": avaliacao.rationale,
+        "fontes": [e["url"] for e in evidencias],
+        "periodo_analisado": {
+            "inicio": min(e.period_start for e in sinais).isoformat(),
+            "fim": max(e.period_end for e in sinais).isoformat(),
+        },
+        "indicadores": avaliacao.dimensions,
+        "limitacoes": avaliacao.limitations,
+    }
 
 
 def _montar_modelo_update(artigo, topic, avaliacao, agora) -> RadarUpdate:
-    return RadarUpdate(topic=topic, title=artigo.get("titulo", ""), resumo=artigo.get("resumo", ""),
+    return RadarUpdate(
+        topic=topic,
+        title=artigo.get("titulo", ""),
+        resumo=artigo.get("resumo", ""),
         descricao=artigo.get("conteudo_markdown", artigo.get("descricao", "")),
         categoria=artigo.get("categoria", "Radar Tech"),
         classificacao=artigo.get("classificacao", avaliacao.classification),
         justificativa_editorial=artigo.get("justificativa_editorial", avaliacao.rationale),
-        evidencias=artigo.get("evidencias", []), fontes=artigo.get("fontes", []),
-        data_atualizacao=agora, periodo_analisado=artigo.get("periodo_analisado", {}),
+        evidencias=artigo.get("evidencias", []),
+        fontes=artigo.get("fontes", []),
+        data_atualizacao=agora,
+        periodo_analisado=artigo.get("periodo_analisado", {}),
         indicadores=artigo.get("indicadores", avaliacao.dimensions),
         limitacoes=artigo.get("limitacoes", avaliacao.limitations),
         verificacao_factual=artigo.get("verificacao_factual", {}),
-        status=artigo.get("status", "rascunho"))
+        status=artigo.get("status", "rascunho"),
+    )
