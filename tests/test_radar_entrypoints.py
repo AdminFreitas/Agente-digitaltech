@@ -11,7 +11,7 @@ class RadarEntrypointTests(unittest.TestCase):
         fake_social = types.ModuleType("social")
         fake_social.__path__ = []
         fake_distribution = types.ModuleType("social.radar_distribution")
-        fake_distribution.distribuir_radar = lambda: {"ok": True}
+        fake_distribution.distribuir_radar = lambda **kwargs: {"ok": True}
         fake_social.radar_distribution = fake_distribution
 
         script = Path(__file__).resolve().parents[1] / "scripts" / "rodar_distribuicao_radar.py"
@@ -19,7 +19,7 @@ class RadarEntrypointTests(unittest.TestCase):
         with patch.dict(sys.modules, {
             "social": fake_social,
             "social.radar_distribution": fake_distribution,
-        }), patch("builtins.print"):
+        }), patch("builtins.print"), patch.object(sys, "argv", [str(script)]):
             runpy.run_path(str(script), run_name="__main__")
         self.assertIn(project_root, sys.path)
 
