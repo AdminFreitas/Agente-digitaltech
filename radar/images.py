@@ -131,6 +131,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             }
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
+            if cobertura == len(tokens):
+                return imagem
             if melhor is None or pontuacao > melhor[0]:
                 melhor = (pontuacao, imagem)
 
