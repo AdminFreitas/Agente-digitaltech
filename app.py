@@ -17,7 +17,8 @@ import re
 import unicodedata
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
-from security.api_auth import validar_api_key\nfrom radar.repository import RadarRepository
+from security.api_auth import validar_api_key
+from radar.repository import RadarRepository
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
