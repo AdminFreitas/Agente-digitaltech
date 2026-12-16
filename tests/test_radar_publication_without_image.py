@@ -99,6 +99,10 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         self.assertIsNotNone(repository.saved_update)
         self.assertEqual(repository.saved_update.categoria, "Radar Tech")
         self.assertEqual(repository.saved_update.status, "aprovado")
+        self.assertEqual(
+            repository.saved_update.verificacao_factual["estado_visual"],
+            "pendente_imagem",
+        )
         self.assertEqual(repository.saved_update.evidencias, source_evidence)
         self.assertFalse(any(
             item.get("tipo") == "imagem_item_visual"
