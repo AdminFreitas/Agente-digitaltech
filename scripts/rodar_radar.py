@@ -11,4 +11,4 @@ from pipeline.gerar_radar import executar_radar
 
 if __name__ == "__main__":
     resultado = executar_radar()
-    print(json.dumps(resultado, ensure_ascii=False, default=str))
+    print(json.dumps(resultado, ensure_ascii=False, default=str, indent=2))
