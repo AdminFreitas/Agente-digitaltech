@@ -223,11 +223,14 @@ GRANT EXECUTE ON FUNCTION public.dt_register_subscriber(text,text,text,boolean,b
 -- Agente: escrita operacional somente nas tabelas usadas pelos pipelines.
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.artigos, public.noticias, public.categorias, public.autores,
-  public.imagens, public.tags, public.noticia_tags, public.radar_signals,
-  public.radar_updates, public.radar_social_publications, public.social_redes,
+  public.imagens, public.tags, public.noticia_tags, public.social_redes,
   public.social_publicacoes, public.linkedin_shares, public.analytics,
   public.configuracoes, public.logs, public.newsletter_envios
 TO dt_agent_rw;
+
+-- Radar: preservar o menor privilégio já estabelecido nas migrations 003/004.
+GRANT SELECT, INSERT ON public.radar_signals, public.radar_updates TO dt_agent_rw;
+GRANT SELECT, INSERT, UPDATE ON public.radar_social_publications TO dt_agent_rw;
 GRANT USAGE, SELECT ON SEQUENCE
   public.artigos_id_seq, public.noticias_id_seq, public.categorias_id_seq,
   public.autores_id_seq, public.imagens_id_seq, public.tags_id_seq,
@@ -359,9 +362,33 @@ CREATE POLICY dt_admin_editor_all ON public.imagens
 DROP POLICY IF EXISTS dt_site_read_approved ON public.radar_updates;
 CREATE POLICY dt_site_read_approved ON public.radar_updates
   FOR SELECT TO dt_site_read USING (status = 'aprovado');
+
 DROP POLICY IF EXISTS dt_agent_all ON public.radar_updates;
-CREATE POLICY dt_agent_all ON public.radar_updates
-  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_agent_select ON public.radar_updates;
+DROP POLICY IF EXISTS dt_agent_insert ON public.radar_updates;
+CREATE POLICY dt_agent_select ON public.radar_updates
+  FOR SELECT TO dt_agent_rw USING (true);
+CREATE POLICY dt_agent_insert ON public.radar_updates
+  FOR INSERT TO dt_agent_rw
+  WITH CHECK (
+    status <> 'aprovado'
+    OR (
+      COALESCE(verificacao_factual->>'estado', '') = 'ok'
+      AND COALESCE(verificacao_factual->>'aprovada', 'false') = 'true'
+      AND CASE
+        WHEN jsonb_typeof(COALESCE(evidencias, '[]'::jsonb)) = 'array'
+        THEN jsonb_array_length(COALESCE(evidencias, '[]'::jsonb)) > 0
+        ELSE false
+      END
+      AND CASE
+        WHEN jsonb_typeof(COALESCE(fontes, '[]'::jsonb)) = 'array'
+        THEN jsonb_array_length(COALESCE(fontes, '[]'::jsonb)) > 0
+        ELSE false
+      END
+      AND NULLIF(BTRIM(title), '') IS NOT NULL
+      AND NULLIF(BTRIM(resumo), '') IS NOT NULL
+    )
+  );
 DROP POLICY IF EXISTS dt_admin_editor_all ON public.radar_updates;
 CREATE POLICY dt_admin_editor_all ON public.radar_updates
   FOR ALL TO dt_admin_api
@@ -369,15 +396,26 @@ CREATE POLICY dt_admin_editor_all ON public.radar_updates
   WITH CHECK (public.dt_is_editor_or_admin());
 
 DROP POLICY IF EXISTS dt_agent_all ON public.radar_signals;
-CREATE POLICY dt_agent_all ON public.radar_signals
-  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_agent_select ON public.radar_signals;
+DROP POLICY IF EXISTS dt_agent_insert ON public.radar_signals;
+CREATE POLICY dt_agent_select ON public.radar_signals
+  FOR SELECT TO dt_agent_rw USING (true);
+CREATE POLICY dt_agent_insert ON public.radar_signals
+  FOR INSERT TO dt_agent_rw WITH CHECK (true);
 DROP POLICY IF EXISTS dt_admin_read ON public.radar_signals;
 CREATE POLICY dt_admin_read ON public.radar_signals
   FOR SELECT TO dt_admin_api USING (public.dt_is_editor_or_admin());
 
 DROP POLICY IF EXISTS dt_agent_all ON public.radar_social_publications;
-CREATE POLICY dt_agent_all ON public.radar_social_publications
-  FOR ALL TO dt_agent_rw USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS dt_agent_select ON public.radar_social_publications;
+DROP POLICY IF EXISTS dt_agent_insert ON public.radar_social_publications;
+DROP POLICY IF EXISTS dt_agent_update ON public.radar_social_publications;
+CREATE POLICY dt_agent_select ON public.radar_social_publications
+  FOR SELECT TO dt_agent_rw USING (true);
+CREATE POLICY dt_agent_insert ON public.radar_social_publications
+  FOR INSERT TO dt_agent_rw WITH CHECK (true);
+CREATE POLICY dt_agent_update ON public.radar_social_publications
+  FOR UPDATE TO dt_agent_rw USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS dt_admin_read ON public.radar_social_publications;
 CREATE POLICY dt_admin_read ON public.radar_social_publications
   FOR SELECT TO dt_admin_api USING (public.dt_is_editor_or_admin());
