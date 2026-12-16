@@ -1,4 +1,4 @@
-"""Imagens editoriais do Radar Tech, com busca específica por item visual.
+"Imagens editoriais do Radar Tech, com busca específica por item visual.
 
 Este módulo é exclusivo do Radar Tech. Não altera o serviço de imagens dos
 artigos/notícias. Usa a API pública e gratuita do Openverse; não usa geração
@@ -6,8 +6,10 @@ de imagem nem chaves de serviços pagos.
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
+import time
 import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
@@ -16,6 +18,8 @@ import requests
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
+REQUEST_ATTEMPTS = 2
+RETRY_DELAY_SECONDS = 0.5
 MAX_VISUAL_ITEMS = 8
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
@@ -23,6 +27,8 @@ STOPWORDS = {
     "celular", "smartphone", "produto", "foto", "imagem", "oficial",
     "the", "and", "for", "with", "photo", "image",
 }
+
+logger = logging.getLogger(__name__)
 
 
 class RadarImageError(ValueError):
@@ -71,6 +77,55 @@ def _https_publica(value: Any) -> str | None:
     return value.strip()
 
 
+def _status_http(exc: Exception) -> int | None:
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def _erro_repetivel(exc: Exception) -> bool:
+    if isinstance(exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
+        return True
+    status = _status_http(exc)
+    if status == 429 or (status is not None and 500 <= status <= 599):
+        return True
+    # Resposta temporariamente truncada/inválida: uma nova tentativa pode recuperá-la.
+    return isinstance(exc, ValueError)
+
+
+def _consultar_openverse(termo: str, http_get) -> list[dict[str, Any]]:
+    """Consulta o Openverse com retry limitado e diagnóstico sem dados sensíveis."""
+    for tentativa in range(1, REQUEST_ATTEMPTS + 1):
+        inicio = time.monotonic()
+        try:
+            response = http_get(
+                OPENVERSE_API,
+                params={"q": termo, "page_size": 40, "mature": "false"},
+                headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0"},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+                raise ValueError("resposta_openverse_formato_invalido")
+            return payload["results"]
+        except Exception as exc:
+            status = _status_http(exc)
+            duracao_ms = round((time.monotonic() - inicio) * 1000)
+            logger.warning(
+                "Falha na consulta Openverse: tipo=%s status_http=%s tentativa=%s/%s duracao_ms=%s",
+                type(exc).__name__,
+                status if status is not None else "indisponivel",
+                tentativa,
+                REQUEST_ATTEMPTS,
+                duracao_ms,
+            )
+            if tentativa >= REQUEST_ATTEMPTS or not _erro_repetivel(exc):
+                raise
+            time.sleep(RETRY_DELAY_SECONDS * tentativa)
+    raise RuntimeError("fluxo_de_retry_openverse_invalido")
+
+
 def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
@@ -85,19 +140,11 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
 
     for termo in consultas:
         try:
-            response = http_get(
-                OPENVERSE_API,
-                params={"q": termo, "page_size": 40, "mature": "false"},
-                headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0"},
-                timeout=TIMEOUT,
-            )
-            response.raise_for_status()
-            payload = response.json()
+            results = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
             continue
 
-        results = payload.get("results", []) if isinstance(payload, dict) else []
         for item in results:
             if not isinstance(item, dict):
                 continue
