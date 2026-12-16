@@ -377,13 +377,16 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     # majoritariamente em inglês e perder pautas tecnicamente equivalentes.
     from urllib.parse import quote_plus
     consulta_google = " OR ".join(f'"{termo}"' for termo in termos[:12])
-    feeds_consulta = [(url, False) for url in FEEDS_NOTICIAS_TECH]
+    # A busca temática vem primeiro para que feeds globais volumosos não
+    # ocupem o limite de evidências antes de resultados alinhados ao tema.
+    feeds_consulta = []
     if consulta_google:
         url_google_news = (
             "https://news.google.com/rss/search?q=" + quote_plus(consulta_google)
             + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
         )
         feeds_consulta.append((url_google_news, True))
+    feeds_consulta.extend((url, False) for url in FEEDS_NOTICIAS_TECH)
 
     for url_feed, busca_especializada in feeds_consulta:
         try:
