@@ -129,7 +129,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
             link="https://example.com/feed-fallback",
         )
 
-        def parse_por_url(url):
+        def parse_por_url(url, _feedparser=None):
             if "news.google.com/rss/search" in url:
                 raise RuntimeError("Google News indisponível")
             if "techcrunch.com" in url:
