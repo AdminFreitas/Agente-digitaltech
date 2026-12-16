@@ -210,7 +210,7 @@ class RadarImagesTests(unittest.TestCase):
             with self.assertRaisesRegex(RadarImageError, "servico_de_imagens_indisponivel"):
                 buscar_imagem_item("Device X100", "Device X100", fake_get)
 
-        self.assertEqual(len(calls), 4)  # duas tentativas para cada uma das duas consultas
+        self.assertEqual(len(calls), 2)  # duas tentativas; consulta duplicada é eliminada
         logs = " ".join(captured.output)
         self.assertIn("HTTPError", logs)
         self.assertNotIn("Device X100", logs)
