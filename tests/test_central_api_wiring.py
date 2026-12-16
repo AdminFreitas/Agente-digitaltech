@@ -13,6 +13,7 @@ class CentralApiWiringTests(unittest.TestCase):
     def test_panel_contract_routes_are_mounted_on_main_app(self):
         expected = {
             ("/api/me", "GET"),
+            ("/index_integration.js", "GET"),
             ("/api/conteudos", "GET"),
             ("/api/conteudos", "POST"),
             ("/api/dashboard", "GET"),
