@@ -2,7 +2,7 @@
 
 Este módulo é exclusivo do Radar Tech. Não altera o serviço de imagens dos
 artigos/notícias. Usa a API pública e gratuita do Openverse; não usa geração
-de imagem nem chaves de serviços pagos.
+de imagem nem chaves de serviços pagos. Se o Openverse falhar, consulta o Wikimedia Commons e valida licença/atribuição.
 """
 from __future__ import annotations
 
@@ -36,6 +36,9 @@ def _normalizar_texto(value: str) -> str:
 
 def _tokens(value: str) -> set[str]:
     texto = _normalizar_texto(value)
+    # Separa letras e números em identificadores como Pi5, S26 e iPhone16.
+    texto = re.sub(r"([a-z])([0-9])", r"\1 \2", texto)
+    texto = re.sub(r"([0-9])([a-z])", r"\1 \2", texto)
     return {
         token
         for token in re.findall(r"[\w]+", texto, flags=re.UNICODE)
@@ -69,6 +72,98 @@ def _https_publica(value: Any) -> str | None:
     except ValueError:
         return None
     return value.strip()
+
+
+def _licenca_commons(value: Any) -> str | None:
+    texto = _normalizar_texto(str(value or ""))
+    if "noncommercial" in texto or "-nc" in texto:
+        return None
+    if "cc0" in texto or "public domain" in texto or texto in {"pdm", "pd"}:
+        return "cc0" if "cc0" in texto else "pdm"
+    if "by-sa" in texto or "attribution share alike" in texto:
+        return "by-sa"
+    if "by-nd" in texto or "attribution no derivatives" in texto:
+        return "by-nd"
+    if "cc by" in texto or texto.startswith("by "):
+        return "by"
+    return None
+
+
+def _texto_metadata(value: Any) -> str:
+    bruto = str(value or "")
+    bruto = re.sub(r"<[^>]+>", " ", bruto)
+    return " ".join(unicodedata.normalize("NFKC", bruto).split())
+
+
+def _buscar_imagem_commons(
+    nome: str,
+    consultas: list[str],
+    http_get=requests.get,
+) -> dict[str, str] | None:
+    """Fallback gratuito do Wikimedia Commons, com licença e crédito explícitos."""
+    tokens = _tokens(nome)
+    for termo in consultas:
+        try:
+            response = http_get(
+                "https://commons.wikimedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "format": "json",
+                    "generator": "search",
+                    "gsrsearch": f"filetype:bitmap {termo}",
+                    "gsrnamespace": 6,
+                    "gsrlimit": 40,
+                    "prop": "imageinfo",
+                    "iiprop": "url|extmetadata",
+                    "iiurlwidth": 1200,
+                },
+                headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0 (image search)"},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception:
+            continue
+
+        pages = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
+        for page in pages.values() if isinstance(pages, dict) else []:
+            if not isinstance(page, dict):
+                continue
+            info_list = page.get("imageinfo") or []
+            if not info_list or not isinstance(info_list[0], dict):
+                continue
+            info = info_list[0]
+            metadata = info.get("extmetadata") or {}
+            titulo = _texto_metadata(page.get("title", "").removeprefix("File:"))
+            descricao = _texto_metadata(
+                (metadata.get("ImageDescription") or {}).get("value")
+                or (metadata.get("ObjectName") or {}).get("value")
+                or ""
+            )
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(titulo + " " + descricao))
+            if not corresponde:
+                continue
+
+            licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
+            if licenca not in LICENCAS_PERMITIDAS:
+                continue
+            image_url = _https_publica(info.get("thumburl") or info.get("url"))
+            if not image_url:
+                continue
+            credito_url = _https_publica(info.get("descriptionurl"))
+            licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
+            autor = _texto_metadata((metadata.get("Artist") or {}).get("value")) or "Autor não informado"
+            return {
+                "produto": nome,
+                "imagem_url": image_url,
+                "imagem_alt": (descricao or titulo or nome)[:300],
+                "imagem_fonte": "Wikimedia Commons",
+                "imagem_autor": autor[:180],
+                "imagem_credito_url": credito_url or "https://commons.wikimedia.org/",
+                "imagem_licenca": licenca,
+                "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+            }
+    return None
 
 
 def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[str, str]:
@@ -138,8 +233,12 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
 
     if melhor is not None:
         return melhor[1]
+
+    commons = _buscar_imagem_commons(nome, consultas, http_get=http_get)
+    if commons is not None:
+        return commons
     if erro_servico is not None:
-        raise RadarImageError("servico_de_imagens_indisponivel") from erro_servico
+        raise RadarImageError("servicos_de_imagens_indisponiveis") from erro_servico
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 

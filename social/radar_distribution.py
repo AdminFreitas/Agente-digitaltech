@@ -20,7 +20,7 @@ PLATAFORMAS = ("linkedin", "instagram", "facebook")
 DIGITALTECH_BASE_URL = os.getenv("DIGITALTECH_BASE_URL", "https://digitaltech.digital").rstrip("/")
 
 
-def _pendentes(db, limite: int) -> list[dict[str, Any]]:
+def _pendentes(db, limite: int, radar_update_id: int | None = None) -> list[dict[str, Any]]:
     rows = db.execute(text("""
         SELECT ru.id, ru.topic, ru.title, ru.resumo, ru.descricao, ru.classificacao,
                ru.evidencias, ru.fontes, ru.data_atualizacao, ru.indicadores,
@@ -33,7 +33,8 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
                    LIMIT 1
                ), '') AS imagem_url
         FROM radar_updates ru
-        WHERE ru.status = 'aprovado'
+        WHERE (:radar_update_id IS NULL OR ru.id = :radar_update_id)
+          AND ru.status = 'aprovado'
           AND COALESCE(ru.verificacao_factual->>'estado', '') = 'ok'
           AND COALESCE(ru.verificacao_factual->>'estado_visual', 'pronto') = 'pronto'
           AND COALESCE(ru.verificacao_factual->>'aprovada', 'false') = 'true'
@@ -50,7 +51,7 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
           )
         ORDER BY ru.data_atualizacao ASC
         LIMIT :limite
-    """), {"limite": limite}).mappings().all()
+    """), {"limite": limite, "radar_update_id": radar_update_id}).mappings().all()
     return [dict(row) for row in rows]
 
 
@@ -63,8 +64,13 @@ def _atualizar_falha(db, publication_id: int, status: str, mensagem: str) -> Non
     db.commit()
 
 
-def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] | None = None) -> dict[str, Any]:
+def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] | None = None, platforms: tuple[str, ...] | None = None, radar_update_id: int | None = None) -> dict[str, Any]:
     """Publica atualizações aprovadas e evita repetir publicações de resultado incerto."""
+    plataformas = tuple(platforms) if platforms is not None else PLATAFORMAS
+    if not plataformas or len(set(plataformas)) != len(plataformas) or any(p not in PLATAFORMAS for p in plataformas):
+        raise ValueError("Plataformas inválidas para distribuição do Radar")
+    if radar_update_id is not None and int(radar_update_id) <= 0:
+        raise ValueError("radar_update_id deve ser positivo")
     owns_db = db is None
     if owns_db:
         if SessionLocal is None:
@@ -77,14 +83,14 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
     }
     resultado = {platform: [] for platform in PLATAFORMAS}
     try:
-        for row in _pendentes(db, max(1, min(int(limite), 20))):
+        for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
             correlation_id = uuid.uuid4().hex
             update = {**row, "url": DIGITALTECH_BASE_URL + "/radar-tech/" + str(row["id"])}
             for key in ("evidencias", "fontes", "indicadores"):
                 if isinstance(update.get(key), str):
                     update[key] = json.loads(update[key])
 
-            for platform in PLATAFORMAS:
+            for platform in plataformas:
                 reserved = db.execute(text("""
                     UPDATE radar_social_publications
                     SET status='reserved', attempts=attempts + 1, correlation_id=:correlation_id,
