@@ -199,17 +199,16 @@ def _obter_conteudo_artigo(artigo: dict) -> str:
 
 
 def _montar_prompt_verificacao(artigo: dict) -> str:
-    fontes = "\\n".join(
+    fontes = "\n".join(
         f"- URLs válidas: {e.get('url')}, {e.get('url_canonica_fonte')}; Conteúdo: {e.get('conteudo_fonte')}"
         for e in artigo.get("evidencias", [])
         if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
     )
     conteudo = _obter_conteudo_artigo(artigo)
     return f"""Verifique o artigo abaixo contra as fontes fornecidas.
-Responda somente JSON com {{\\"afirmacoes\\": [{{\\"texto\\": \\"...\\", \\"suportada\\": true, \\"fonte\\": \\"...\\"}}]}}.
+Responda somente JSON com {{\"afirmacoes\": [{{\"texto\": \"...\", \"suportada\": true, \"fonte\": \"...\"}}]}}.
 Não use conhecimento externo e não invente correções.
-FONTES:\\n{fontes}\\nARTIGO:\\n{conteudo}"""
-
+FONTES:\n{fontes}\nARTIGO:\n{conteudo}"""
 
 def _montar_prompt_revisao(texto: str, briefing: dict | None = None, verificacao: dict | None = None) -> str:
     """
