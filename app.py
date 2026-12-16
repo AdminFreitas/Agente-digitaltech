@@ -237,6 +237,12 @@ def painel_index():
     from fastapi.responses import FileResponse
     return FileResponse(os.path.join(_PANEL_STATIC_DIR, "index.html"))
 
+@app.get("/index_integration.js", include_in_schema=False)
+def painel_integration_script():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_PANEL_STATIC_DIR, "index_integration.js"), media_type="application/javascript")
+
+
 @app.get("/", include_in_schema=False)
 def painel_root():
     from fastapi.responses import FileResponse
