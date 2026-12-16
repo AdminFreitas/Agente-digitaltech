@@ -30,8 +30,17 @@ CREATE POLICY dt_agent_insert ON public.radar_updates
         OR (
             COALESCE(verificacao_factual->>'estado', '') = 'ok'
             AND COALESCE(verificacao_factual->>'aprovada', 'false') = 'true'
-            AND jsonb_array_length(COALESCE(evidencias, '[]'::jsonb)) > 0
-            AND jsonb_array_length(COALESCE(fontes, '[]'::jsonb)) > 0
+            -- CASE avoids calling jsonb_array_length on a scalar/object JSON value.
+            AND CASE
+                WHEN jsonb_typeof(COALESCE(evidencias, '[]'::jsonb)) = 'array'
+                THEN jsonb_array_length(COALESCE(evidencias, '[]'::jsonb)) > 0
+                ELSE false
+            END
+            AND CASE
+                WHEN jsonb_typeof(COALESCE(fontes, '[]'::jsonb)) = 'array'
+                THEN jsonb_array_length(COALESCE(fontes, '[]'::jsonb)) > 0
+                ELSE false
+            END
             AND NULLIF(BTRIM(title), '') IS NOT NULL
             AND NULLIF(BTRIM(resumo), '') IS NOT NULL
         )
