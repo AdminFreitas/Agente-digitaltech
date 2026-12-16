@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -101,6 +102,40 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             item.get("tipo") == "imagem_item_visual"
             for item in repository.saved_update.evidencias
         ))
+
+
+    def test_item_visual_inconsistente_nao_invalida_conteudo_editorial(self):
+        now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        evaluation = SimpleNamespace(
+            classification="tendencia_identificada",
+            rationale="Sinal confirmado em fontes independentes.",
+            limitations=[],
+            dimensions={"recencia": 0.9},
+        )
+        signal = SimpleNamespace(period_start=now, period_end=now)
+        evidence = [{"url": "https://example.org/fonte"}]
+        response = {
+            "titulo": "Atualização do Radar",
+            "resumo": "Resumo baseado em fontes.",
+            "corpo_markdown": "O projeto Ferramenta X apresentou uma atualização técnica.",
+            "itens_visuais": [{"nome": "Modelo Y inexistente no texto", "consulta": "Modelo Y"}],
+        }
+
+        with patch.object(
+            gerar_radar,
+            "gerar_texto_com_metadados",
+            return_value={"texto": json.dumps(response, ensure_ascii=False)},
+        ):
+            article = gerar_radar._gerar_atualizacao(
+                "ferramentas de desenvolvimento",
+                [signal],
+                evaluation,
+                evidence,
+            )
+
+        self.assertEqual(article["titulo"], "Atualização do Radar")
+        self.assertEqual(article["itens_visuais"], [])
+        self.assertEqual(article["aviso_visual"], "item_visual_nao_mencionado_no_corpo")
 
 
 if __name__ == "__main__":
