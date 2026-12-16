@@ -2,6 +2,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from pipeline import gerar_radar
@@ -136,6 +137,76 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         self.assertEqual(article["titulo"], "Atualização do Radar")
         self.assertEqual(article["itens_visuais"], [])
         self.assertEqual(article["aviso_visual"], "item_visual_nao_mencionado_no_corpo")
+
+
+    def test_item_visual_inconsistente_rejeita_apenas_a_pauta_e_continua_lote(self):
+        now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        signals = [
+            SimpleNamespace(topic="pauta-inconsistente", period_start=now, period_end=now),
+            SimpleNamespace(topic="pauta-valida", period_start=now, period_end=now),
+        ]
+        collector = SimpleNamespace(
+            collect=lambda _now: SimpleNamespace(signals=signals, errors=[])
+        )
+        repository = FakeRepository()
+        evaluation = SimpleNamespace(
+            approved_for_editorial=True,
+            score=0.9,
+            classification="tendencia_identificada",
+            rationale="Sinal confirmado em fontes independentes.",
+            limitations=[],
+            dimensions={"recencia": 0.9},
+        )
+        evidence = [{"url": "https://example.org/fonte", "conteudo_fonte": "Evidência verificável."}]
+        pauta_inconsistente = {
+            "titulo": "Pauta inconsistente",
+            "resumo": "Resumo",
+            "descricao": "O corpo não menciona o Modelo Y.",
+            "itens_visuais": [],
+            "aviso_visual": "item_visual_nao_mencionado_no_corpo",
+        }
+        pauta_valida = {
+            "titulo": "Pauta válida",
+            "resumo": "Resumo",
+            "descricao": "Conteúdo editorial válido.",
+            "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
+            "categoria": "Radar Tech",
+            "classificacao": "tendencia_identificada",
+            "justificativa_editorial": evaluation.rationale,
+            "fontes": ["https://example.org/fonte"],
+            "periodo_analisado": {"inicio": now.isoformat(), "fim": now.isoformat()},
+            "indicadores": evaluation.dimensions,
+            "limitacoes": [],
+        }
+
+        with (
+            patch.object(gerar_radar, "avaliar_tendencia", return_value=evaluation),
+            patch.object(gerar_radar, "_extrair_evidencias", return_value=evidence),
+            patch.object(
+                gerar_radar, "_gerar_atualizacao",
+                side_effect=[pauta_inconsistente, pauta_valida],
+            ),
+            patch.object(gerar_radar, "buscar_imagens_radar", return_value=[]),
+            patch.object(gerar_radar.revisor, "revisar_artigo", return_value={
+                "verificacao_factual": {"estado": "ok", "aprovada": True}
+            }),
+        ):
+            result = gerar_radar.executar_radar(
+                repository=repository,
+                collector=collector,
+                now=now,
+                max_updates=2,
+            )
+
+        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["ids"], [1])
+        self.assertEqual(len(repository.saved_update) if isinstance(repository.saved_update, list) else 1, 1)
+        self.assertEqual(repository.saved_update.topic, "pauta-valida")
+        self.assertEqual(
+            result["avisos_editoriais"],
+            [{"topico": "pauta-inconsistente", "motivo": "item_visual_nao_mencionado_no_corpo"}],
+        )
 
 
 if __name__ == "__main__":
