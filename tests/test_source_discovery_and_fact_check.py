@@ -48,7 +48,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
     def test_consulta_google_news_exige_conceitos_distintos(self):
         from agents.pesquisador import _descobrir_e_extrair_fontes
 
-        with patch("feedparser.parse", return_value=SimpleNamespace(entries=[])) as parse_feed:
+        with patch("agents.pesquisador._baixar_e_parsear_feed", return_value=SimpleNamespace(entries=[])) as parse_feed:
             _descobrir_e_extrair_fontes(
                 "migração de monólito Java para microsserviços", max_fontes=1
             )
@@ -79,7 +79,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertTrue(resultado.endswith("…"))
 
     @patch("agents.pesquisador.extrair_conteudo_fonte")
-    @patch("feedparser.parse")
+    @patch("agents.pesquisador._baixar_e_parsear_feed")
     def test_prioriza_google_news_antes_dos_feeds_gerais(self, parse_feed, extrair):
         google_entry = SimpleNamespace(
             title="Guia sobre microsserviços",
@@ -92,7 +92,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
             link="https://example.com/feed-geral",
         )
 
-        def parse_por_url(url):
+        def parse_por_url(url, _feedparser=None):
             if "news.google.com/rss/search" in url:
                 return SimpleNamespace(entries=[google_entry])
             if "techcrunch.com" in url:
@@ -121,7 +121,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         extrair.assert_called_once_with("https://example.com/google-news")
 
     @patch("agents.pesquisador.extrair_conteudo_fonte")
-    @patch("feedparser.parse")
+    @patch("agents.pesquisador._baixar_e_parsear_feed")
     def test_falha_no_google_news_nao_interrompe_feeds_gerais(self, parse_feed, extrair):
         feed_entry = SimpleNamespace(
             title="Segurança de aplicações",
@@ -129,7 +129,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
             link="https://example.com/feed-fallback",
         )
 
-        def parse_por_url(url):
+        def parse_por_url(url, _feedparser=None):
             if "news.google.com/rss/search" in url:
                 raise RuntimeError("Google News indisponível")
             if "techcrunch.com" in url:
