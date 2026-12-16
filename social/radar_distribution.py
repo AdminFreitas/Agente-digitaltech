@@ -51,7 +51,7 @@ def _pendentes(db, limite: int, radar_update_id: int | None = None) -> list[dict
           )
         ORDER BY ru.data_atualizacao ASC
         LIMIT :limite
-    """), {"limite": limite}).mappings().all()
+    """), {"limite": limite, "radar_update_id": radar_update_id}).mappings().all()
     return [dict(row) for row in rows]
 
 
