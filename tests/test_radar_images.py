@@ -165,6 +165,70 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
         self.assertEqual(len(queries), 2)
 
+    def test_falls_back_to_wikimedia_commons_when_openverse_returns_401(self):
+        def fake_get(url, **kwargs):
+            class Response:
+                def raise_for_status(self):
+                    if "api.openverse.org" in url:
+                        raise RuntimeError("401 Unauthorized")
+
+                def json(self):
+                    return {
+                        "query": {
+                            "pages": {
+                                "123": {
+                                    "title": "File:Raspberry Pi5 8GB Packaging Box.jpg",
+                                    "imageinfo": [{
+                                        "thumburl": "https://thumb.wikimedia.org/example.jpg",
+                                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi5.jpg",
+                                        "extmetadata": {
+                                            "ImageDescription": {"value": "Raspberry Pi5 8GB"},
+                                            "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                            "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
+                                            "Artist": {"value": "<a>Contributor</a>"},
+                                        },
+                                    }],
+                                }
+                            }
+                        }
+                    }
+            return Response()
+
+        result = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer", fake_get)
+        self.assertEqual(result["imagem_fonte"], "Wikimedia Commons")
+        self.assertEqual(result["imagem_licenca"], "by-sa")
+        self.assertEqual(result["imagem_url"], "https://thumb.wikimedia.org/example.jpg")
+        self.assertIn("commons.wikimedia.org/wiki/File", result["imagem_credito_url"])
+
+    def test_wikimedia_fallback_rejects_noncommercial_license(self):
+        def fake_get(url, **kwargs):
+            class Response:
+                def raise_for_status(self):
+                    if "api.openverse.org" in url:
+                        raise RuntimeError("401 Unauthorized")
+
+                def json(self):
+                    return {
+                        "query": {
+                            "pages": {
+                                "123": {
+                                    "title": "File:Raspberry Pi5 8GB.jpg",
+                                    "imageinfo": [{
+                                        "url": "https://commons.wikimedia.org/example.jpg",
+                                        "extmetadata": {
+                                            "ImageDescription": {"value": "Raspberry Pi5 8GB"},
+                                            "LicenseShortName": {"value": "CC BY-NC-SA 4.0"},
+                                        },
+                                    }],
+                                }
+                            }
+                        }
+                    }
+            return Response()
+
+        with self.assertRaises(RadarImageError):
+            buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5", fake_get)
+
 
 if __name__ == "__main__":
     unittest.main()
