@@ -76,7 +76,7 @@ def _https_publica(value: Any) -> str | None:
 
 def _licenca_commons(value: Any) -> str | None:
     texto = _normalizar_texto(str(value or ""))
-    if "noncommercial" in texto or "nc" in texto.split():
+    if "noncommercial" in texto or "-nc" in texto:
         return None
     if "cc0" in texto or "public domain" in texto or texto in {"pdm", "pd"}:
         return "cc0" if "cc0" in texto else "pdm"
