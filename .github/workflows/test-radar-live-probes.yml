@@ -20,7 +20,7 @@ jobs:
           python-version: "3.11"
       - name: Instalar dependências mínimas
         run: python -m pip install requests
-      - name: Testar busca real no Openverse sem gravar no banco
+      - name: Testar busca real de imagens do Radar sem gravar no banco
         run: |
           python - <<'PY'
           from radar.images import buscar_imagem_item
@@ -92,7 +92,9 @@ jobs:
           expected = "4 gadgets de 2026 que parecem ter saído do futuro"
           if expected.casefold() not in response.text.casefold():
               raise SystemExit("Página respondeu, mas o título do Radar ID 10 não foi encontrado no HTML.")
-          print({"url": url, "status": response.status_code, "title_found": True})
+          if "Frame_1984077602" not in response.text:
+              raise SystemExit("Página respondeu, mas a imagem de capa do Radar ID 10 não foi encontrada no HTML.")
+          print({"url": url, "status": response.status_code, "title_found": True, "cover_image_found": True})
           PY
       - name: Verificar URL da imagem publicada no Radar
         run: |
