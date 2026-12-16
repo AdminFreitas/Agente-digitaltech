@@ -13,20 +13,24 @@ window.dtAuthToken = null;
 // ------------------------------------------------------------------
 // Helpers HTTP
 // ------------------------------------------------------------------
-function authHeaders(extra = {}) {
+async function authHeaders(extra = {}) {
+    if (dtAuthClient) {
+        const freshToken = await dtAuthClient.getJWTToken();
+        if (freshToken) window.dtAuthToken = freshToken;
+    }
     const headers = { ...extra };
     if (window.dtAuthToken) headers.Authorization = `Bearer ${window.dtAuthToken}`;
     return headers;
 }
 async function apiGet(path) {
-    const r = await fetch(API_BASE + path, { headers: authHeaders() });
+    const r = await fetch(API_BASE + path, { headers: await authHeaders() });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
 async function apiPost(path, body = {}) {
     const r = await fetch(API_BASE + path, {
         method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: await authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(await r.text());
