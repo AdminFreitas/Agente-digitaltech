@@ -39,6 +39,10 @@ app = FastAPI(
 
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
+    # A API Central autentica usuários pelo Neon Auth e protege o webhook
+    # com sua própria X-API-Key. Não deve herdar a chave legada do painel.
+    if request.url.path.startswith("/api/central"):
+        return await call_next(request)
     publico = request.url.path in {"/health", "/docs", "/openapi.json", "/redoc"}
     administrativo = request.url.path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
     if administrativo and not publico:
@@ -605,4 +609,19 @@ def painel_index():
 def painel_root():
     from fastapi.responses import FileResponse
     return FileResponse(os.path.join(_PANEL_STATIC_DIR, "index.html"))
+ 
+# CORS explícito para o site e o Preview. Nunca usar "*" com credenciais.
+CORS_ORIGINS = [origem.strip() for origem in os.getenv("CORS_ORIGINS", "").split(",") if origem.strip()]
+if CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+    )
 
+# Este módulo (app.py) é o entrypoint real de Docker/Procfile: uvicorn app:app.
+# A montagem existente em api.py não é executada por esse comando.
+from digitaltech_central.main import app as central_api_app
+app.mount("/api/central", central_api_app, name="digitaltech-central")
