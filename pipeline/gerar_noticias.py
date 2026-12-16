@@ -80,23 +80,23 @@ def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
     if detalhe is None:
         return "sem_detalhe"
     texto = str(detalhe)
-    texto = re.sub(r"[\\r\\n\\t\\x00-\\x1f]+", " ", texto)
+    texto = re.sub(r"[\r\n\t\x00-\x1f]+", " ", texto)
     texto = re.sub(
-        r"(?i)\\b(bearer\\s+)[A-Za-z0-9._~+/=-]+",
-        r"\\1[REDACTED]",
+        r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+",
+        r"\1[REDACTED]",
         texto,
     )
     texto = re.sub(
-        r"(?i)\\b(api[_-]?key|token|password|secret|authorization)(\\s*[:=]\\s*)[^\\s,;]+",
-        r"\\1\\2[REDACTED]",
+        r"(?i)\b(api[_-]?key|token|password|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
+        r"\1\\2[REDACTED]",
         texto,
     )
     texto = re.sub(
-        r"(https?://[^\\s?#]+)\\?[^\\s#]*",
-        r"\\1?[REDACTED]",
+        r"(https?://[^\s?#]+)\?[^\s#]*",
+        r"\1?[REDACTED]",
         texto,
     )
-    texto = re.sub(r"\\s+", " ", texto).strip()
+    texto = re.sub(r"\s+", " ", texto).strip()
     if not texto:
         return "sem_detalhe"
     return texto[:limite] + ("…" if len(texto) > limite else "")
