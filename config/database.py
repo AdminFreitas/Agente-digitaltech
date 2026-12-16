@@ -1,5 +1,5 @@
 import os
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Request
@@ -41,6 +41,14 @@ if DATABASE_URL:
 # ADMIN_DATABASE_URL usa a credencial separada do painel. Não há fallback
 # para DATABASE_URL: uma configuração ausente deve falhar fechada.
 ADMIN_DATABASE_URL = os.getenv("ADMIN_DATABASE_URL")
+if ADMIN_DATABASE_URL:
+    admin_host = urlparse(ADMIN_DATABASE_URL).hostname or ""
+    if "-pooler" in admin_host:
+        raise RuntimeError(
+            "ADMIN_DATABASE_URL deve usar a conexão direta do Neon, sem PgBouncer/pooler, "
+            "para preservar o contexto de identidade usado pelas políticas RLS."
+        )
+
 admin_engine = None
 AdminSessionLocal = None
 
