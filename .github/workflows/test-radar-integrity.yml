@@ -1,6 +1,9 @@
 name: Validar integridade do Radar Tech
 
 on:
+  push:
+    branches:
+      - work/radar-integrity-hardening
   pull_request:
     branches:
       - main
