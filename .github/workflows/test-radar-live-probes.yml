@@ -26,7 +26,7 @@ jobs:
           from radar.images import buscar_imagem_item
           resultado = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer")
           print({
-              "service": "Openverse",
+              "provider": resultado["imagem_fonte"],
               "result": "success",
               "image_url": resultado["imagem_url"],
               "license": resultado["imagem_licenca"],
