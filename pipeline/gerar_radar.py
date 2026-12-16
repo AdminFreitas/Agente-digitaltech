@@ -51,10 +51,26 @@ def executar_radar(db=None, collector: RadarCollector | None = None, repository:
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
-            artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
             try:
-                if artigo.get("aviso_visual"):
-                    raise RadarImageError(artigo["aviso_visual"])
+                artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
+            except ValueError as exc:
+                # Uma resposta editorial inválida rejeita somente esta pauta.
+                resultado["atualizacoes_rejeitadas"] += 1
+                resultado.setdefault("avisos_editoriais", []).append({
+                    "topico": topic,
+                    "motivo": str(exc),
+                })
+                continue
+            if artigo.get("aviso_visual"):
+                # Inconsistência entre corpo e item visual é falha editorial,
+                # não ausência de imagem. Não persiste nem distribui esta pauta.
+                resultado["atualizacoes_rejeitadas"] += 1
+                resultado.setdefault("avisos_editoriais", []).append({
+                    "topico": topic,
+                    "motivo": artigo["aviso_visual"],
+                })
+                continue
+            try:
                 imagens = buscar_imagens_radar(artigo["itens_visuais"])
             except RadarImageError as exc:
                 # A imagem é opcional para o Blog: nunca substituímos por arte
