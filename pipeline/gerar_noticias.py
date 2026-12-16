@@ -190,7 +190,8 @@ def gerar_e_processar_noticia(
     verificacao = artigo.get("verificacao_factual", {})
     if verificacao.get("estado") != "ok":
         raise RuntimeError(
-            f"Verificação factual indisponível: {verificacao.get('erro', 'erro_desconhecido')}"
+            f"Verificação factual indisponível: {verificacao.get('erro', 'erro_desconhecido')}; "
+            f"detalhe={verificacao.get('detalhe', 'sem_detalhe')}"
         )
     if not verificacao.get("aprovada", False):
         raise RuntimeError("Notícia reprovada na verificação factual; armazenamento bloqueado")
