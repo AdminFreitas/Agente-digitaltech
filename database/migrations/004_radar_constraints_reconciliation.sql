@@ -1,7 +1,5 @@
 -- Reconcilia instalações já existentes com o contrato estrutural do Radar.
 -- A migration é idempotente e valida definições, não apenas nomes.
-BEGIN;
-
 DO $$
 DECLARE
     v_def TEXT;
@@ -155,4 +153,3 @@ BEGIN
 END
 $$;
 
-COMMIT;
