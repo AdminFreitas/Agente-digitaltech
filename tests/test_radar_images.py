@@ -81,6 +81,90 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagens_radar(items, http_get=lambda *args, **kwargs: None)
 
+    def test_accepts_brand_omission_when_exact_model_identifier_is_present(self):
+        def fake_get(url, **kwargs):
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    return {"results": [{
+                        "url": "https://img.example/galaxy.jpg",
+                        "title": "Galaxy S26 Ultra front view",
+                        "license": "by",
+                    }]}
+            return Response()
+
+        result = buscar_imagem_item(
+            "Samsung Galaxy S26 Ultra",
+            "Samsung Galaxy S26 Ultra official product photo",
+            fake_get,
+        )
+        self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
+
+    def test_rejects_a_different_numeric_model_identifier(self):
+        def fake_get(url, **kwargs):
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    return {"results": [{
+                        "url": "https://img.example/wrong-model.jpg",
+                        "title": "Galaxy S25 Ultra",
+                        "license": "by",
+                    }]}
+            return Response()
+
+        with self.assertRaises(RadarImageError):
+            buscar_imagem_item("Samsung Galaxy S26 Ultra", "Galaxy S26 Ultra", fake_get)
+
+    def test_normalizes_accents_and_keeps_single_digit_model_identifiers(self):
+        def fake_get(url, **kwargs):
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    return {"results": [{
+                        "url": "https://img.example/robot.jpg",
+                        "title": "Robo Atlas 2",
+                        "license": "by",
+                    }]}
+            return Response()
+
+        result = buscar_imagem_item("Robô Atlas 2", "Robô Atlas 2 imagem", fake_get)
+        self.assertEqual(result["produto"], "Robô Atlas 2")
+
+    def test_retries_search_with_product_name_when_custom_query_has_no_match(self):
+        queries = []
+
+        def fake_get(url, **kwargs):
+            query = kwargs["params"]["q"]
+            queries.append(query)
+
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    if "official photo" in query:
+                        return {"results": [{
+                            "url": "https://img.example/generic.jpg",
+                            "title": "Technology product",
+                            "license": "by",
+                        }]}
+                    return {"results": [{
+                        "url": "https://img.example/device.jpg",
+                        "title": "Device X100",
+                        "license": "by",
+                    }]}
+            return Response()
+
+        result = buscar_imagem_item(
+            "Device X100",
+            "Device X100 official photo",
+            fake_get,
+        )
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(queries), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
