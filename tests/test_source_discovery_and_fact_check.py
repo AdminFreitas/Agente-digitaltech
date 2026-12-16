@@ -64,14 +64,14 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
     def test_sanitiza_detalhes_externos_antes_do_log(self):
         detalhe = (
             "Falha Bearer abc.def.ghi api_key=segredo "
-            "https://api.example.com/erro?token=privado\\n"
+            "https://api.example.com/erro?token=privado\n"
         )
         resultado = _sanitizar_detalhe_verificacao(detalhe)
         self.assertNotIn("abc.def.ghi", resultado)
         self.assertNotIn("segredo", resultado)
         self.assertNotIn("token=privado", resultado)
         self.assertIn("[REDACTED]", resultado)
-        self.assertNotIn("\\n", resultado)
+        self.assertNotIn("\n", resultado)
 
     def test_limita_tamanho_do_detalhe_de_log(self):
         resultado = _sanitizar_detalhe_verificacao("x" * 500, limite=40)
