@@ -491,7 +491,9 @@ async function inicializarAutenticacao() {
         if (!configResponse.ok) throw new Error('Configuração do Neon Auth indisponível.');
         const config = await configResponse.json();
         const { createAuthClient } = await import('https://esm.sh/@neon/auth@0.8.2');
-        dtAuthClient = createAuthClient(config.base_url, {\n            fetchOptions: { credentials: 'include' },\n        });
+        dtAuthClient = createAuthClient(config.base_url, {
+            fetchOptions: { credentials: 'include' },
+        });
         const session = await dtAuthClient.getSession();
         if (session?.data?.user) {
             window.dtAuthToken = await refreshAuthToken();
