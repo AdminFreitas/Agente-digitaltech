@@ -88,7 +88,7 @@ def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
     )
     texto = re.sub(
         r"(?i)\b(api[_-]?key|token|password|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
-        r"\1\\2[REDACTED]",
+        r"\1\2[REDACTED]",
         texto,
     )
     texto = re.sub(
