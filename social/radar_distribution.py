@@ -66,6 +66,11 @@ def _atualizar_falha(db, publication_id: int, status: str, mensagem: str) -> Non
 
 def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] | None = None, platforms: tuple[str, ...] | None = None, radar_update_id: int | None = None) -> dict[str, Any]:
     """Publica atualizações aprovadas e evita repetir publicações de resultado incerto."""
+    plataformas = tuple(platforms) if platforms is not None else PLATAFORMAS
+    if not plataformas or len(set(plataformas)) != len(plataformas) or any(p not in PLATAFORMAS for p in plataformas):
+        raise ValueError("Plataformas inválidas para distribuição do Radar")
+    if radar_update_id is not None and int(radar_update_id) <= 0:
+        raise ValueError("radar_update_id deve ser positivo")
     owns_db = db is None
     if owns_db:
         if SessionLocal is None:
@@ -76,11 +81,6 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
         "instagram": publicar_instagram,
         "facebook": publicar_facebook,
     }
-    plataformas = tuple(platforms) if platforms is not None else PLATAFORMAS
-    if not plataformas or len(set(plataformas)) != len(plataformas) or any(p not in PLATAFORMAS for p in plataformas):
-        raise ValueError("Plataformas inválidas para distribuição do Radar")
-    if radar_update_id is not None and int(radar_update_id) <= 0:
-        raise ValueError("radar_update_id deve ser positivo")
     resultado = {platform: [] for platform in PLATAFORMAS}
     try:
         for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
