@@ -52,6 +52,8 @@ class LiveSourceConnectivityTests(unittest.TestCase):
         )
         item_response.raise_for_status()
         item = item_response.json()
+        if not isinstance(item, dict):
+            self.skipTest("Hacker News não disponibilizou um objeto de história válido nesta consulta.")
         self.assertEqual(item.get("type"), "story")
         self.assertTrue(item.get("title"))
 
