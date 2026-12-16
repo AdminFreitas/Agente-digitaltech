@@ -402,7 +402,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         "ameacas": "threats", "criptografia": "cryptography",
         "ferramentas": "tools", "redes": "networking",
     }
-    grupos_consulta = []
+    grupos_encontrados = []
     for termo in tokens_tema:
         if len(termo) < 4 or termo in {
             "como", "para", "sobre", "qual", "quem", "com", "uma", "das",
@@ -416,10 +416,21 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         if equivalente and equivalente not in variantes:
             variantes.append(equivalente)
         grupo = tuple(variantes)
-        if grupo not in grupos_consulta:
-            grupos_consulta.append(grupo)
-        if len(grupos_consulta) >= 4:
-            break
+        if grupo not in grupos_encontrados:
+            grupos_encontrados.append(grupo)
+
+    # Conceitos traduzidos/normalizados têm prioridade sobre qualificadores
+    # incidentais que aparecem antes no título (ex.: "Java legacy"). Isso
+    # evita descartar o assunto central quando a pauta é longa.
+    termos_genericos_prioridade_baixa = {"arquitetura", "architecture"}
+    grupos_prioritarios = [
+        grupo for grupo in grupos_encontrados
+        if len(grupo) > 1 and grupo[0] not in termos_genericos_prioridade_baixa
+    ]
+    grupos_secundarios = [
+        grupo for grupo in grupos_encontrados if grupo not in grupos_prioritarios
+    ]
+    grupos_consulta = (grupos_prioritarios + grupos_secundarios)[:4]
     consulta_google = " ".join(
         "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
         if len(grupo) > 1 else f'"{grupo[0]}"'

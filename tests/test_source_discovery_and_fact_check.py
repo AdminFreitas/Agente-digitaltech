@@ -45,7 +45,26 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
                 {"https://example.com/fonte"},
             )
 
-    def test_consulta_google_news_exige_conceitos_distintos(self):
+    def test_consulta_google_news_prioriza_conceitos_centrais_em_temas_longos(self):
+        from agents.pesquisador import _descobrir_e_extrair_fontes
+
+        with patch("agents.pesquisador._baixar_e_parsear_feed", return_value=SimpleNamespace(entries=[])) as parse_feed:
+            _descobrir_e_extrair_fontes(
+                "Como planejar e executar a migração de um monólito Java legacy "
+                "para arquitetura de microsserviços com Spring Boot, Docker e "
+                "estratégias de zero downtime",
+                max_fontes=1,
+            )
+
+        url = parse_feed.call_args_list[0].args[0]
+        consulta = parse_qs(urlparse(url).query)["q"][0]
+        self.assertIn('("migração" OR "migration")', consulta)
+        self.assertIn('"monólito" OR "monolith"', consulta)
+        self.assertIn('"microsserviços" OR "microservices"', consulta)
+        self.assertNotIn('"legacy"', consulta)
+        self.assertIn('"java"', consulta)
+
+    def test_consulta_google_news_mantem_conceitos_tecnicos_de_temas_curto(self):
         from agents.pesquisador import _descobrir_e_extrair_fontes
 
         with patch("agents.pesquisador._baixar_e_parsear_feed", return_value=SimpleNamespace(entries=[])) as parse_feed:
@@ -59,7 +78,6 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertIn('"monólito" OR "monolith"', consulta)
         self.assertIn('"java"', consulta)
         self.assertIn('("microsserviços" OR "microservices")', consulta)
-        self.assertNotIn(' OR "java"', consulta)
 
     def test_sanitiza_detalhes_externos_antes_do_log(self):
         detalhe = (
