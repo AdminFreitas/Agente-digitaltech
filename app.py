@@ -16,7 +16,7 @@ import re
 import unicodedata
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
-from security.api_auth import validar_api_key
+from security.api_auth import validar_api_key\nfrom radar.repository import RadarRepository
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
@@ -67,6 +67,87 @@ class GerarNoticiaInput(BaseModel):
         default=False,
         description="Se True, já publica no GitHub e marca como 'publicado'. Se False, entra como 'rascunho'."
     )
+
+# =====================================================================
+# API administrativa do Radar Tech — somente leitura
+# =====================================================================
+
+_RADAR_STATUS = {"rascunho", "aprovado", "erro_verificacao", "rejeitado"}
+_RADAR_CLASSIFICATIONS = {
+    "sinal_emergente", "tendencia_identificada", "tendencia_em_crescimento",
+    "tendencia_consolidada", "hipotese_em_observacao", "evidencia_insuficiente",
+}
+_RADAR_PLATFORMS = {"linkedin", "instagram", "facebook"}
+_RADAR_PUBLICATION_STATUS = {"reserved", "published", "temporary_error", "permanent_error"}
+
+
+@app.get("/api/radar/signals", tags=["Radar Tech"])
+def radar_listar_sinais(
+    topic: str | None = Query(None, min_length=1, max_length=200),
+    source_type: str | None = Query(None, min_length=1, max_length=40),
+    desde: datetime | None = Query(None),
+    ate: datetime | None = Query(None),
+    limite: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    if desde and ate and desde >= ate:
+        raise HTTPException(status_code=422, detail="'desde' deve ser anterior a 'ate'")
+    items, total = RadarRepository(db).listar_sinais(
+        topic=topic, source_type=source_type, desde=desde, ate=ate,
+        limite=limite, offset=offset,
+    )
+    return {"items": items, "total": total, "limit": limite, "offset": offset}
+
+
+@app.get("/api/radar/updates", tags=["Radar Tech"])
+def radar_listar_atualizacoes(
+    topic: str | None = Query(None, min_length=1, max_length=200),
+    status: str | None = Query(None),
+    classificacao: str | None = Query(None),
+    desde: datetime | None = Query(None),
+    ate: datetime | None = Query(None),
+    limite: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    if status and status not in _RADAR_STATUS:
+        raise HTTPException(status_code=422, detail="Status de atualização inválido")
+    if classificacao and classificacao not in _RADAR_CLASSIFICATIONS:
+        raise HTTPException(status_code=422, detail="Classificação inválida")
+    if desde and ate and desde >= ate:
+        raise HTTPException(status_code=422, detail="'desde' deve ser anterior a 'ate'")
+    items, total = RadarRepository(db).listar_atualizacoes(
+        topic=topic, status=status, classificacao=classificacao,
+        desde=desde, ate=ate, limite=limite, offset=offset,
+    )
+    return {"items": items, "total": total, "limit": limite, "offset": offset}
+
+
+@app.get("/api/radar/publications", tags=["Radar Tech"])
+def radar_listar_publicacoes(
+    radar_update_id: int | None = Query(None, ge=1),
+    platform: str | None = Query(None),
+    status: str | None = Query(None),
+    limite: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    if platform and platform not in _RADAR_PLATFORMS:
+        raise HTTPException(status_code=422, detail="Plataforma inválida")
+    if status and status not in _RADAR_PUBLICATION_STATUS:
+        raise HTTPException(status_code=422, detail="Status de publicação inválido")
+    items, total = RadarRepository(db).listar_publicacoes(
+        radar_update_id=radar_update_id, platform=platform, status=status,
+        limite=limite, offset=offset,
+    )
+    return {"items": items, "total": total, "limit": limite, "offset": offset}
+
+
+@app.get("/api/radar/summary", tags=["Radar Tech"])
+def radar_resumo(db: Session = Depends(get_db)):
+    return RadarRepository(db).resumo()
+
 
 @app.get("/health", tags=["Sistema"])
 def health_check():
