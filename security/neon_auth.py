@@ -1,15 +1,17 @@
-"""Validação estrita de JWTs emitidos pelo Neon Auth (Better Auth)."""
+"""Validação estrita de JWTs emitidos pelo Neon Auth (Managed Better Auth)."""
 from __future__ import annotations
 
 import os
 import uuid
 from functools import lru_cache
 from typing import Any
+from urllib.parse import urlparse
 
 import jwt
 from jwt import PyJWKClient
 
-_ALLOWED_ALGORITHMS = ("RS256", "ES256", "EdDSA")
+# Managed Better Auth no Neon assina os JWTs com EdDSA/Ed25519.
+_ALLOWED_ALGORITHMS = ("EdDSA",)
 
 
 def _required_setting(name: str) -> str:
@@ -19,6 +21,15 @@ def _required_setting(name: str) -> str:
     return value
 
 
+def _neon_auth_origin() -> str:
+    """Retorna somente a origem do Auth URL; iss e aud não incluem /neondb/auth."""
+    base_url = _required_setting("NEON_AUTH_BASE_URL")
+    parsed = urlparse(base_url)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise RuntimeError("NEON_AUTH_BASE_URL deve ser uma URL HTTPS válida.")
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
 @lru_cache(maxsize=1)
 def _jwks_client() -> PyJWKClient:
     jwks_url = _required_setting("NEON_AUTH_JWKS_URL")
@@ -26,7 +37,7 @@ def _jwks_client() -> PyJWKClient:
 
 
 def validar_bearer_token(authorization: str | None) -> dict[str, Any]:
-    """Valida assinatura, expiração, issuer, audience, role e subject UUID."""
+    """Valida assinatura EdDSA, expiração, issuer, audience, role e subject UUID."""
     if not authorization:
         raise ValueError("Cabeçalho Authorization ausente.")
 
@@ -34,10 +45,17 @@ def validar_bearer_token(authorization: str | None) -> dict[str, Any]:
     if not separator or scheme.lower() != "bearer" or not token.strip():
         raise ValueError("Bearer token ausente ou malformado.")
 
-    issuer = _required_setting("NEON_AUTH_ISSUER")
-    audience = _required_setting("NEON_AUTH_AUDIENCE")
-    encoded = token.strip()
+    # Neon Managed Better Auth define iss e aud como a origem do Auth URL.
+    # Os overrides são aceitos apenas quando coincidem com esse valor oficial.
+    expected_origin = _neon_auth_origin()
+    issuer = os.getenv("NEON_AUTH_ISSUER", "").strip() or expected_origin
+    audience = os.getenv("NEON_AUTH_AUDIENCE", "").strip() or expected_origin
+    if issuer != expected_origin:
+        raise RuntimeError("NEON_AUTH_ISSUER deve ser a origem HTTPS de NEON_AUTH_BASE_URL.")
+    if audience != expected_origin:
+        raise RuntimeError("NEON_AUTH_AUDIENCE deve ser a origem HTTPS de NEON_AUTH_BASE_URL.")
 
+    encoded = token.strip()
     signing_key = _jwks_client().get_signing_key_from_jwt(encoded)
     claims = jwt.decode(
         encoded,
@@ -50,7 +68,7 @@ def validar_bearer_token(authorization: str | None) -> dict[str, Any]:
             "verify_exp": True,
             "verify_iss": True,
             "verify_aud": True,
-            "require": ["exp", "sub", "iss", "aud"],
+            "require": ["exp", "sub", "iss", "aud", "role"],
         },
         leeway=30,
     )
