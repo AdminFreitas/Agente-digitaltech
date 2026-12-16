@@ -51,6 +51,12 @@ FEEDS_NOTICIAS_TECH = [
     "https://www.theverge.com/rss/index.xml",
     "https://feeds.arstechnica.com/arstechnica/technology-lab",
     "https://hnrss.org/frontpage",
+    "https://www.microsoft.com/en-us/security/blog/feed/",
+    "https://aws.amazon.com/blogs/security/feed/",
+    "https://github.blog/category/security/feed/",
+    "https://blog.cloudflare.com/tag/security/rss/",
+    "https://projectzero.google/feed.xml",
+    "https://isc.sans.edu/rssfeed.xml",
 ]
 
 # Intenções de busca válidas
@@ -432,7 +438,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
 
     for url_feed, busca_especializada in feeds_consulta:
         try:
-            feed = feedparser.parse(url_feed)
+            feed = _baixar_e_parsear_feed(url_feed, feedparser)
         except Exception:
             erros.append("falha_na_descoberta_de_fontes")
             continue
@@ -663,6 +669,105 @@ def _validar_e_fallback_briefing(b: BriefingEvergreen) -> BriefingEvergreen:
 # API PÚBLICA — pesquisar_noticias()
 # ═══════════════════════════════════════════════════════════════
 
+def _buscar_candidatos_hacker_news(max_itens: int = 25) -> list[CandidatoNoticia]:
+    """Coleta notícias tecnológicas pela API pública oficial do Hacker News.
+
+    Usa as listas newstories/topstories e os detalhes /v0/item/<id>.json.
+    A API é pública, somente leitura e não exige token.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    base_url = "https://hacker-news.firebaseio.com/v0"
+    ids: list[int] = []
+    for lista in ("newstories", "topstories"):
+        try:
+            resposta = requests.get(
+                f"{base_url}/{lista}.json",
+                timeout=8,
+                headers={"Accept": "application/json", "User-Agent": "DigitalTechNewsBot/1.0"},
+            )
+            resposta.raise_for_status()
+            payload = resposta.json()
+            if isinstance(payload, list):
+                ids.extend(item_id for item_id in payload[:20] if isinstance(item_id, int))
+        except Exception as exc:
+            print(f"[Noticias] Hacker News {lista} indisponível: {type(exc).__name__}")
+
+    ids_unicos = list(dict.fromkeys(ids))[:max(1, min(int(max_itens), 30))]
+    if not ids_unicos:
+        return []
+
+    def buscar_item(item_id: int) -> dict | None:
+        try:
+            resposta = requests.get(
+                f"{base_url}/item/{item_id}.json",
+                timeout=8,
+                headers={"Accept": "application/json", "User-Agent": "DigitalTechNewsBot/1.0"},
+            )
+            resposta.raise_for_status()
+            item = resposta.json()
+            if not isinstance(item, dict) or item.get("type") != "story":
+                return None
+            if item.get("deleted") or item.get("dead"):
+                return None
+            return item
+        except Exception as exc:
+            print(f"[Noticias] Hacker News item indisponível ({item_id}): {type(exc).__name__}")
+            return None
+
+    itens: list[dict] = []
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = [executor.submit(buscar_item, item_id) for item_id in ids_unicos]
+        for future in as_completed(futures):
+            item = future.result()
+            if item:
+                itens.append(item)
+
+    candidatos: list[CandidatoNoticia] = []
+    agora = datetime.now(timezone.utc).isoformat()
+    for item in itens:
+        titulo = str(item.get("title") or "").strip()
+        if not titulo:
+            continue
+        item_id = str(item.get("id") or "").strip()
+        url = str(item.get("url") or "").strip()
+        if not url.startswith(("https://", "http://")):
+            url = f"https://news.ycombinator.com/item?id={item_id}"
+        publicado = datetime.fromtimestamp(int(item.get("time") or 0), timezone.utc).isoformat()
+        recencia = _calcular_recencia_horas(publicado)
+        if recencia < 0 or recencia > RECENCIA_ACEITAVEL_HORAS:
+            continue
+        pontos = item.get("score")
+        comentarios = item.get("descendants")
+        detalhes = []
+        if isinstance(pontos, int):
+            detalhes.append(f"{pontos} pontos")
+        if isinstance(comentarios, int):
+            detalhes.append(f"{comentarios} comentários")
+        resumo = "Discussão no Hacker News"
+        if detalhes:
+            resumo += ": " + ", ".join(detalhes) + "."
+        candidatos.append(CandidatoNoticia(
+            titulo=titulo,
+            resumo=resumo,
+            fonte="Hacker News",
+            link=url,
+            guid=f"hn:{item_id}",
+            publicado_em=publicado,
+            data_coleta=agora,
+            categoria="tecnologia",
+            entidades=_extrair_entidades_do_texto(titulo),
+            tipo="noticia",
+            recencia_horas=recencia,
+            fonte_tipo="secundaria",
+            confiabilidade=60,
+            necessita_verificacao=_detectar_necessidade_verificacao(titulo, resumo),
+            classificacao_veracidade=_classificar_veracidade(titulo, resumo),
+            tema_sensivel=_eh_tema_sensivel(titulo, resumo),
+        ))
+    return candidatos
+
+
 def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
     """
     Busca itens recentes nos feeds RSS configurados.
@@ -675,8 +780,12 @@ def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
     except ImportError:
         return []
 
-    # 1. Inicializar fila e complementar RSS com cobertura recente em português via GDELT.
+    # 1. Fontes complementares: Hacker News (API oficial) e GDELT.
     todos_candidatos: list[CandidatoNoticia] = []
+    try:
+        todos_candidatos.extend(_buscar_candidatos_hacker_news())
+    except Exception as exc:
+        print(f"[Noticias] Hacker News indisponível: {type(exc).__name__}")
     try:
         todos_candidatos.extend(_buscar_candidatos_gdelt())
     except Exception as exc:
@@ -863,7 +972,6 @@ def _calcular_recencia_horas(data_str: str) -> float:
     for fmt in formatos_comuns:
         try:
             dt = datetime.strptime(data_str, fmt)
-            # Tornar aware se for naive
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             agora = datetime.now(timezone.utc)
@@ -871,7 +979,14 @@ def _calcular_recencia_horas(data_str: str) -> float:
             return round(diff, 1)
         except ValueError:
             continue
-    return -1.0
+    # A API do Hacker News retorna timestamps ISO 8601 com frações de segundo.
+    try:
+        dt = datetime.fromisoformat(data_str.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return round((datetime.now(timezone.utc) - dt).total_seconds() / 3600, 1)
+    except (TypeError, ValueError):
+        return -1.0
 
 
 def _extrair_entidades_do_texto(texto: str) -> list[str]:
@@ -928,7 +1043,7 @@ def _calcular_confiabilidade_base(fonte_nome: str) -> int:
     """Atribui score base de confiabilidade (0–100)."""
     fonte_lower = fonte_nome.lower()
     alta = ["techcrunch", "the verge", "arstechnica", "wired", "reuters", "bloomberg"]
-    media = ["hackernews", "reddit", "medium"]
+    media = ["hackernews", "hacker news", "reddit", "medium"]
     for f in alta:
         if f in fonte_lower:
             return 80
