@@ -18,6 +18,10 @@ class CentralApiWiringTests(unittest.TestCase):
             ("/api/dashboard", "GET"),
             ("/api/categorias", "GET"),
             ("/api/health", "GET"),
+            ("/api/radar/summary", "GET"),
+            ("/api/radar/updates", "GET"),
+            ("/api/radar/signals", "GET"),
+            ("/api/radar/publications", "GET"),
         }
         actual = {
             (route.path, method)
