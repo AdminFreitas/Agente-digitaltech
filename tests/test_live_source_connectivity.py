@@ -9,6 +9,30 @@ from agents.pesquisador import FEEDS_NOTICIAS_TECH
 
 
 class LiveSourceConnectivityTests(unittest.TestCase):
+    def test_google_news_rss_returns_results_for_article_failure_topic(self):
+        from urllib.parse import quote_plus
+
+        query = (
+            '("migration" OR "migração") '
+            '("monolith" OR "monólito") '
+            '("microservices" OR "microsserviços")'
+        )
+        url = (
+            "https://news.google.com/rss/search?q=" + quote_plus(query)
+            + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+        )
+        response = requests.get(
+            url,
+            timeout=15,
+            headers={"User-Agent": "DigitalTechSourceCheck/1.0", "Accept": "application/rss+xml, application/xml, text/xml"},
+        )
+        response.raise_for_status()
+        parsed = feedparser.parse(response.content)
+        self.assertTrue(
+            parsed.entries,
+            "Google News RSS não retornou fontes para o tema que falhou na rotina de Artigos",
+        )
+
     def test_hacker_news_public_api_returns_live_story(self):
         base = "https://hacker-news.firebaseio.com/v0"
         response = requests.get(
