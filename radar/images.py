@@ -39,7 +39,7 @@ def _tokens(value: str) -> set[str]:
     return {
         token
         for token in re.findall(r"[\w]+", texto, flags=re.UNICODE)
-        if len(token) > 1 and token not in STOPWORDS
+        if (len(token) > 1 or token.isdigit()) and token not in STOPWORDS
     }
 
 
