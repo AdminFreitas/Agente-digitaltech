@@ -1,4 +1,4 @@
-"""Testes unitários da validação de identidade Neon Auth."""
+"""Testes da validação de identidade Neon Auth Managed Better Auth."""
 import os
 import unittest
 import uuid
@@ -14,44 +14,64 @@ class NeonAuthTests(unittest.TestCase):
     def tearDown(self):
         neon_auth._jwks_client.cache_clear()
 
-    def test_requires_explicit_issuer_and_audience(self):
-        with patch.dict(os.environ, {"NEON_AUTH_JWKS_URL": "https://auth.example/.well-known/jwks.json"}, clear=False):
-            os.environ.pop("NEON_AUTH_ISSUER", None)
-            os.environ.pop("NEON_AUTH_AUDIENCE", None)
-            with self.assertRaisesRegex(RuntimeError, "NEON_AUTH_ISSUER"):
+    def test_requires_auth_base_url(self):
+        with patch.dict(os.environ, {"NEON_AUTH_JWKS_URL": "https://auth.example/neondb/auth/.well-known/jwks.json"}, clear=False):
+            os.environ.pop("NEON_AUTH_BASE_URL", None)
+            with self.assertRaisesRegex(RuntimeError, "NEON_AUTH_BASE_URL"):
                 neon_auth.validar_bearer_token("Bearer token")
 
-    def test_validates_issuer_audience_and_required_claims(self):
+    def test_uses_neon_auth_origin_for_issuer_and_audience(self):
         subject = str(uuid.uuid4())
         key = Mock(key="public-key")
         client = Mock()
         client.get_signing_key_from_jwt.return_value = key
-        claims = {"sub": subject, "role": "authenticated", "iss": "https://issuer.example", "aud": "digitaltech-api", "exp": 9999999999}
+        claims = {
+            "sub": subject,
+            "role": "authenticated",
+            "iss": "https://ep-example.neonauth.sa-east-1.aws.neon.tech",
+            "aud": "https://ep-example.neonauth.sa-east-1.aws.neon.tech",
+            "exp": 9999999999,
+        }
         with patch.dict(os.environ, {
-            "NEON_AUTH_JWKS_URL": "https://issuer.example/jwks",
-            "NEON_AUTH_ISSUER": "https://issuer.example",
-            "NEON_AUTH_AUDIENCE": "digitaltech-api",
+            "NEON_AUTH_BASE_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth",
+            "NEON_AUTH_JWKS_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth/.well-known/jwks.json",
         }), patch.object(neon_auth, "_jwks_client", return_value=client), patch.object(neon_auth.jwt, "decode", return_value=claims) as decode:
             result = neon_auth.validar_bearer_token("Bearer signed-token")
 
         self.assertEqual(result["sub"], subject)
         kwargs = decode.call_args.kwargs
-        self.assertEqual(kwargs["issuer"], "https://issuer.example")
-        self.assertEqual(kwargs["audience"], "digitaltech-api")
+        self.assertEqual(kwargs["issuer"], "https://ep-example.neonauth.sa-east-1.aws.neon.tech")
+        self.assertEqual(kwargs["audience"], "https://ep-example.neonauth.sa-east-1.aws.neon.tech")
+        self.assertEqual(kwargs["algorithms"], ["EdDSA"])
         self.assertTrue(kwargs["options"]["verify_iss"])
         self.assertTrue(kwargs["options"]["verify_aud"])
         self.assertIn("iss", kwargs["options"]["require"])
         self.assertIn("aud", kwargs["options"]["require"])
+        self.assertIn("role", kwargs["options"]["require"])
+
+    def test_rejects_non_neon_issuer_override(self):
+        with patch.dict(os.environ, {
+            "NEON_AUTH_BASE_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth",
+            "NEON_AUTH_JWKS_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth/.well-known/jwks.json",
+            "NEON_AUTH_ISSUER": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth",
+        }):
+            with self.assertRaisesRegex(RuntimeError, "NEON_AUTH_ISSUER"):
+                neon_auth.validar_bearer_token("Bearer signed-token")
 
     def test_rejects_non_authenticated_role(self):
         subject = str(uuid.uuid4())
         client = Mock()
         client.get_signing_key_from_jwt.return_value = Mock(key="public-key")
-        claims = {"sub": subject, "role": "anon", "iss": "https://issuer.example", "aud": "digitaltech-api", "exp": 9999999999}
+        claims = {
+            "sub": subject,
+            "role": "anonymous",
+            "iss": "https://ep-example.neonauth.sa-east-1.aws.neon.tech",
+            "aud": "https://ep-example.neonauth.sa-east-1.aws.neon.tech",
+            "exp": 9999999999,
+        }
         with patch.dict(os.environ, {
-            "NEON_AUTH_JWKS_URL": "https://issuer.example/jwks",
-            "NEON_AUTH_ISSUER": "https://issuer.example",
-            "NEON_AUTH_AUDIENCE": "digitaltech-api",
+            "NEON_AUTH_BASE_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth",
+            "NEON_AUTH_JWKS_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth/.well-known/jwks.json",
         }), patch.object(neon_auth, "_jwks_client", return_value=client), patch.object(neon_auth.jwt, "decode", return_value=claims):
             with self.assertRaisesRegex(ValueError, "Papel JWT"):
                 neon_auth.validar_bearer_token("Bearer signed-token")
@@ -59,11 +79,16 @@ class NeonAuthTests(unittest.TestCase):
     def test_rejects_invalid_subject_uuid(self):
         client = Mock()
         client.get_signing_key_from_jwt.return_value = Mock(key="public-key")
-        claims = {"sub": "not-a-uuid", "role": "authenticated", "iss": "https://issuer.example", "aud": "digitaltech-api", "exp": 9999999999}
+        claims = {
+            "sub": "not-a-uuid",
+            "role": "authenticated",
+            "iss": "https://ep-example.neonauth.sa-east-1.aws.neon.tech",
+            "aud": "https://ep-example.neonauth.sa-east-1.aws.neon.tech",
+            "exp": 9999999999,
+        }
         with patch.dict(os.environ, {
-            "NEON_AUTH_JWKS_URL": "https://issuer.example/jwks",
-            "NEON_AUTH_ISSUER": "https://issuer.example",
-            "NEON_AUTH_AUDIENCE": "digitaltech-api",
+            "NEON_AUTH_BASE_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth",
+            "NEON_AUTH_JWKS_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth/.well-known/jwks.json",
         }), patch.object(neon_auth, "_jwks_client", return_value=client), patch.object(neon_auth.jwt, "decode", return_value=claims):
             with self.assertRaisesRegex(ValueError, "Subject JWT"):
                 neon_auth.validar_bearer_token("Bearer signed-token")
