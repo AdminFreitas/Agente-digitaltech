@@ -1,0 +1,44 @@
+name: Validar integridade do Radar Tech
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "database/migrations/**"
+      - "radar/**"
+      - "pipeline/gerar_radar.py"
+      - "social/radar_distribution.py"
+      - "scripts/aplicar_migracao_radar.py"
+      - "tests/test_radar*.py"
+
+permissions:
+  contents: read
+
+jobs:
+  radar-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Executar testes do Radar
+        env:
+          # Testes usam dublês; nenhum acesso ao Neon ou publicação social.
+          DATABASE_URL: ""
+          LINKEDIN_ACCESS_TOKEN: ""
+          FACEBOOK_ACCESS_TOKEN: ""
+          INSTAGRAM_ACCESS_TOKEN: ""
+        run: python -m unittest discover -s tests -p "test_radar*.py" -v
