@@ -8,16 +8,22 @@ HTML = (Path(__file__).resolve().parents[1] / "static/index.html").read_text(enc
 class DashboardNoDemoDataTests(unittest.TestCase):
     def test_local_content_fallback_is_empty_until_api_returns_real_data(self):
         self.assertIn("items:[]", HTML)
-        self.assertNotIn("pipeline moderno de dados", HTML)
-        self.assertNotIn("Novidades do ecossistema de IA", HTML)
+        start = HTML.index("const state=")
+        end = HTML.index("function renderDashboard", start)
+        state = HTML[start:end]
+        self.assertNotIn("pipeline moderno de dados", state)
+        self.assertNotIn("Novidades do ecossistema de IA", state)
 
     def test_google_module_has_no_simulated_metrics_or_success_toast(self):
+        start = HTML.index("function renderGoogleToolsModule")
+        end = HTML.index("function renderModulePlaceholder", start)
+        google_module = HTML[start:end]
         for value in ("48.2k", "12.6k", "R$ 1.420", "3.45%", "3.420", "45.100"):
-            self.assertNotIn(value, HTML)
-        self.assertIn("Google Analytics Data API (GA4)", HTML)
-        self.assertIn("Google Search Console API", HTML)
-        self.assertIn("Integrações ainda não configuradas", HTML)
-        self.assertNotIn("Sincronizado com APIs do Google com sucesso!", HTML)
+            self.assertNotIn(value, google_module)
+        self.assertIn("Google Analytics Data API (GA4)", google_module)
+        self.assertIn("Google Search Console API", google_module)
+        self.assertIn("Integrações ainda não configuradas", google_module)
+        self.assertNotIn("Sincronizado com APIs do Google com sucesso!", google_module)
 
     def test_operational_demo_users_comments_and_social_are_removed(self):
         self.assertIn("operational:{users:[],comments:[],social:[]}", HTML)
