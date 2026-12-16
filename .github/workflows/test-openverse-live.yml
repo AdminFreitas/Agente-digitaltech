@@ -1,6 +1,13 @@
 name: Validacao isolada Openverse
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "scripts/test_openverse_live.py"
+      - ".github/workflows/test-openverse-live.yml"
+      - "radar/images.py"
   workflow_dispatch:
     inputs:
       product_name:
@@ -23,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      OPENVERSE_PRODUCT_NAME: \${{ inputs.product_name }}
-      OPENVERSE_SEARCH_QUERY: \${{ inputs.search_query }}
+      OPENVERSE_PRODUCT_NAME: \${{ inputs.product_name || 'Raspberry Pi 5' }}
+      OPENVERSE_SEARCH_QUERY: \${{ inputs.search_query || 'Raspberry Pi 5 product photo' }}
     steps:
       - name: Baixar código da branch de validação
         uses: actions/checkout@v4
