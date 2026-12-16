@@ -521,6 +521,14 @@ window.loadRadarModule = async function() {
             const date = new Date(value);
             return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('pt-BR');
         };
+        const safeExternalUrl = value => {
+            try {
+                const url = new URL(value);
+                return url.protocol === 'https:' ? esc(url.href) : '';
+            } catch {
+                return '';
+            }
+        };
         const updateRows = updates.length ? updates.map(item => `
             <tr>
                 <td>${esc(item.title || 'Sem título')}</td>
@@ -529,14 +537,17 @@ window.loadRadarModule = async function() {
                 <td>${esc(item.status || '—')}</td>
                 <td>${fmtDate(item.data_atualizacao)}</td>
             </tr>`).join('') : '<tr><td colspan="5">Nenhuma atualização encontrada no banco.</td></tr>';
-        const publicationRows = publications.length ? publications.map(item => `
-            <tr>
-                <td>${esc(item.title || '—')}</td>
-                <td>${esc(item.platform || '—')}</td>
-                <td>${esc(item.status || '—')}</td>
-                <td>${Number(item.attempts || 0)}</td>
-                <td>${item.external_url ? `<a href="${esc(item.external_url)}" target="_blank" rel="noopener noreferrer">Abrir publicação</a>` : '—'}</td>
-            </tr>`).join('') : '<tr><td colspan="5">Nenhuma publicação registrada.</td></tr>';
+        const publicationRows = publications.length ? publications.map(item => {
+            const externalUrl = safeExternalUrl(item.external_url);
+            return `
+                <tr>
+                    <td>${esc(item.title || '—')}</td>
+                    <td>${esc(item.platform || '—')}</td>
+                    <td>${esc(item.status || '—')}</td>
+                    <td>${Number(item.attempts || 0)}</td>
+                    <td>${externalUrl ? `<a href="${externalUrl}" target="_blank" rel="noopener noreferrer">Abrir publicação</a>` : '—'}</td>
+                </tr>`;
+        }).join('') : '<tr><td colspan="5">Nenhuma publicação registrada.</td></tr>';
         const publicationTotals = (summary.publications || []).map(item =>
             `${esc(item.platform)}: ${Number(item.total || 0)} ${esc(item.status)}`
         ).join(' · ') || 'Nenhuma publicação registrada';
