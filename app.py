@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from pydantic import BaseModel, Field
-from config.database import get_db, get_admin_db, SessionLocal
+from config.database import get_db, get_auth_db, get_admin_db, SessionLocal
 from repositories.produto_repository import ProdutoRepository
 from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
@@ -220,6 +220,14 @@ app.add_middleware(
 )
 
 _PANEL_STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+
+@app.get("/auth/config", include_in_schema=False)
+def auth_config():
+    base_url = os.getenv("NEON_AUTH_BASE_URL", "").strip()
+    if not base_url:
+        raise HTTPException(status_code=503, detail="Neon Auth não configurado.")
+    return {"base_url": base_url}
+
 
 app.include_router(central_api_router)
 
