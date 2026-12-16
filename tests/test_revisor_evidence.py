@@ -73,11 +73,29 @@ class RevisorEvidenceTests(unittest.TestCase):
         self.assertEqual(resultado["estado"], "ok")
         self.assertFalse(resultado["aprovada"])
 
-    def test_rejects_malformed_json_and_missing_structure(self):
+    def test_retries_once_for_malformed_json_and_missing_structure(self):
         from agents.revisor import verificar_artigo
         for retorno in ("não é JSON", "{}"):
-            with self.subTest(retorno=retorno), patch("agents.revisor.gerar_texto", return_value=retorno):
+            with self.subTest(retorno=retorno), patch("agents.revisor.gerar_texto", return_value=retorno) as llm:
                 self.assertEqual(verificar_artigo(artigo())["estado"], "erro")
+                self.assertEqual(llm.call_count, 2)
+
+    def test_retries_malformed_json_then_accepts_valid_supported_claim(self):
+        from agents.revisor import verificar_artigo
+        valid = resposta({"texto": "Fato", "suportada": True, "fonte": EVIDENCIA["url"]})
+        with patch("agents.revisor.gerar_texto", side_effect=["{invalid json", valid]) as llm:
+            resultado = verificar_artigo(artigo())
+        self.assertEqual(llm.call_count, 2)
+        self.assertEqual(resultado["estado"], "ok")
+        self.assertTrue(resultado["aprovada"])
+
+    def test_empty_claims_are_not_approved_and_trigger_retry(self):
+        from agents.revisor import verificar_artigo
+        with patch("agents.revisor.gerar_texto", return_value=resposta()) as llm:
+            resultado = verificar_artigo(artigo())
+        self.assertEqual(llm.call_count, 2)
+        self.assertEqual(resultado["estado"], "erro")
+        self.assertFalse(resultado.get("aprovada", False))
 
     def test_rejects_invalid_claim_items(self):
         from agents.revisor import verificar_artigo
@@ -132,7 +150,7 @@ class RevisorEvidenceTests(unittest.TestCase):
         original = artigo()
         with patch("agents.revisor.gerar_texto", return_value="{}") as llm:
             resultado = revisar_artigo(original)
-        self.assertEqual(llm.call_count, 1)
+        self.assertEqual(llm.call_count, 2)
         self.assertEqual(resultado["conteudo_markdown"], original["conteudo_markdown"])
         self.assertEqual(resultado["verificacao_factual"]["estado"], "erro")
 
