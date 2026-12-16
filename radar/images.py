@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import math
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import re
 import time
 import unicodedata
@@ -20,6 +22,7 @@ OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 REQUEST_ATTEMPTS = 2
 RETRY_DELAY_SECONDS = 0.5
+MAX_RETRY_AFTER_SECONDS = 30
 MAX_VISUAL_ITEMS = 8
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
@@ -93,6 +96,28 @@ def _erro_repetivel(exc: Exception) -> bool:
     return isinstance(exc, ValueError)
 
 
+
+def _tempo_espera_retry(exc: Exception, tentativa: int) -> float:
+    """Respeita Retry-After em 429, limitando a espera a 30 segundos."""
+    if _status_http(exc) == 429:
+        response = getattr(exc, "response", None)
+        headers = getattr(response, "headers", {}) or {}
+        retry_after = headers.get("Retry-After")
+        if retry_after is not None:
+            try:
+                segundos = float(retry_after)
+            except (TypeError, ValueError):
+                try:
+                    data_retry = parsedate_to_datetime(str(retry_after))
+                    if data_retry.tzinfo is None:
+                        data_retry = data_retry.replace(tzinfo=timezone.utc)
+                    segundos = (data_retry - datetime.now(timezone.utc)).total_seconds()
+                except (TypeError, ValueError, OverflowError):
+                    segundos = RETRY_DELAY_SECONDS * tentativa
+            return min(MAX_RETRY_AFTER_SECONDS, max(0.0, segundos))
+    return RETRY_DELAY_SECONDS * tentativa
+
+
 def _consultar_openverse(termo: str, http_get) -> list[dict[str, Any]]:
     """Consulta o Openverse com retry limitado e diagnóstico sem dados sensíveis."""
     for tentativa in range(1, REQUEST_ATTEMPTS + 1):
@@ -122,7 +147,7 @@ def _consultar_openverse(termo: str, http_get) -> list[dict[str, Any]]:
             )
             if tentativa >= REQUEST_ATTEMPTS or not _erro_repetivel(exc):
                 raise
-            time.sleep(RETRY_DELAY_SECONDS * tentativa)
+            time.sleep(_tempo_espera_retry(exc, tentativa))
     raise RuntimeError("fluxo_de_retry_openverse_invalido")
 
 
@@ -143,6 +168,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             results = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
+            status = _status_http(exc)
+            # Erros HTTP permanentes (4xx exceto 429) não melhoram com outra consulta.
+            if status is not None and not _erro_repetivel(exc):
+                raise RadarImageError("servico_de_imagens_indisponivel") from exc
             continue
 
         for item in results:
