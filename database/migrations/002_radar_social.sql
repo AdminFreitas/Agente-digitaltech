@@ -7,12 +7,13 @@ CREATE TABLE IF NOT EXISTS public.radar_social_publications (
     external_id VARCHAR(255),
     external_url TEXT,
     payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-    attempts SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    attempts SMALLINT NOT NULL DEFAULT 0,
     correlation_id VARCHAR(64) NOT NULL,
     error_message TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     published_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT radar_social_attempts_nonnegative_check CHECK (attempts >= 0),
     UNIQUE (radar_update_id, platform)
 );
 
