@@ -1,0 +1,67 @@
+name: Validar serviços reais do Radar Tech
+
+on:
+  push:
+    branches:
+      - work/radar-integrity-hardening
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-probes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências mínimas
+        run: python -m pip install requests
+      - name: Testar busca real no Openverse sem gravar no banco
+        run: |
+          python - <<'PY'
+          import requests
+          from radar.images import buscar_imagem_item
+
+          resultado = buscar_imagem_item(
+              "Raspberry Pi 5",
+              "Raspberry Pi 5 single board computer",
+          )
+          print({
+              "service": "Openverse",
+              "result": "success",
+              "image_url": resultado["imagem_url"],
+              "license": resultado["imagem_licenca"],
+              "creator": resultado["imagem_autor"],
+              "credit_url": resultado["imagem_credito_url"],
+          })
+          PY
+      - name: Verificar página pública do Radar Tech
+        run: |
+          python - <<'PY'
+          import requests
+
+          url = "https://www.digitaltech.digital/radar-tech/10"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "DigitalTech-Radar-SmokeTest/1.0"})
+          response.raise_for_status()
+          expected = "4 gadgets de 2026 que parecem ter saído do futuro"
+          if expected.casefold() not in response.text.casefold():
+              raise SystemExit("Página respondeu, mas o título do Radar ID 10 não foi encontrado no HTML.")
+          print({"url": url, "status": response.status_code, "title_found": True})
+          PY
+      - name: Verificar URL da imagem publicada no Radar
+        run: |
+          python - <<'PY'
+          import requests
+
+          url = "https://cdn.shopify.com/s/files/1/0690/3808/0182/files/Frame_1984077602%402x.png?crop=center&height=500&v=1757422217&width=400"
+          response = requests.get(url, timeout=30, stream=True, headers={"User-Agent": "DigitalTech-Radar-SmokeTest/1.0"})
+          response.raise_for_status()
+          content_type = response.headers.get("content-type", "")
+          if not content_type.startswith("image/"):
+              raise SystemExit(f"URL respondeu com tipo inesperado: {content_type}")
+          print({"image_status": response.status_code, "content_type": content_type})
+          PY
