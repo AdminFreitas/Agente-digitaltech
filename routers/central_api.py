@@ -2,11 +2,11 @@
 import logging
 import re
 import unicodedata
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from pydantic import BaseModel, Field
-from config.database import get_admin_db, SessionLocal
+from config.database import get_admin_db, get_auth_db, SessionLocal
 from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
 from agents import publisher
@@ -363,6 +363,52 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_admin_db)):
     except Exception as exc:
         logger.exception("Falha ao publicar conteúdo pelo painel")
         raise HTTPException(status_code=502, detail="Erro ao publicar conteúdo") from exc
+
+
+@router.get("/api/me")
+def painel_me(request: Request, db: Session = Depends(get_auth_db)):
+    """Provisiona o perfil inicial como leitor e devolve as permissões do usuário autenticado."""
+    user_id = request.state.neon_user_id
+    identity = db.execute(
+        text("""
+            SELECT public.dt_auth_user_email(:id) AS email,
+                   public.dt_auth_user_name(:id) AS name,
+                   public.dt_auth_user_verified(:id) AS verified
+        """),
+        {"id": user_id},
+    ).mappings().one()
+    email = str(identity["email"] or "").strip().lower()
+    nome = str(identity["name"] or (email.split("@")[0] if email else "")).strip()
+    if not email or not identity["verified"]:
+        raise HTTPException(status_code=403, detail="E-mail não verificado no Neon Auth.")
+
+    db.execute(text("SELECT public.dt_sync_user_email(:id)"), {"id": user_id})
+    db.commit()
+
+    usuario = db.execute(
+        text("SELECT id, nome, email, nivel, ativo FROM usuarios WHERE auth_user_id = :id"),
+        {"id": user_id},
+    ).mappings().first()
+
+    if not usuario:
+        db.execute(
+            text("""
+                INSERT INTO usuarios (nome, email, nivel, ativo, auth_user_id)
+                VALUES (:nome, :email, 'leitor', TRUE, :id)
+                ON CONFLICT (auth_user_id) DO NOTHING
+            """),
+            {"nome": nome or "Usuário", "email": email, "id": user_id},
+        )
+        db.commit()
+        usuario = db.execute(
+            text("SELECT id, nome, email, nivel, ativo FROM usuarios WHERE auth_user_id = :id"),
+            {"id": user_id},
+        ).mappings().first()
+
+    if not usuario or not usuario["ativo"]:
+        raise HTTPException(status_code=403, detail="Perfil desativado ou não provisionado.")
+
+    return {"user": dict(usuario), "access": usuario["nivel"] in {"editor", "admin"}}
 
 
 @router.get("/api/dashboard")
