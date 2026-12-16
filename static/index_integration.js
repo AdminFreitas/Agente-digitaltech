@@ -501,3 +501,70 @@ async function inicializarAutenticacao() {
 }
 
 window.addEventListener('DOMContentLoaded', inicializarAutenticacao);
+
+// ------------------------------------------------------------------
+// Radar Tech: leitura autenticada das tabelas existentes.
+// Nenhuma ação de aprovação/publicação é exposta pelo painel nesta fase.
+// ------------------------------------------------------------------
+window.loadRadarModule = async function() {
+    const root = document.getElementById('radar-module-content');
+    if (!root) return;
+    root.textContent = 'Carregando dados reais do Radar Tech...';
+    try {
+        const [summary, updates, publications] = await Promise.all([
+            apiGet('/api/radar/summary'),
+            apiGet('/api/radar/updates?limit=20'),
+            apiGet('/api/radar/publications?limit=20')
+        ]);
+        const fmtDate = value => {
+            if (!value) return '—';
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('pt-BR');
+        };
+        const updateRows = updates.length ? updates.map(item => `
+            <tr>
+                <td>${esc(item.title || 'Sem título')}</td>
+                <td>${esc(item.topic || '—')}</td>
+                <td>${esc(item.classificacao || '—')}</td>
+                <td>${esc(item.status || '—')}</td>
+                <td>${fmtDate(item.data_atualizacao)}</td>
+            </tr>`).join('') : '<tr><td colspan="5">Nenhuma atualização encontrada no banco.</td></tr>';
+        const publicationRows = publications.length ? publications.map(item => `
+            <tr>
+                <td>${esc(item.title || '—')}</td>
+                <td>${esc(item.platform || '—')}</td>
+                <td>${esc(item.status || '—')}</td>
+                <td>${Number(item.attempts || 0)}</td>
+                <td>${item.external_url ? `<a href="${esc(item.external_url)}" target="_blank" rel="noopener noreferrer">Abrir publicação</a>` : '—'}</td>
+            </tr>`).join('') : '<tr><td colspan="5">Nenhuma publicação registrada.</td></tr>';
+        const publicationTotals = (summary.publications || []).map(item =>
+            `${esc(item.platform)}: ${Number(item.total || 0)} ${esc(item.status)}`
+        ).join(' · ') || 'Nenhuma publicação registrada';
+        root.innerHTML = `
+            <div class="cards-grid">
+                <div class="card"><div class="card-title">Atualizações</div><div class="card-value">${Number(summary.updates?.total || 0)}</div><div class="card-meta">Registros reais em radar_updates</div></div>
+                <div class="card"><div class="card-title">Aprovadas</div><div class="card-value">${Number(summary.updates?.aprovados || 0)}</div><div class="card-meta">Atualizações aprovadas</div></div>
+                <div class="card"><div class="card-title">Rascunhos</div><div class="card-value">${Number(summary.updates?.rascunhos || 0)}</div><div class="card-meta">Aguardando validação</div></div>
+                <div class="card"><div class="card-title">Sinais coletados</div><div class="card-value">${Number(summary.signals || 0)}</div><div class="card-meta">Registros em radar_signals</div></div>
+            </div>
+            <div class="section">
+                <div class="section-header"><span class="section-title">Atualizações recentes</span><a href="https://digitaltech.digital/radar-tech" target="_blank" rel="noopener noreferrer">Abrir Radar público ↗</a></div>
+                <div class="section-body"><div style="overflow-x:auto"><table class="data-table">
+                    <thead><tr><th>Título</th><th>Tema</th><th>Classificação</th><th>Status</th><th>Atualização</th></tr></thead>
+                    <tbody>${updateRows}</tbody>
+                </table></div></div>
+            </div>
+            <div class="section">
+                <div class="section-header"><span class="section-title">Histórico de distribuição social</span></div>
+                <div class="section-body">
+                    <p>${publicationTotals}</p>
+                    <div style="overflow-x:auto"><table class="data-table">
+                        <thead><tr><th>Atualização</th><th>Rede</th><th>Status</th><th>Tentativas</th><th>Link</th></tr></thead>
+                        <tbody>${publicationRows}</tbody>
+                    </table></div>
+                </div>
+            </div>`;
+    } catch (error) {
+        root.innerHTML = `<div class="empty-state"><h3>Não foi possível consultar o Radar Tech</h3><p>${esc(error.message || 'Falha na API')}</p><button class="btn btn-primary" onclick="loadRadarModule()">Tentar novamente</button></div>`;
+    }
+};
