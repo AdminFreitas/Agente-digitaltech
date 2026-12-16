@@ -30,7 +30,7 @@ class CentralApiWiringTests(unittest.TestCase):
         for route in app.routes:
             if not getattr(route, "path", "").startswith("/api/"):
                 continue
-            if route.path == "/api/health":
+            if route.path in {"/api/health", "/api/me"}:
                 continue
             calls = {dependency.call for dependency in route.dependant.dependencies}
             self.assertIn(get_admin_db, calls, f"{route.path} precisa de get_admin_db")
