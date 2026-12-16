@@ -2,7 +2,7 @@
 
 Este módulo é exclusivo do Radar Tech. Não altera o serviço de imagens dos
 artigos/notícias. Usa a API pública e gratuita do Openverse; não usa geração
-de imagem nem chaves de serviços pagos.
+de imagem nem chaves de serviços pagos. Se o Openverse falhar, consulta o Wikimedia Commons e valida licença/atribuição.
 """
 from __future__ import annotations
 
