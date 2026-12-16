@@ -20,41 +20,76 @@ from services.llm_service import gerar_texto
 
 
 def verificar_artigo(artigo: dict) -> dict:
-    """Verifica afirmações do artigo exclusivamente contra fontes do artigo."""
+    """Verifica afirmações do artigo exclusivamente contra fontes do artigo.
+
+    Uma resposta malformada recebe somente uma nova tentativa. Erro de
+    interpretação nunca é convertido em aprovação.
+    """
     urls_validas = _urls_das_evidencias(artigo)
     if not urls_validas:
         return _erro_verificacao("evidencias_ausentes")
-    try:
-        resposta = gerar_texto(_montar_prompt_verificacao(artigo)).strip()
-    except Exception as exc:
-        return _erro_verificacao("servico_verificacao_indisponivel", str(exc))
 
-    try:
-        inicio, fim = resposta.find("{"), resposta.rfind("}")
-        dados = json.loads(resposta[inicio:fim + 1]) if inicio >= 0 and fim > inicio else None
-    except (TypeError, json.JSONDecodeError) as exc:
-        return _erro_verificacao("resposta_verificacao_invalida", str(exc))
+    prompt = _montar_prompt_verificacao(artigo)
+    ultimo_erro = None
+    for tentativa in range(2):
+        try:
+            resposta = gerar_texto(prompt).strip()
+        except Exception as exc:
+            return _erro_verificacao("servico_verificacao_indisponivel", str(exc))
+
+        try:
+            return _interpretar_resposta_verificacao(resposta, urls_validas)
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            ultimo_erro = str(exc)
+            if tentativa == 0:
+                prompt = _montar_prompt_retentativa_verificacao(prompt, resposta, ultimo_erro)
+
+    return _erro_verificacao("resposta_verificacao_invalida", ultimo_erro)
+
+
+def _interpretar_resposta_verificacao(resposta: str, urls_validas: set[str]) -> dict:
+    """Extrai e valida o objeto JSON sem aceitar listas de afirmações vazias."""
+    bruto = str(resposta or "").strip()
+    if bruto.startswith("```"):
+        bruto = re.sub(r"^```(?:json)?\s*", "", bruto, count=1, flags=re.IGNORECASE)
+        bruto = re.sub(r"\s*```$", "", bruto, count=1)
+
+    decoder = json.JSONDecoder()
+    dados = None
+    for indice, caractere in enumerate(bruto):
+        if caractere != "{":
+            continue
+        try:
+            candidato, _ = decoder.raw_decode(bruto[indice:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidato, dict) and "afirmacoes" in candidato:
+            dados = candidato
+            break
+
     if not isinstance(dados, dict) or not isinstance(dados.get("afirmacoes"), list):
-        return _erro_verificacao("estrutura_verificacao_invalida")
+        raise ValueError("estrutura_verificacao_invalida")
+    if not dados["afirmacoes"]:
+        raise ValueError("verificacao_sem_afirmacoes")
 
     afirmacoes = []
     for item in dados["afirmacoes"]:
         if not isinstance(item, dict):
-            return _erro_verificacao("afirmacao_invalida")
+            raise ValueError("afirmacao_invalida")
         texto = item.get("texto")
         suportada = item.get("suportada")
         fonte = item.get("fonte", "")
         if not isinstance(texto, str) or not texto.strip():
-            return _erro_verificacao("afirmacao_sem_texto")
+            raise ValueError("afirmacao_sem_texto")
         if type(suportada) is not bool:
-            return _erro_verificacao("campo_suportada_invalido")
+            raise ValueError("campo_suportada_invalido")
         if not isinstance(fonte, str):
-            return _erro_verificacao("fonte_invalida")
+            raise ValueError("fonte_invalida")
         fonte = fonte.strip()
         if suportada and not fonte:
-            return _erro_verificacao("afirmacao_suportada_sem_fonte")
+            raise ValueError("afirmacao_suportada_sem_fonte")
         if fonte and fonte not in urls_validas:
-            return _erro_verificacao("fonte_nao_presente_nas_evidencias")
+            raise ValueError("fonte_nao_presente_nas_evidencias")
         afirmacoes.append({"texto": texto.strip(), "suportada": suportada, "fonte": fonte})
 
     return {
@@ -63,6 +98,25 @@ def verificar_artigo(artigo: dict) -> dict:
         "aprovada": all(item["suportada"] for item in afirmacoes),
     }
 
+
+def _montar_prompt_retentativa_verificacao(prompt_original: str, resposta: str, erro: str) -> str:
+    """Solicita uma única correção de formato; não altera evidências nem critérios."""
+    resposta_limitada = resposta[:12000]
+    return f"""{prompt_original}
+
+A tentativa anterior não pôde ser validada pelo código.
+Erro de validação: {erro}
+Responda novamente, corrigindo exclusivamente o formato/estrutura.
+Retorne um único objeto JSON válido, sem Markdown, sem comentários e sem texto externo.
+O objeto deve conter a chave "afirmacoes" com pelo menos uma afirmação factual
+realmente presente no artigo. Para cada afirmação use "texto" (string),
+"suportada" (boolean) e "fonte" (URL exata de uma evidência; string vazia
+somente quando a afirmação não for suportada).
+Não invente afirmações nem fontes. Se não houver afirmações sustentáveis,
+marque as afirmações existentes como não suportadas; nunca aprove por ausência.
+Resposta anterior inválida:
+{resposta_limitada}
+"""
 
 def revisar_artigo(artigo: dict, briefing: dict | None = None) -> dict:
     """
