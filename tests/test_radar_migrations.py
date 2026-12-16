@@ -27,7 +27,7 @@ class RadarMigrationContractTests(unittest.TestCase):
             self.assertIn(value, radar)
         for value in ("rascunho", "aprovado", "erro_verificacao", "rejeitado"):
             self.assertIn(value, radar)
-        self.assertIn("CHECK (attempts >= 0)", social)
+        self.assertIn("CONSTRAINT radar_social_attempts_nonnegative_check CHECK (attempts >= 0)", social)
 
     def test_reconciliation_migration_is_idempotent_and_checks_definitions(self):
         sql = (MIGRATIONS / "004_radar_constraints_reconciliation.sql").read_text(encoding="utf-8")
