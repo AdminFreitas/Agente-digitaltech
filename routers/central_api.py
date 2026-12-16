@@ -441,6 +441,111 @@ def painel_categorias(db: Session = Depends(get_admin_db)):
     return [r[0] for r in rows]
 
 
+
+@router.get("/api/radar/summary")
+def radar_summary(db: Session = Depends(get_admin_db)):
+    """Resumo real das tabelas do Radar Tech para o CRM."""
+    updates = db.execute(text("""
+        SELECT COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE status = 'aprovado') AS aprovados,
+               COUNT(*) FILTER (WHERE status = 'rascunho') AS rascunhos,
+               COUNT(*) FILTER (WHERE status = 'erro_verificacao') AS erros,
+               COUNT(*) FILTER (WHERE status = 'rejeitado') AS rejeitados
+        FROM public.radar_updates
+    """)).mappings().one()
+    signals = db.execute(text("SELECT COUNT(*) AS total FROM public.radar_signals")).mappings().one()
+    publications = db.execute(text("""
+        SELECT platform, status, COUNT(*) AS total
+        FROM public.radar_social_publications
+        GROUP BY platform, status
+        ORDER BY platform, status
+    """)).mappings().all()
+    return {
+        "updates": dict(updates),
+        "signals": int(signals["total"]),
+        "publications": [dict(row) for row in publications],
+    }
+
+
+@router.get("/api/radar/updates")
+def radar_updates_list(
+    status: str | None = Query(default=None, pattern="^(rascunho|aprovado|erro_verificacao|rejeitado)$"),
+    topic: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_admin_db),
+):
+    rows = db.execute(text("""
+        SELECT id, topic, title, resumo, descricao, categoria, classificacao,
+               justificativa_editorial, evidencias, fontes, data_atualizacao,
+               periodo_analisado, indicadores, limitacoes, verificacao_factual,
+               status, created_at
+        FROM public.radar_updates
+        WHERE (:status IS NULL OR status = :status)
+          AND (:topic IS NULL OR topic ILIKE '%' || :topic || '%')
+        ORDER BY data_atualizacao DESC, id DESC
+        LIMIT :limit OFFSET :offset
+    """), {"status": status, "topic": topic, "limit": limit, "offset": offset}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@router.get("/api/radar/updates/{update_id}")
+def radar_update_detail(update_id: int, db: Session = Depends(get_admin_db)):
+    row = db.execute(text("""
+        SELECT id, topic, title, resumo, descricao, categoria, classificacao,
+               justificativa_editorial, evidencias, fontes, data_atualizacao,
+               periodo_analisado, indicadores, limitacoes, verificacao_factual,
+               status, created_at
+        FROM public.radar_updates
+        WHERE id = :id
+    """), {"id": update_id}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Atualização do Radar não encontrada.")
+    return dict(row)
+
+
+@router.get("/api/radar/signals")
+def radar_signals_list(
+    topic: str | None = Query(default=None, max_length=120),
+    source_type: str | None = Query(default=None, max_length=40),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_admin_db),
+):
+    rows = db.execute(text("""
+        SELECT id, topic, title, summary, source_type, source_name, source_url,
+               external_id, observed_at, period_start, period_end, metrics, created_at
+        FROM public.radar_signals
+        WHERE (:topic IS NULL OR topic ILIKE '%' || :topic || '%')
+          AND (:source_type IS NULL OR source_type = :source_type)
+        ORDER BY observed_at DESC, id DESC
+        LIMIT :limit OFFSET :offset
+    """), {"topic": topic, "source_type": source_type, "limit": limit, "offset": offset}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@router.get("/api/radar/publications")
+def radar_publications_list(
+    platform: str | None = Query(default=None, pattern="^(linkedin|instagram|facebook)$"),
+    status: str | None = Query(default=None, pattern="^(reserved|published|temporary_error|permanent_error)$"),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_admin_db),
+):
+    rows = db.execute(text("""
+        SELECT p.id, p.radar_update_id, p.platform, p.status, p.external_id,
+               p.external_url, p.attempts, p.correlation_id, p.error_message,
+               p.created_at, p.published_at, p.updated_at, u.title, u.topic
+        FROM public.radar_social_publications p
+        JOIN public.radar_updates u ON u.id = p.radar_update_id
+        WHERE (:platform IS NULL OR p.platform = :platform)
+          AND (:status IS NULL OR p.status = :status)
+        ORDER BY p.updated_at DESC, p.id DESC
+        LIMIT :limit OFFSET :offset
+    """), {"platform": platform, "status": status, "limit": limit, "offset": offset}).mappings().all()
+    return [dict(row) for row in rows]
+
+
 @router.get("/api/health")
 def painel_health():
     if SessionLocal is None:
