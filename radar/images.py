@@ -6,7 +6,9 @@ de imagem nem chaves de serviços pagos.
 """
 from __future__ import annotations
 
+import math
 import re
+import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -16,19 +18,43 @@ OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
-STOPWORDS = {"de", "da", "do", "das", "dos", "e", "com", "para", "modelo", "celular", "smartphone", "produto"}
+STOPWORDS = {
+    "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
+    "celular", "smartphone", "produto", "foto", "imagem", "oficial",
+    "the", "and", "for", "with", "photo", "image",
+}
 
 
 class RadarImageError(ValueError):
     """Imagem específica não encontrada ou não validável."""
 
 
+def _normalizar_texto(value: str) -> str:
+    texto = unicodedata.normalize("NFKD", str(value or ""))
+    return "".join(char for char in texto if not unicodedata.combining(char)).casefold()
+
+
 def _tokens(value: str) -> set[str]:
+    texto = _normalizar_texto(value)
     return {
-        token.lower()
-        for token in re.findall(r"[\w]+", value, flags=re.UNICODE)
-        if len(token) > 1 and token.lower() not in STOPWORDS
+        token
+        for token in re.findall(r"[\w]+", texto, flags=re.UNICODE)
+        if (len(token) > 1 or token.isdigit()) and token not in STOPWORDS
     }
+
+
+def _corresponde_ao_item(tokens: set[str], encontrados: set[str]) -> tuple[bool, int]:
+    """Aceita pequenas variações descritivas, mas exige identificadores de modelo."""
+    if not tokens:
+        return False, 0
+
+    identificadores = {token for token in tokens if any(char.isdigit() for char in token)}
+    if not identificadores.issubset(encontrados):
+        return False, 0
+
+    minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else math.ceil(len(tokens) * 0.75)
+    cobertura = len(tokens.intersection(encontrados))
+    return cobertura >= minimo, cobertura
 
 
 def _https_publica(value: Any) -> str | None:
@@ -46,47 +72,74 @@ def _https_publica(value: Any) -> str | None:
 
 
 def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[str, str]:
-    """Retorna imagem licenciada cujo título/alt identifica o item pesquisado."""
+    """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
     tokens = _tokens(nome)
     if not nome or not tokens:
         raise RadarImageError("item_visual_sem_identificacao")
 
-    response = http_get(
-        OPENVERSE_API,
-        params={"q": consulta, "page_size": 20, "mature": "false"},
-        headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0"},
-        timeout=TIMEOUT,
-    )
-    response.raise_for_status()
-    payload = response.json()
-    results = payload.get("results", []) if isinstance(payload, dict) else []
-    for item in results:
-        if not isinstance(item, dict):
+    consultas = list(dict.fromkeys([consulta, nome]))
+    melhor: tuple[tuple[int, int], dict[str, str]] | None = None
+    erro_servico: Exception | None = None
+
+    for termo in consultas:
+        try:
+            response = http_get(
+                OPENVERSE_API,
+                params={"q": termo, "page_size": 40, "mature": "false"},
+                headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0"},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            erro_servico = exc
             continue
-        url = _https_publica(item.get("url") or item.get("thumbnail"))
-        if not url:
-            continue
-        licenca = str(item.get("license") or "").strip().lower()
-        if licenca not in LICENCAS_PERMITIDAS:
-            continue
-        texto = " ".join(str(item.get(key) or "") for key in ("title", "alt", "description"))
-        encontrados = _tokens(texto)
-        # Não aceita imagem genérica: os termos distintivos do modelo precisam
-        # aparecer nos metadados da própria imagem.
-        if not tokens.issubset(encontrados):
-            continue
-        return {
-            "produto": nome,
-            "imagem_url": url,
-            "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
-            "imagem_fonte": "Openverse",
-            "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
-            "imagem_credito_url": _https_publica(item.get("foreign_landing_url")) or "https://openverse.org/",
-            "imagem_licenca": licenca,
-            "imagem_licenca_url": _https_publica(item.get("license_url")) or "https://creativecommons.org/licenses/",
-        }
+
+        results = payload.get("results", []) if isinstance(payload, dict) else []
+        for item in results:
+            if not isinstance(item, dict):
+                continue
+            url = _https_publica(item.get("url") or item.get("thumbnail"))
+            if not url:
+                continue
+            licenca = str(item.get("license") or "").strip().lower()
+            if licenca not in LICENCAS_PERMITIDAS:
+                continue
+
+            texto = " ".join(
+                str(item.get(key) or "")
+                for key in ("title", "alt", "description")
+            )
+            encontrados = _tokens(texto)
+            corresponde, cobertura = _corresponde_ao_item(tokens, encontrados)
+            if not corresponde:
+                continue
+
+            credito_url = _https_publica(item.get("foreign_landing_url"))
+            licenca_url = _https_publica(item.get("license_url"))
+            imagem = {
+                "produto": nome,
+                "imagem_url": url,
+                "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
+                "imagem_fonte": "Openverse",
+                "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
+                "imagem_credito_url": credito_url or "https://openverse.org/",
+                "imagem_licenca": licenca,
+                "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+            }
+            # Prioriza metadados que identificam mais termos do nome solicitado.
+            pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
+            if cobertura == len(tokens):
+                return imagem
+            if melhor is None or pontuacao > melhor[0]:
+                melhor = (pontuacao, imagem)
+
+    if melhor is not None:
+        return melhor[1]
+    if erro_servico is not None:
+        raise RadarImageError("servico_de_imagens_indisponivel") from erro_servico
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
@@ -101,7 +154,7 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get) -> 
             raise RadarImageError("item_visual_invalido")
         nome = " ".join(str(item.get("nome") or "").split())
         consulta = " ".join(str(item.get("consulta") or nome).split())
-        chave = nome.casefold()
+        chave = _normalizar_texto(nome)
         if not nome or chave in nomes:
             raise RadarImageError("item_visual_vazio_ou_duplicado")
         nomes.add(chave)
@@ -111,4 +164,6 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get) -> 
             raise
         except Exception as exc:
             raise RadarImageError("servico_de_imagens_indisponivel") from exc
+    if len(imagens) != len(itens):
+        raise RadarImageError("quantidade_de_imagens_incompleta")
     return imagens

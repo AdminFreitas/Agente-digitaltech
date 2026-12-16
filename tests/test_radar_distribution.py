@@ -76,6 +76,10 @@ class RadarDistributionTests(unittest.TestCase):
 
         result = distribuir_radar(db=db, publishers=publishers)
 
+        query = next(query for query, _ in db.calls if "SELECT ru.id" in query)
+        self.assertIn("estado_visual", query)
+        self.assertIn("imagem_item_visual", query)
+
         for platform in publishers:
             self.assertTrue(result[platform][0]["ok"])
             self.assertEqual(

@@ -35,6 +35,7 @@ def _pendentes(db, limite: int) -> list[dict[str, Any]]:
         FROM radar_updates ru
         WHERE ru.status = 'aprovado'
           AND COALESCE(ru.verificacao_factual->>'estado', '') = 'ok'
+          AND COALESCE(ru.verificacao_factual->>'estado_visual', 'pronto') = 'pronto'
           AND COALESCE(ru.verificacao_factual->>'aprovada', 'false') = 'true'
           AND jsonb_array_length(COALESCE(ru.evidencias, '[]'::jsonb)) > 0
           AND EXISTS (
