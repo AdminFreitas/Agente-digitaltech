@@ -7,10 +7,11 @@ from radar.images import RadarImageError, buscar_imagem_item, buscar_imagens_rad
 
 
 class FakeResponse:
-    def __init__(self, payload=None, status_code=200, json_error=None):
-        self.payload = payload or {"results": []}
+    def __init__(self, payload=None, status_code=200, json_error=None, headers=None):
+        self.payload = payload if payload is not None else {"results": []}
         self.status_code = status_code
         self.json_error = json_error
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -198,6 +199,100 @@ class RadarImagesTests(unittest.TestCase):
 
         self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
         self.assertEqual(len(calls), 2)
+
+
+    def test_retries_http_429_and_respects_retry_after_seconds(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                return FakeResponse(status_code=429, headers={"Retry-After": "7"})
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
+
+        with patch("radar.images.time.sleep") as sleep:
+            result = buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(calls), 2)
+        sleep.assert_called_once_with(7.0)
+
+    def test_caps_retry_after_wait_at_thirty_seconds(self):
+        def fake_get(url, **kwargs):
+            return FakeResponse(status_code=429, headers={"Retry-After": "3600"})
+
+        with patch("radar.images.time.sleep") as sleep:
+            with self.assertRaises(RadarImageError):
+                buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(sleep.call_count, 1)
+        sleep.assert_called_once_with(30)
+
+    def test_invalid_retry_after_uses_exponential_backoff(self):
+        def fake_get(url, **kwargs):
+            return FakeResponse(status_code=429, headers={"Retry-After": "not-a-date"})
+
+        with patch("radar.images.time.sleep") as sleep:
+            with self.assertRaises(RadarImageError):
+                buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        sleep.assert_called_once_with(0.5)
+
+    def test_retries_connection_error_and_recovers(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                raise requests.ConnectionError("connection unavailable")
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
+
+        with patch("radar.images.time.sleep"):
+            result = buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(calls), 2)
+
+    def test_retries_valid_json_with_unexpected_structure(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                return FakeResponse({"unexpected": []})
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
+
+        with patch("radar.images.time.sleep"):
+            result = buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(calls), 2)
+
+    def test_permanent_http_error_does_not_retry_or_run_fallback_query(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(kwargs["params"]["q"])
+            return FakeResponse(status_code=403)
+
+        with patch("radar.images.time.sleep") as sleep:
+            with self.assertRaisesRegex(RadarImageError, "servico_de_imagens_indisponivel"):
+                buscar_imagem_item("Device X100", "Device X100 custom query", fake_get)
+
+        self.assertEqual(calls, ["Device X100 custom query"])
+        sleep.assert_not_called()
 
     def test_persistent_http_failure_is_sanitized_and_bounded(self):
         calls = []
