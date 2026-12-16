@@ -1,0 +1,67 @@
+name: Validacao isolada Openverse
+
+on:
+  push:
+    branches:
+      - "test/openverse-live-validation"
+    paths:
+      - "scripts/test_openverse_live.py"
+      - ".github/workflows/test-openverse-live.yml"
+      - "radar/images.py"
+  pull_request:
+    branches:
+      - "fix/radar-openverse-diagnostics"
+    paths:
+      - "scripts/test_openverse_live.py"
+      - ".github/workflows/test-openverse-live.yml"
+      - "radar/images.py"
+  workflow_dispatch:
+    inputs:
+      product_name:
+        description: "Nome exato do produto/assunto a validar"
+        required: true
+        default: "Raspberry Pi 5"
+        type: string
+      search_query:
+        description: "Consulta principal enviada ao Openverse (máximo 200 caracteres)"
+        required: true
+        default: "Raspberry Pi 5 product photo"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validar-openverse:
+    name: Buscar uma imagem no Openverse
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENVERSE_PRODUCT_NAME: ${{ inputs.product_name || 'Raspberry Pi 5' }}
+      OPENVERSE_SEARCH_QUERY: ${{ inputs.search_query || 'Raspberry Pi 5 product photo' }}
+    steps:
+      - name: Baixar código da branch de validação
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar somente a dependência necessária
+        run: |
+          python -m pip install --disable-pip-version-check requests
+
+      - name: Executar busca real e isolada
+        run: python scripts/test_openverse_live.py
+
+      - name: Armazenar relatório operacional
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openverse-live-report-${{ github.run_id }}
+          path: openverse-live-report.json
+          if-no-files-found: warn
+          retention-days: 7
