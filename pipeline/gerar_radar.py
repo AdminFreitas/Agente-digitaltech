@@ -123,25 +123,18 @@ def executar_radar(
                 resultado["atualizacoes_rejeitadas"] += 1
                 artigo["status"] = "erro_verificacao" if verificacao.get("estado") != "ok" else "rejeitado"
             else:
+                # Aprovação editorial e prontidão visual são estados distintos.
+                # O registro permanece aprovado editorialmente, mas o site
+                # filtra estado_visual=pendente_imagem e a fila social exige
+                # imagem específica antes de reservar uma publicação.
+                resultado["atualizacoes_aprovadas"] += 1
                 resultado["atualizacoes_editorialmente_aprovadas"] += 1
-                if imagem_pronta:
-                    resultado["atualizacoes_aprovadas"] += 1
-                    artigo["status"] = "aprovado"
-                    artigo["verificacao_factual"] = {
-                        **verificacao,
-                        "estado_visual": "pronto",
-                        "motivo_visual": None,
-                    }
-                else:
-                    # A revisão factual continua válida, mas o site e a fila
-                    # social só consomem status aprovado. Sem imagem completa,
-                    # o registro fica guardado como rascunho e não é publicado.
-                    artigo["status"] = "rascunho"
-                    artigo["verificacao_factual"] = {
-                        **verificacao,
-                        "estado_visual": "pendente_imagem",
-                        "motivo_visual": "imagem_especifica_ausente_ou_incompleta",
-                    }
+                artigo["status"] = "aprovado"
+                artigo["verificacao_factual"] = {
+                    **verificacao,
+                    "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
+                    "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
+                }
 
             update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
             resultado["ids"].append(update_id)
