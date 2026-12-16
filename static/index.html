@@ -44,37 +44,19 @@ function navigateTo(page){state.currentPage=page;document.querySelectorAll('.nav
 
 function renderGoogleToolsModule(){
   return `
-    <div class="filters-bar">
-      <span style="font-weight:600">Filtro de Período:</span>
-      <select class="form-select" id="google-period"><option>Últimos 7 dias</option><option selected>Últimos 30 dias</option><option>Último trimestre</option></select>
-      <button class="btn btn-primary" onclick="showToast('Sincronizado com APIs do Google com sucesso!','success')">↻ Sincronizar Google APIs</button>
-      <a href="https://analytics.google.com" target="_blank" class="btn" style="text-decoration:none">Abrir Analytics ↗</a>
-      <a href="https://search.google.com/search-console" target="_blank" class="btn" style="text-decoration:none">Search Console ↗</a>
-    </div>
-    <div class="cards-grid">
-      <div class="card"><div class="card-title">Google Analytics 4</div><div class="card-value">48.2k</div><div class="card-meta">Sessões totais (+14.2%)</div></div>
-      <div class="card"><div class="card-title">Search Console</div><div class="card-value">12.6k</div><div class="card-meta">Cliques orgânicos</div></div>
-      <div class="card"><div class="card-title">Google Ads</div><div class="card-value">R$ 1.420</div><div class="card-meta">Investimento em campanhas</div></div>
-      <div class="card"><div class="card-title">CTR Médio</div><div class="card-value" style="color:var(--positive)">3.45%</div><div class="card-meta">Taxa de cliques geral</div></div>
-    </div>
     <div class="section">
-      <div class="section-header"><span class="section-title">Desempenho de Tráfego Orgânico (Search Console)</span></div>
+      <div class="section-header"><span class="section-title">Integrações Google</span></div>
       <div class="section-body">
-        <div style="height:260px"><canvas id="googleChartDetailed"></canvas></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-header"><span class="section-title">Principais Palavras-Chave Indexadas</span></div>
-      <div class="section-body">
-        <table class="data-table">
-          <thead><tr><th>Palavra-chave</th><th>Cliques</th><th>Impressões</th><th>CTR</th><th>Posição Média</th></tr></thead>
-          <tbody>
-            <tr><td><div class="cell-title">pipeline moderno de dados</div></td><td>3.420</td><td>45.100</td><td>7.58%</td><td>2.1</td></tr>
-            <tr><td><div class="cell-title">ecossistema de inteligência artificial</div></td><td>2.890</td><td>38.400</td><td>7.52%</td><td>3.4</td></tr>
-            <tr><td><div class="cell-title">automação com agentes ia</div></td><td>1.950</td><td>24.100</td><td>8.09%</td><td>1.8</td></tr>
-            <tr><td><div class="cell-title">boas práticas de seo em blogs</div></td><td>1.430</td><td>19.800</td><td>7.22%</td><td>4.1</td></tr>
-          </tbody>
-        </table>
+        <div class="empty-state">
+          <div style="font-size:40px;margin-bottom:12px">🔌</div>
+          <h3>Integrações ainda não configuradas</h3>
+          <p>O painel ainda não está conectado à Google Analytics Data API (GA4) nem à Google Search Console API.</p>
+          <p>Nenhuma métrica, palavra-chave, clique, impressão ou CTR será exibido até a autenticação oficial e a consulta real serem validadas.</p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">
+            <a href="https://analytics.google.com" target="_blank" rel="noopener noreferrer" class="btn" style="text-decoration:none">Abrir Analytics ↗</a>
+            <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="btn" style="text-decoration:none">Abrir Search Console ↗</a>
+          </div>
+        </div>
       </div>
     </div>
   `;
