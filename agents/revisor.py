@@ -134,15 +134,20 @@ def revisar_artigo(artigo: dict, briefing: dict | None = None) -> dict:
         raise TypeError("revisar_artigo espera um dict")
 
     artigo_original = dict(artigo)
+    conteudo_original = _obter_conteudo_artigo(artigo_original)
+    if conteudo_original:
+        # Normaliza o contrato do revisor: Radar fornece "descricao",
+        # enquanto os demais pipelines normalmente fornecem "conteudo_markdown".
+        artigo_original["conteudo_markdown"] = conteudo_original
+
     verificacao = verificar_artigo(artigo_original)
     artigo_revisado = dict(artigo_original)
     artigo_revisado["verificacao_factual"] = verificacao
     if verificacao.get("estado") != "ok":
         return artigo_revisado
 
-    conteudo_original = artigo_original.get("conteudo_markdown", "")
-    if not conteudo_original or not isinstance(conteudo_original, str):
-        # Nada a revisar; devolve cópia intacta
+    if not conteudo_original:
+        # Sem texto não há conteúdo seguro para verificar ou revisar.
         return artigo_revisado
 
     contexto = briefing or artigo_original.get("briefing") or {"evidencias": artigo_original.get("evidencias", [])}
@@ -182,17 +187,28 @@ def _urls_das_evidencias(artigo: dict) -> set[str]:
     return urls
 
 
+def _obter_conteudo_artigo(artigo: dict) -> str:
+    """Retorna o conteúdo editorial, aceitando o contrato do Radar (descricao)."""
+    markdown = artigo.get("conteudo_markdown")
+    if isinstance(markdown, str) and markdown.strip():
+        return markdown.strip()
+    descricao = artigo.get("descricao")
+    if isinstance(descricao, str) and descricao.strip():
+        return descricao.strip()
+    return ""
+
+
 def _montar_prompt_verificacao(artigo: dict) -> str:
     fontes = "\n".join(
         f"- URLs válidas: {e.get('url')}, {e.get('url_canonica_fonte')}; Conteúdo: {e.get('conteudo_fonte')}"
         for e in artigo.get("evidencias", [])
         if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
     )
+    conteudo = _obter_conteudo_artigo(artigo)
     return f"""Verifique o artigo abaixo contra as fontes fornecidas.
 Responda somente JSON com {{\"afirmacoes\": [{{\"texto\": \"...\", \"suportada\": true, \"fonte\": \"...\"}}]}}.
 Não use conhecimento externo e não invente correções.
-FONTES:\n{fontes}\nARTIGO:\n{artigo.get('conteudo_markdown', '')}"""
-
+FONTES:\n{fontes}\nARTIGO:\n{conteudo}"""
 
 def _montar_prompt_revisao(texto: str, briefing: dict | None = None, verificacao: dict | None = None) -> str:
     """

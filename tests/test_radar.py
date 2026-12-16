@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+from agents import revisor
 from pipeline.gerar_radar import executar_radar
 from radar.images import RadarImageError
 from radar.models import RadarSignal
@@ -92,7 +93,7 @@ class RadarTests(unittest.TestCase):
             "titulo": generated["titulo"],
             "conteudo_markdown": "Descrição factual",
             "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
-            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]),
@@ -123,7 +124,7 @@ class RadarTests(unittest.TestCase):
             "titulo": generated["titulo"],
             "conteudo_markdown": "Descrição factual",
             "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
-            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]),
@@ -138,6 +139,74 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].status, "aprovado")
         self.assertFalse(any(e.get("tipo") == "imagem_item_visual" for e in repo.updates[0].evidencias))
         self.assertTrue(repo.updates[0].verificacao_factual["aprovada"])
+
+    def test_radar_description_reaches_real_factual_verifier(self):
+        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        descricao = (
+            "Acme Tool é um projeto público de desenvolvimento. "
+            "O repositório disponibiliza código e documentação para consulta."
+        )
+        generated = {
+            "titulo": "Acme Tool no Radar",
+            "resumo": "Resumo factual",
+            "descricao": descricao,
+            "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
+            "categoria": "Radar Tech",
+            "classificacao": "tendencia_em_crescimento",
+            "justificativa_editorial": "Histórico comparável.",
+            "fontes": ["https://github.com/acme/tool"],
+            "periodo_analisado": {},
+            "indicadores": {},
+            "limitacoes": [],
+        }
+        evidencias = [{
+            "url": "https://github.com/acme/tool",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Projeto público com código e documentação.",
+        }]
+        prompts = []
+
+        def responder_llm(prompt):
+            prompts.append(prompt)
+            if "Verifique o artigo abaixo" in prompt:
+                return (
+                    '{"afirmacoes":[{"texto":"Acme Tool é um projeto público",'
+                    '"suportada":true,"fonte":"https://github.com/acme/tool"}]}'
+                )
+            return descricao
+
+        with (
+            patch("pipeline.gerar_radar._extrair_evidencias", return_value=evidencias),
+            patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
+            patch("pipeline.gerar_radar.buscar_imagens_radar",
+                  side_effect=RadarImageError("imagem específica ausente")),
+            patch("agents.revisor.gerar_texto", side_effect=responder_llm),
+        ):
+            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+
+        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(repo.updates[0].status, "aprovado")
+        self.assertIn(descricao, prompts[0])
+        self.assertEqual(repo.updates[0].descricao, descricao)
+        self.assertEqual(len(prompts), 2)  # verificação factual e revisão editorial
+
+    def test_empty_factual_claims_are_never_approved(self):
+        artigo = {
+            "descricao": "Texto factual do Radar para verificação.",
+            "evidencias": [{
+                "url": "https://github.com/acme/tool",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Evidência pública.",
+            }],
+        }
+        with patch("agents.revisor.gerar_texto", return_value='{"afirmacoes": []}') as llm:
+            resultado = revisor.verificar_artigo(artigo)
+
+        self.assertEqual(resultado["estado"], "erro")
+        self.assertEqual(resultado["erro"], "resposta_verificacao_invalida")
+        self.assertEqual(resultado["afirmacoes"], [])
+        self.assertFalse(resultado.get("aprovada", False))
+        self.assertEqual(llm.call_count, 2)  # uma tentativa e um retry
 
     def test_factual_rejection_is_persisted_as_rejected_and_not_approved(self):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
