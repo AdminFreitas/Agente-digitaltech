@@ -21,13 +21,8 @@ CREATE INDEX IF NOT EXISTS idx_radar_signals_topic_observed
 CREATE INDEX IF NOT EXISTS idx_radar_signals_external_id
     ON public.radar_signals (source_type, external_id);
 
--- Chaves idempotentes separadas: ID externo quando disponível; URL quando não.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_radar_signals_source_external_id
-    ON public.radar_signals (source_type, external_id)
-    WHERE external_id <> '';
-CREATE UNIQUE INDEX IF NOT EXISTS uq_radar_signals_source_url_without_external_id
-    ON public.radar_signals (source_type, source_url)
-    WHERE external_id = '';
+-- Os índices únicos parciais são reconciliados pela migration 004,
+-- que detecta índices equivalentes mesmo quando têm outro nome.
 
 CREATE TABLE IF NOT EXISTS public.radar_updates (
     id BIGSERIAL PRIMARY KEY,
