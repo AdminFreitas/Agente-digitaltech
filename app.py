@@ -43,7 +43,7 @@ app = FastAPI(
 @app.middleware("http")
 async def autenticar_requisicoes(request: Request, call_next):
     path = request.url.path
-    publico = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/painel", "/auth/config", "/api/health"}
+    publico = {"/", "/health", "/docs", "/openapi.json", "/redoc", "/painel", "/index_integration.js", "/auth/config", "/api/health"}
     if path in publico or path.startswith("/static/"):
         return await call_next(request)
     if path.startswith("/api/"):
