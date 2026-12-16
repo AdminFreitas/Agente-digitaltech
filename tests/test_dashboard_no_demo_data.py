@@ -25,9 +25,10 @@ class DashboardNoDemoDataTests(unittest.TestCase):
         self.assertIn("Integrações ainda não configuradas", google_module)
         self.assertNotIn("Sincronizado com APIs do Google com sucesso!", google_module)
 
-    def test_operational_demo_users_comments_and_social_are_removed(self):
+    def test_operational_demo_users_comments_social_and_notifications_are_removed(self):
         self.assertIn("operational:{users:[],comments:[],social:[]}", HTML)
-        for value in ("Ana Souza", "Carlos Lima", "João", "Beatriz"):
+        self.assertIn("const realtimeNotifications=[];", HTML)
+        for value in ("Ana Souza", "Carlos Lima", "João", "Beatriz", "Novidades do ecossistema de IA"):
             self.assertNotIn(value, HTML)
 
 
