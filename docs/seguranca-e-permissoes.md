@@ -32,7 +32,7 @@ As três roles da aplicação não são superusuárias e não têm `BYPASSRLS`. 
 ### Variáveis do serviço FastAPI
 
 - `DATABASE_URL`: connection string da role `dt_agent_rw` no serviço FastAPI.
-- GitHub Actions: cadastrar o secret `DT_AGENT_DATABASE_URL` com a connection string da role `dt_agent_rw`; os workflows mapeiam esse secret para a variável de execução `DATABASE_URL`. Não manter fallback para o secret genérico `DATABASE_URL`.
+- GitHub Actions: os workflows atuais ainda leem o secret `DATABASE_URL`, que deve conter exclusivamente a connection string da role `dt_agent_rw`. A migração para o nome dedicado `DT_AGENT_DATABASE_URL` fica condicionada à confirmação de que o novo secret foi cadastrado; não adicionar fallback entre credenciais.
 - `ADMIN_DATABASE_URL`: connection string direta (não pooled) da role `dt_admin_api`; o contexto RLS usa variável de sessão e precisa persistir entre commits da requisição.
 - `NEON_AUTH_BASE_URL`: Auth URL da branch ativa.
 - `NEON_AUTH_JWKS_URL`: URL JWKS da mesma branch.\n- `NEON_AUTH_ISSUER`: valor exato de `iss` emitido pelo Neon Auth.\n- `NEON_AUTH_AUDIENCE`: audiência exata esperada pela API.\n- `ADMIN_DATABASE_URL`: connection string direta da role `dt_admin_api`.
