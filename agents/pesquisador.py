@@ -327,6 +327,40 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     return briefing.to_dict()
 
 
+def _termos_busca_artigo(tema: str) -> list[str]:
+    """Expande termos técnicos em português para variantes comuns em inglês."""
+    stopwords = {
+        "como", "para", "sobre", "qual", "quem", "com", "uma", "um",
+        "das", "dos", "que", "por", "entre", "usar", "usando", "fazer",
+        "guia", "pratico", "prática", "estrategias", "estratégias",
+        "executar", "planejar", "implementar", "entender", "melhor",
+    }
+    sinonimos = {
+        "migração": "migration", "migracao": "migration",
+        "monólito": "monolith", "monolito": "monolith",
+        "microsserviços": "microservices", "microsservicos": "microservices",
+        "arquitetura": "architecture", "segurança": "security",
+        "cibersegurança": "cybersecurity", "ciberseguranca": "cybersecurity",
+        "nuvem": "cloud", "aprendizado": "learning",
+        "desenvolvimento": "development", "banco": "database",
+        "dados": "data", "vulnerabilidade": "vulnerability",
+        "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
+        "ameacas": "threats", "criptografia": "cryptography",
+        "ferramentas": "tools", "redes": "networking",
+    }
+    termos = []
+    for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower()):
+        termo = termo.strip(".+#-")
+        if len(termo) < 4 or termo in stopwords:
+            continue
+        if termo not in termos:
+            termos.append(termo)
+        equivalente = sinonimos.get(termo)
+        if equivalente and equivalente not in termos:
+            termos.append(equivalente)
+    return termos
+
+
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
     """Descobre fontes públicas via RSS e extrai apenas conteúdo obtido com sucesso."""
     try:
@@ -334,22 +368,91 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     except ImportError:
         return [], ["servico_descoberta_indisponivel"]
 
-    termos = {termo.lower() for termo in re.findall(r"[\wÀ-ÿ]{4,}", tema) if termo.lower() not in {"como", "para", "sobre", "qual", "quem"}}
+    termos = _termos_busca_artigo(tema)
     candidatos = []
     erros = []
-    for url_feed in FEEDS_NOTICIAS_TECH:
+
+    # Além dos feeds técnicos globais, consulta o RSS público do Google News
+    # com termos do tema. Isso evita comparar somente português contra feeds
+    # majoritariamente em inglês e perder pautas tecnicamente equivalentes.
+    from urllib.parse import quote_plus
+    # Agrupa variantes do mesmo conceito com OR e combina conceitos distintos
+    # por AND implícito. Evita uma consulta ampla em que qualquer palavra
+    # isolada do tema retornaria uma pauta sem relação com o assunto.
+    tokens_tema = [
+        termo.strip(".+#-")
+        for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower())
+    ]
+    sinonimos_busca = {
+        "migração": "migration", "migracao": "migration",
+        "monólito": "monolith", "monolito": "monolith",
+        "microsserviços": "microservices", "microsservicos": "microservices",
+        "arquitetura": "architecture", "segurança": "security",
+        "cibersegurança": "cybersecurity", "ciberseguranca": "cybersecurity",
+        "nuvem": "cloud", "aprendizado": "learning",
+        "desenvolvimento": "development", "banco": "database",
+        "dados": "data", "vulnerabilidade": "vulnerability",
+        "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
+        "ameacas": "threats", "criptografia": "cryptography",
+        "ferramentas": "tools", "redes": "networking",
+    }
+    grupos_consulta = []
+    for termo in tokens_tema:
+        if len(termo) < 4 or termo in {
+            "como", "para", "sobre", "qual", "quem", "com", "uma", "das",
+            "dos", "entre", "usar", "usando", "fazer", "guia", "pratico",
+            "prática", "estrategias", "estratégias", "executar", "planejar",
+            "implementar", "entender", "melhor",
+        }:
+            continue
+        variantes = [termo]
+        equivalente = sinonimos_busca.get(termo)
+        if equivalente and equivalente not in variantes:
+            variantes.append(equivalente)
+        grupo = tuple(variantes)
+        if grupo not in grupos_consulta:
+            grupos_consulta.append(grupo)
+        if len(grupos_consulta) >= 4:
+            break
+    consulta_google = " ".join(
+        "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
+        if len(grupo) > 1 else f'"{grupo[0]}"'
+        for grupo in grupos_consulta
+    )
+    # A busca temática vem primeiro para que feeds globais volumosos não
+    # ocupem o limite de evidências antes de resultados alinhados ao tema.
+    feeds_consulta = []
+    if consulta_google:
+        url_google_news = (
+            "https://news.google.com/rss/search?q=" + quote_plus(consulta_google)
+            + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+        )
+        feeds_consulta.append((url_google_news, True))
+    feeds_consulta.extend((url, False) for url in FEEDS_NOTICIAS_TECH)
+
+    for url_feed, busca_especializada in feeds_consulta:
         try:
             feed = feedparser.parse(url_feed)
         except Exception:
             erros.append("falha_na_descoberta_de_fontes")
             continue
-        for entrada in getattr(feed, "entries", [])[:20]:
+        for entrada in getattr(feed, "entries", [])[:30 if busca_especializada else 20]:
             titulo = str(getattr(entrada, "title", "") or "").strip()
             resumo = str(getattr(entrada, "summary", "") or "").strip()
             url = str(getattr(entrada, "link", "") or "").strip()
             texto = f"{titulo} {resumo}".lower()
-            if url.startswith(("http://", "https://")) and termos and any(t in texto for t in termos):
-                candidatos.append({"url": url, "titulo": titulo, "resumo": resumo, "fonte": url_feed})
+            # O feed de busca já aplica a consulta temática; nos feeds gerais,
+            # exige correspondência com ao menos um termo específico/expandido.
+            if url.startswith(("http://", "https://")) and (
+                busca_especializada or (termos and any(t in texto for t in termos))
+            ):
+                fonte = str(getattr(getattr(entrada, "source", {}), "title", "") or "").strip()
+                candidatos.append({
+                    "url": url,
+                    "titulo": titulo,
+                    "resumo": resumo,
+                    "fonte": fonte or ("Google News RSS" if busca_especializada else url_feed),
+                })
 
     vistos = set()
     evidencias = []

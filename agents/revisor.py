@@ -83,6 +83,13 @@ def _interpretar_resposta_verificacao(resposta: str, urls_validas: set[str]) -> 
             raise ValueError("afirmacao_sem_texto")
         if type(suportada) is not bool:
             raise ValueError("campo_suportada_invalido")
+        # Alguns modelos serializam ausência de fonte como JSON null.
+        # Isso só é aceitável para afirmações explicitamente NÃO suportadas;
+        # uma afirmação marcada como suportada continua exigindo URL textual.
+        if fonte is None:
+            if suportada:
+                raise ValueError("afirmacao_suportada_sem_fonte")
+            fonte = ""
         if not isinstance(fonte, str):
             raise ValueError("fonte_invalida")
         fonte = fonte.strip()
