@@ -13,11 +13,15 @@ window.dtAuthToken = null;
 // ------------------------------------------------------------------
 // Helpers HTTP
 // ------------------------------------------------------------------
+async function refreshAuthToken() {
+    if (!dtAuthClient) return null;
+    const result = await dtAuthClient.getSession();
+    const token = result?.data?.session?.token;
+    window.dtAuthToken = typeof token === 'string' && token ? token : null;
+    return window.dtAuthToken;
+}
 async function authHeaders(extra = {}) {
-    if (dtAuthClient) {
-        const freshToken = await dtAuthClient.getJWTToken();
-        if (freshToken) window.dtAuthToken = freshToken;
-    }
+    if (dtAuthClient) await refreshAuthToken();
     const headers = { ...extra };
     if (window.dtAuthToken) headers.Authorization = `Bearer ${window.dtAuthToken}`;
     return headers;
@@ -390,7 +394,7 @@ function mostrarTelaAutenticacao(mensagem = '') {
             }
             dtPendingEmail = email;
             dtPendingPassword = '';
-            window.dtAuthToken = await dtAuthClient.getJWTToken();
+            window.dtAuthToken = await refreshAuthToken();
             const me = await fetch(API_BASE + '/api/me', { headers: await authHeaders() });
             if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
             const profile = await me.json();
@@ -426,7 +430,7 @@ function mostrarTelaAutenticacao(mensagem = '') {
             }
             dtPendingPassword = '';
             if (!session?.data?.user) throw new Error('E-mail confirmado. Faça login novamente.');
-            window.dtAuthToken = await dtAuthClient.getJWTToken();
+            window.dtAuthToken = await refreshAuthToken();
             const me = await fetch(API_BASE + '/api/me', { headers: await authHeaders() });
             if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
             const profile = await me.json();
@@ -487,10 +491,10 @@ async function inicializarAutenticacao() {
         if (!configResponse.ok) throw new Error('Configuração do Neon Auth indisponível.');
         const config = await configResponse.json();
         const { createAuthClient } = await import('https://esm.sh/@neon/auth@0.8.2');
-        dtAuthClient = createAuthClient(config.base_url);
+        dtAuthClient = createAuthClient(config.base_url, {\n            fetchOptions: { credentials: 'include' },\n        });
         const session = await dtAuthClient.getSession();
         if (session?.data?.user) {
-            window.dtAuthToken = await dtAuthClient.getJWTToken();
+            window.dtAuthToken = await refreshAuthToken();
             await iniciarPainelAutenticado();
         } else {
             mostrarTelaAutenticacao();
