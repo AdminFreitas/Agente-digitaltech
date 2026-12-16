@@ -36,6 +36,9 @@ def _normalizar_texto(value: str) -> str:
 
 def _tokens(value: str) -> set[str]:
     texto = _normalizar_texto(value)
+    # Separa letras e números em identificadores como Pi5, S26 e iPhone16.
+    texto = re.sub(r"([a-z])([0-9])", r"\1 \2", texto)
+    texto = re.sub(r"([0-9])([a-z])", r"\1 \2", texto)
     return {
         token
         for token in re.findall(r"[\w]+", texto, flags=re.UNICODE)
