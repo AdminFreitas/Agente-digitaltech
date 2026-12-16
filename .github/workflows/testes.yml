@@ -40,6 +40,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Validar sintaxe Python
+        run: python -m py_compile app.py api.py config/database.py security/neon_auth.py
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validar JavaScript do painel
+        run: node --check static/index_integration.js
+
       - name: Executar testes automatizados
         run: python -m unittest discover -s tests -v
 

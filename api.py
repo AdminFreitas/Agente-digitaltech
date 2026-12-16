@@ -71,12 +71,17 @@ async def proteger_operacoes_administrativas(request: Request, call_next):
 # Quando publicar, troque pela URL real do painel, ex:
 #   allow_origins=["https://digitaltech.digital"]
 # --------------------------------------------------------------------------
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
 
 
