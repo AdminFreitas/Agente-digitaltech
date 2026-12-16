@@ -42,3 +42,6 @@ jobs:
 
       - name: Executar testes automatizados
         run: python -m unittest discover -s tests -v
+
+      - name: Verificar integrações públicas de Hacker News e RSS
+        run: python -m unittest tests.test_live_source_connectivity -v

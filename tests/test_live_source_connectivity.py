@@ -1,0 +1,53 @@
+"""Smoke tests de integração real com fontes públicas; sem credenciais e sem escrita."""
+
+import unittest
+
+import feedparser
+import requests
+
+from agents.pesquisador import FEEDS_NOTICIAS_TECH
+
+
+class LiveSourceConnectivityTests(unittest.TestCase):
+    def test_hacker_news_public_api_returns_live_story(self):
+        base = "https://hacker-news.firebaseio.com/v0"
+        response = requests.get(
+            f"{base}/newstories.json",
+            timeout=15,
+            headers={"Accept": "application/json", "User-Agent": "DigitalTechSourceCheck/1.0"},
+        )
+        response.raise_for_status()
+        ids = response.json()
+        self.assertIsInstance(ids, list)
+        self.assertTrue(ids, "Hacker News newstories retornou lista vazia")
+
+        item_response = requests.get(
+            f"{base}/item/{ids[0]}.json",
+            timeout=15,
+            headers={"Accept": "application/json", "User-Agent": "DigitalTechSourceCheck/1.0"},
+        )
+        item_response.raise_for_status()
+        item = item_response.json()
+        self.assertEqual(item.get("type"), "story")
+        self.assertTrue(item.get("title"))
+
+    def test_every_configured_rss_feed_returns_parseable_entries(self):
+        falhas = []
+        for url in FEEDS_NOTICIAS_TECH:
+            try:
+                response = requests.get(
+                    url,
+                    timeout=15,
+                    headers={"User-Agent": "DigitalTechSourceCheck/1.0", "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"},
+                )
+                response.raise_for_status()
+                parsed = feedparser.parse(response.content)
+                if not parsed.entries:
+                    falhas.append(f"{url}: feed sem entradas")
+            except Exception as exc:
+                falhas.append(f"{url}: {type(exc).__name__}")
+        self.assertEqual(falhas, [], "Falhas em feeds RSS:\n" + "\n".join(falhas))
+
+
+if __name__ == "__main__":
+    unittest.main()
