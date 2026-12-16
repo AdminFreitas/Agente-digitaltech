@@ -107,7 +107,7 @@ jobs:
           persist-credentials: false
 
       - name: Descobrir pautas para Notícias
-        id: last30days-notícias
+        id: last30days-noticias
         continue-on-error: true
         env:
           LAST30DAYS_MEMORY_DIR: ""
