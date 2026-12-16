@@ -62,7 +62,7 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertIn('"monólito" OR "monolith"', consulta)
         self.assertIn('"microsserviços" OR "microservices"', consulta)
         self.assertNotIn('"legacy"', consulta)
-        self.assertNotIn('"java"', consulta)
+        self.assertIn('"java"', consulta)
 
     def test_consulta_google_news_mantem_conceitos_tecnicos_de_temas_curto(self):
         from agents.pesquisador import _descobrir_e_extrair_fontes
