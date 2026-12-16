@@ -2,6 +2,7 @@
 import os
 import unittest
 import uuid
+from pathlib import Path
 from unittest.mock import patch, Mock
 
 from security import neon_auth
@@ -13,6 +14,13 @@ class NeonAuthTests(unittest.TestCase):
 
     def tearDown(self):
         neon_auth._jwks_client.cache_clear()
+
+    def test_frontend_uses_supported_neon_session_token_api(self):
+        script_path = Path(__file__).resolve().parents[1] / "static" / "index_integration.js"
+        script = script_path.read_text(encoding="utf-8")
+        self.assertIn("result?.data?.session?.token", script)
+        self.assertIn("credentials: 'include'", script)
+        self.assertNotIn("getJWTToken", script)
 
     def test_requires_auth_base_url(self):
         with patch.dict(os.environ, {"NEON_AUTH_JWKS_URL": "https://auth.example/neondb/auth/.well-known/jwks.json"}, clear=False):
@@ -48,6 +56,14 @@ class NeonAuthTests(unittest.TestCase):
         self.assertIn("iss", kwargs["options"]["require"])
         self.assertIn("aud", kwargs["options"]["require"])
         self.assertIn("role", kwargs["options"]["require"])
+
+    def test_rejects_non_https_auth_base_url(self):
+        with patch.dict(os.environ, {
+            "NEON_AUTH_BASE_URL": "http://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth",
+            "NEON_AUTH_JWKS_URL": "https://ep-example.neonauth.sa-east-1.aws.neon.tech/neondb/auth/.well-known/jwks.json",
+        }):
+            with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+                neon_auth.validar_bearer_token("Bearer signed-token")
 
     def test_rejects_non_neon_issuer_override(self):
         with patch.dict(os.environ, {
