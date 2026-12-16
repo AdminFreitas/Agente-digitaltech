@@ -83,7 +83,7 @@ class RevisorEvidenceTests(unittest.TestCase):
     def test_retries_malformed_json_then_accepts_valid_supported_claim(self):
         from agents.revisor import verificar_artigo
         valid = resposta({"texto": "Fato", "suportada": True, "fonte": EVIDENCIA["url"]})
-        with patch("agents.revisor.gerar_texto", side_effect=["{\\"afirmacoes\\":[}", valid]) as llm:
+        with patch("agents.revisor.gerar_texto", side_effect=["{invalid json", valid]) as llm:
             resultado = verificar_artigo(artigo())
         self.assertEqual(llm.call_count, 2)
         self.assertEqual(resultado["estado"], "ok")
