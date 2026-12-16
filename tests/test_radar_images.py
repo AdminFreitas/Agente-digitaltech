@@ -1,21 +1,36 @@
 import unittest
+from unittest.mock import patch
+
+import requests
 
 from radar.images import RadarImageError, buscar_imagem_item, buscar_imagens_radar
+
+
+class FakeResponse:
+    def __init__(self, payload=None, status_code=200, json_error=None):
+        self.payload = payload or {"results": []}
+        self.status_code = status_code
+        self.json_error = json_error
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError("HTTP error", response=self)
+
+    def json(self):
+        if self.json_error:
+            raise self.json_error
+        return self.payload
 
 
 class RadarImagesTests(unittest.TestCase):
     def test_accepts_only_image_metadata_matching_the_exact_product(self):
         def fake_get(url, **kwargs):
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [
-                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by"},
-                        {"url": "https://img.example/phone.jpg", "title": "Samsung Galaxy S26 Ultra front view",
-                         "alt": "Samsung Galaxy S26 Ultra smartphone", "license": "by", "creator": "Photographer", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
-                    ]}
-            return Response()
+            return FakeResponse({"results": [
+                {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by"},
+                {"url": "https://img.example/phone.jpg", "title": "Samsung Galaxy S26 Ultra front view",
+                 "alt": "Samsung Galaxy S26 Ultra smartphone", "license": "by", "creator": "Photographer",
+                 "license_url": "https://creativecommons.org/licenses/by/4.0/"},
+            ]})
 
         result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra product photo", fake_get)
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
@@ -23,32 +38,24 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_rejects_generic_image_when_exact_model_is_not_identified(self):
         def fake_get(url, **kwargs):
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [{"url": "https://img.example/generic.jpg", "title": "Modern smartphone"}]}
-            return Response()
+            return FakeResponse({"results": [{
+                "url": "https://img.example/generic.jpg", "title": "Modern smartphone"
+            }]})
 
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Samsung Galaxy S26 Ultra", "smartphone", fake_get)
 
     def test_requires_one_image_for_each_distinct_visual_item(self):
         calls = []
+
         def fake_get(url, **kwargs):
             query = kwargs["params"]["q"]
             calls.append(query)
             name = query.split(" product photo")[0]
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [{
-                        "url": "https://img.example/" + str(len(calls)) + ".jpg",
-                        "title": name,
-                        "alt": name, "license": "by",
-                    }]}
-            return Response()
+            return FakeResponse({"results": [{
+                "url": "https://img.example/" + str(len(calls)) + ".jpg",
+                "title": name, "alt": name, "license": "by",
+            }]})
 
         items = [
             {"nome": "Phone Alpha", "consulta": "Phone Alpha product photo"},
@@ -62,16 +69,11 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_rejects_noncommercial_license(self):
         def fake_get(url, **kwargs):
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [{
-                        "url": "https://img.example/noncommercial.jpg",
-                        "title": "Samsung Galaxy S26 Ultra",
-                        "license": "by-nc",
-                    }]}
-            return Response()
+            return FakeResponse({"results": [{
+                "url": "https://img.example/noncommercial.jpg",
+                "title": "Samsung Galaxy S26 Ultra",
+                "license": "by-nc",
+            }]})
 
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra", fake_get)
@@ -83,16 +85,11 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_accepts_brand_omission_when_exact_model_identifier_is_present(self):
         def fake_get(url, **kwargs):
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [{
-                        "url": "https://img.example/galaxy.jpg",
-                        "title": "Galaxy S26 Ultra front view",
-                        "license": "by",
-                    }]}
-            return Response()
+            return FakeResponse({"results": [{
+                "url": "https://img.example/galaxy.jpg",
+                "title": "Galaxy S26 Ultra front view",
+                "license": "by",
+            }]})
 
         result = buscar_imagem_item(
             "Samsung Galaxy S26 Ultra",
@@ -103,32 +100,22 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_rejects_a_different_numeric_model_identifier(self):
         def fake_get(url, **kwargs):
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [{
-                        "url": "https://img.example/wrong-model.jpg",
-                        "title": "Galaxy S25 Ultra",
-                        "license": "by",
-                    }]}
-            return Response()
+            return FakeResponse({"results": [{
+                "url": "https://img.example/wrong-model.jpg",
+                "title": "Galaxy S25 Ultra",
+                "license": "by",
+            }]})
 
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Samsung Galaxy S26 Ultra", "Galaxy S26 Ultra", fake_get)
 
     def test_normalizes_accents_and_keeps_single_digit_model_identifiers(self):
         def fake_get(url, **kwargs):
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    return {"results": [{
-                        "url": "https://img.example/robot.jpg",
-                        "title": "Robo Atlas 2",
-                        "license": "by",
-                    }]}
-            return Response()
+            return FakeResponse({"results": [{
+                "url": "https://img.example/robot.jpg",
+                "title": "Robo Atlas 2",
+                "license": "by",
+            }]})
 
         result = buscar_imagem_item("Robô Atlas 2", "Robô Atlas 2 imagem", fake_get)
         self.assertEqual(result["produto"], "Robô Atlas 2")
@@ -139,31 +126,106 @@ class RadarImagesTests(unittest.TestCase):
         def fake_get(url, **kwargs):
             query = kwargs["params"]["q"]
             queries.append(query)
+            if "official photo" in query:
+                return FakeResponse({"results": [{
+                    "url": "https://img.example/generic.jpg",
+                    "title": "Technology product",
+                    "license": "by",
+                }]})
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
 
-            class Response:
-                def raise_for_status(self):
-                    pass
-                def json(self):
-                    if "official photo" in query:
-                        return {"results": [{
-                            "url": "https://img.example/generic.jpg",
-                            "title": "Technology product",
-                            "license": "by",
-                        }]}
-                    return {"results": [{
-                        "url": "https://img.example/device.jpg",
-                        "title": "Device X100",
-                        "license": "by",
-                    }]}
-            return Response()
-
-        result = buscar_imagem_item(
-            "Device X100",
-            "Device X100 official photo",
-            fake_get,
-        )
+        result = buscar_imagem_item("Device X100", "Device X100 official photo", fake_get)
         self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
         self.assertEqual(len(queries), 2)
+
+    def test_retries_temporary_http_503_and_recovers(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                return FakeResponse(status_code=503)
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
+
+        with patch("radar.images.time.sleep"):
+            result = buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(calls), 2)
+
+    def test_retries_timeout_and_recovers(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                raise requests.Timeout("private detail should not be logged")
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
+
+        with patch("radar.images.time.sleep"):
+            result = buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(calls), 2)
+
+    def test_retries_invalid_json_and_recovers(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                return FakeResponse(json_error=ValueError("invalid json"))
+            return FakeResponse({"results": [{
+                "url": "https://img.example/device.jpg",
+                "title": "Device X100",
+                "license": "by",
+            }]})
+
+        with patch("radar.images.time.sleep"):
+            result = buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
+        self.assertEqual(len(calls), 2)
+
+    def test_persistent_http_failure_is_sanitized_and_bounded(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(1)
+            return FakeResponse(status_code=503)
+
+        with patch("radar.images.time.sleep"), self.assertLogs("radar.images", level="WARNING") as captured:
+            with self.assertRaisesRegex(RadarImageError, "servico_de_imagens_indisponivel"):
+                buscar_imagem_item("Device X100", "Device X100", fake_get)
+
+        self.assertEqual(len(calls), 4)  # duas tentativas para cada uma das duas consultas
+        logs = " ".join(captured.output)
+        self.assertIn("HTTPError", logs)
+        self.assertNotIn("Device X100", logs)
+        self.assertNotIn("private detail", logs)
+
+    def test_no_compatible_image_is_not_misclassified_as_service_outage(self):
+        def fake_get(url, **kwargs):
+            return FakeResponse({"results": [{
+                "url": "https://img.example/generic.jpg",
+                "title": "Generic technology illustration",
+                "license": "by",
+            }]})
+
+        with self.assertRaisesRegex(RadarImageError, "imagem_especifica_nao_encontrada"):
+            buscar_imagem_item("Device X100", "Device X100", fake_get)
 
 
 if __name__ == "__main__":
