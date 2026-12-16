@@ -376,7 +376,49 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     # com termos do tema. Isso evita comparar somente português contra feeds
     # majoritariamente em inglês e perder pautas tecnicamente equivalentes.
     from urllib.parse import quote_plus
-    consulta_google = " OR ".join(f'"{termo}"' for termo in termos[:12])
+    # Agrupa variantes do mesmo conceito com OR e combina conceitos distintos
+    # por AND implícito. Evita uma consulta ampla em que qualquer palavra
+    # isolada do tema retornaria uma pauta sem relação com o assunto.
+    tokens_tema = [
+        termo.strip(".+#-")
+        for termo in re.findall(r"[\\wÀ-ÿ][\\wÀ-ÿ.+#-]{2,}", tema.lower())
+    ]
+    sinonimos_busca = {
+        "migração": "migration", "migracao": "migration",
+        "monólito": "monolith", "monolito": "monolith",
+        "microsserviços": "microservices", "microsservicos": "microservices",
+        "arquitetura": "architecture", "segurança": "security",
+        "cibersegurança": "cybersecurity", "ciberseguranca": "cybersecurity",
+        "nuvem": "cloud", "aprendizado": "learning",
+        "desenvolvimento": "development", "banco": "database",
+        "dados": "data", "vulnerabilidade": "vulnerability",
+        "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
+        "ameacas": "threats", "criptografia": "cryptography",
+        "ferramentas": "tools", "redes": "networking",
+    }
+    grupos_consulta = []
+    for termo in tokens_tema:
+        if len(termo) < 4 or termo in {
+            "como", "para", "sobre", "qual", "quem", "com", "uma", "das",
+            "dos", "entre", "usar", "usando", "fazer", "guia", "pratico",
+            "prática", "estrategias", "estratégias", "executar", "planejar",
+            "implementar", "entender", "melhor",
+        }:
+            continue
+        variantes = [termo]
+        equivalente = sinonimos_busca.get(termo)
+        if equivalente and equivalente not in variantes:
+            variantes.append(equivalente)
+        grupo = tuple(variantes)
+        if grupo not in grupos_consulta:
+            grupos_consulta.append(grupo)
+        if len(grupos_consulta) >= 4:
+            break
+    consulta_google = " ".join(
+        "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
+        if len(grupo) > 1 else f'"{grupo[0]}"'
+        for grupo in grupos_consulta
+    )
     # A busca temática vem primeiro para que feeds globais volumosos não
     # ocupem o limite de evidências antes de resultados alinhados ao tema.
     feeds_consulta = []
