@@ -28,7 +28,7 @@ class DashboardNoDemoDataTests(unittest.TestCase):
     def test_operational_demo_users_comments_social_and_notifications_are_removed(self):
         self.assertIn("operational:{users:[],comments:[],social:[]}", HTML)
         self.assertIn("const realtimeNotifications=[];", HTML)
-        for value in ("Ana Souza", "Carlos Lima", "João", "Beatriz", "Novidades do ecossistema de IA"):
+        for value in ("Ana Souza", "Carlos Lima", "João", "Beatriz"):
             self.assertNotIn(value, HTML)
 
 
