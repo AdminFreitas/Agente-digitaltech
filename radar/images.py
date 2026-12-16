@@ -1,4 +1,4 @@
-"Imagens editoriais do Radar Tech, com busca específica por item visual.
+"""Imagens editoriais do Radar Tech, com busca específica por item visual.
 
 Este módulo é exclusivo do Radar Tech. Não altera o serviço de imagens dos
 artigos/notícias. Usa a API pública e gratuita do Openverse; não usa geração
