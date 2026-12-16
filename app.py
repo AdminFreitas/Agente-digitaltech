@@ -559,18 +559,18 @@ def painel_dashboard(db: Session = Depends(get_db)):
         FROM artigos
     """)).mappings().one()
 
-    # NoticiaRepository não expõe contagem por status, então contamos em
-    # memória sobre listar_todos(). Em volume alto isso deveria virar uma
-    # query dedicada no repositório, mas para o volume de um blog é seguro.
-    noticias = NoticiaRepository(db).listar_todos(limite=2000)
-    noticias_revisao = sum(1 for n in noticias if _painel_status(dict(n._mapping).get("status")) == "revisao")
-    noticias_publicadas = sum(1 for n in noticias if dict(n._mapping).get("status") == "publicado")
+    noticias_row = db.execute(text("""
+        SELECT COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE status = 'rascunho') AS revisao,
+               COUNT(*) FILTER (WHERE status = 'publicado') AS publicados
+        FROM noticias
+    """)).mappings().one()
 
     return {
         "artigos": row["total"],
-        "noticias": len(noticias),
-        "revisao": row["revisao"] + noticias_revisao,
-        "publicados": row["publicados"] + noticias_publicadas,
+        "noticias": noticias_row["total"],
+        "revisao": row["revisao"] + noticias_row["revisao"],
+        "publicados": row["publicados"] + noticias_row["publicados"],
     }
 
 
