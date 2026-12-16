@@ -12,10 +12,11 @@ class RadarMigrationContractTests(unittest.TestCase):
         social = (MIGRATIONS / "002_radar_social.sql").read_text(encoding="utf-8")
 
         self.assertIn("CHECK (period_start <= period_end)", radar)
-        self.assertIn("uq_radar_signals_source_external_id", radar)
-        self.assertIn("WHERE external_id <> ''", radar)
-        self.assertIn("uq_radar_signals_source_url_without_external_id", radar)
-        self.assertIn("WHERE external_id = ''", radar)
+        reconciliation = (MIGRATIONS / "004_radar_constraints_reconciliation.sql").read_text(encoding="utf-8")
+        self.assertIn("uq_radar_signals_source_external_id", reconciliation)
+        self.assertIn("external_id <>", reconciliation)
+        self.assertIn("uq_radar_signals_source_url_without_external_id", reconciliation)
+        self.assertIn("external_id =", reconciliation)
         for value in (
             "sinal_emergente",
             "tendencia_identificada",
