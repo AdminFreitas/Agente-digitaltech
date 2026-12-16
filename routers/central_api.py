@@ -454,6 +454,4 @@ def painel_health():
     return {"agente": "online", "api": "ok", "banco": banco, "ia": "disponível", "github": "ok"}
 
 
-if os.path.isdir(_PANEL_STATIC_DIR):
-    app.mount("/static", StaticFiles(directory=_PANEL_STATIC_DIR), name="panel-static")
 
