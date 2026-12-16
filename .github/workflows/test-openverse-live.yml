@@ -1,6 +1,13 @@
 name: Validacao isolada Openverse
 
 on:
+  push:
+    branches:
+      - "test/openverse-live-validation"
+    paths:
+      - "scripts/test_openverse_live.py"
+      - ".github/workflows/test-openverse-live.yml"
+      - "radar/images.py"
   pull_request:
     branches:
       - "fix/radar-openverse-diagnostics"
