@@ -2,7 +2,6 @@ import json
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from pipeline import gerar_radar
@@ -12,6 +11,7 @@ from radar.images import RadarImageError
 class FakeRepository:
     def __init__(self):
         self.saved_update = None
+        self.saved_updates = []
         self.commits = 0
 
     def historico(self, topic):
@@ -25,7 +25,8 @@ class FakeRepository:
 
     def salvar_atualizacao(self, update):
         self.saved_update = update
-        return 42
+        self.saved_updates.append(update)
+        return 41 + len(self.saved_updates)
 
     def commit(self):
         self.commits += 1
@@ -200,8 +201,8 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
 
         self.assertEqual(result["atualizacoes_rejeitadas"], 1)
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
-        self.assertEqual(result["ids"], [1])
-        self.assertIsNotNone(repository.saved_update)
+        self.assertEqual(result["ids"], [42])
+        self.assertEqual(len(repository.saved_updates), 1)
         self.assertEqual(repository.saved_update.topic, "pauta-valida")
         self.assertEqual(
             result["avisos_editoriais"],
