@@ -47,7 +47,7 @@ O `DATABASE_URL` do projeto Vercel deve usar `dt_site_read`. A variável é cons
 1. O painel chama `/auth/config` e inicializa `@neon/auth`.
 2. O usuário entra ou cria uma conta no Neon Auth. O cadastro exige verificação de e-mail.
 3. O painel obtém o JWT e envia `Authorization: Bearer ...` nas chamadas `/api/*).
-4. O middleware valida a assinatura com `NEON_AUTH_JWKS_URL`, expiração, emissor `iss`, audiência `aud`, papel `authenticated` e UUID `sub`.
+4. O middleware valida a assinatura EdDSA/Ed25519 com `NEON_AUTH_JWKS_URL`, expiração, emissor `iss`, audiência `aud`, papel `authenticated` e UUID `sub`. No Managed Better Auth do Neon, `iss` e `aud` são a origem de `NEON_AUTH_BASE_URL`, sem o caminho `/neondb/auth`.
 5. `/api/me` usa uma sessão autenticada sem privilégio administrativo e cria o perfil como `leitor` no primeiro acesso. O backend aplica o UUID validado à conexão com `set_config('app.neon_user_id', ..., false)`.
 6. Todas as demais rotas `/api/*` usam `get_admin_db`, que exige perfil `editor` ou `admin` antes de executar a operação. Isso também bloqueia chamadas de geração de conteúdo por contas leitoras.
 7. As policies RLS consultam o perfil no PostgreSQL. Um usuário comum não pode elevar o próprio nível.
