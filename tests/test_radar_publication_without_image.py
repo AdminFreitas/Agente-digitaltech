@@ -201,7 +201,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         self.assertEqual(result["atualizacoes_rejeitadas"], 1)
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
         self.assertEqual(result["ids"], [1])
-        self.assertEqual(len(repository.saved_update) if isinstance(repository.saved_update, list) else 1, 1)
+        self.assertIsNotNone(repository.saved_update)
         self.assertEqual(repository.saved_update.topic, "pauta-valida")
         self.assertEqual(
             result["avisos_editoriais"],
