@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  live-probes:
+  openverse:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,13 +23,8 @@ jobs:
       - name: Testar busca real no Openverse sem gravar no banco
         run: |
           python - <<'PY'
-          import requests
           from radar.images import buscar_imagem_item
-
-          resultado = buscar_imagem_item(
-              "Raspberry Pi 5",
-              "Raspberry Pi 5 single board computer",
-          )
+          resultado = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer")
           print({
               "service": "Openverse",
               "result": "success",
@@ -39,11 +34,58 @@ jobs:
               "credit_url": resultado["imagem_credito_url"],
           })
           PY
+
+  wikimedia-commons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Testar API pública do Wikimedia Commons
+        run: |
+          python - <<'PY'
+          import requests
+          response = requests.get(
+              "https://commons.wikimedia.org/w/api.php",
+              params={
+                  "action": "query",
+                  "format": "json",
+                  "generator": "search",
+                  "gsrsearch": "filetype:bitmap Raspberry Pi 5",
+                  "gsrnamespace": 6,
+                  "gsrlimit": 10,
+                  "prop": "imageinfo",
+                  "iiprop": "url|extmetadata",
+                  "iiurlwidth": 1200,
+              },
+              headers={"User-Agent": "DigitalTechRadar/1.0 (image validation)"},
+              timeout=20,
+          )
+          response.raise_for_status()
+          data = response.json()
+          pages = data.get("query", {}).get("pages", {})
+          if not pages:
+              raise SystemExit("Wikimedia Commons respondeu, mas não retornou imagens para Raspberry Pi 5.")
+          first = next(iter(pages.values()))
+          info = first.get("imageinfo", [{}])[0]
+          metadata = info.get("extmetadata", {})
+          print({
+              "service": "Wikimedia Commons",
+              "result": "success",
+              "title": first.get("title"),
+              "image_url": info.get("thumburl") or info.get("url"),
+              "license": metadata.get("LicenseShortName", {}).get("value"),
+              "artist": metadata.get("Artist", {}).get("value"),
+              "description_url": metadata.get("ImageDescription", {}).get("value"),
+          })
+          PY
+
+  public-rendering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: Verificar página pública do Radar Tech
         run: |
           python - <<'PY'
           import requests
-
           url = "https://www.digitaltech.digital/radar-tech/10"
           response = requests.get(url, timeout=30, headers={"User-Agent": "DigitalTech-Radar-SmokeTest/1.0"})
           response.raise_for_status()
@@ -56,7 +98,6 @@ jobs:
         run: |
           python - <<'PY'
           import requests
-
           url = "https://cdn.shopify.com/s/files/1/0690/3808/0182/files/Frame_1984077602%402x.png?crop=center&height=500&v=1757422217&width=400"
           response = requests.get(url, timeout=30, stream=True, headers={"User-Agent": "DigitalTech-Radar-SmokeTest/1.0"})
           response.raise_for_status()
