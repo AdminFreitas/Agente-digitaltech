@@ -121,6 +121,36 @@ class RadarDistributionTests(unittest.TestCase):
         self.assertFalse(result["linkedin"][0]["ok"])
         self.assertTrue(any("SET status=:status" in query and params.get("status") == "permanent_error" for query, params in db.calls))
 
+    def test_distribuicao_controlada_publica_apenas_plataforma_e_atualizacao_solicitadas(self):
+        db = FakeDB()
+        publishers = {
+            platform: Mock(return_value={
+                "external_id": platform + "-post",
+                "external_url": "https://social.example.test/" + platform,
+            })
+            for platform in ("linkedin", "instagram", "facebook")
+        }
+
+        result = distribuir_radar(
+            db=db,
+            publishers=publishers,
+            platforms=("linkedin",),
+            radar_update_id=7,
+        )
+
+        publishers["linkedin"].assert_called_once()
+        publishers["instagram"].assert_not_called()
+        publishers["facebook"].assert_not_called()
+        self.assertTrue(result["linkedin"][0]["ok"])
+        self.assertEqual(result["instagram"], [])
+        self.assertEqual(result["facebook"], [])
+        select_params = next(params for query, params in db.calls if "SELECT ru.id" in query)
+        self.assertEqual(select_params["radar_update_id"], 7)
+
+    def test_distribuicao_rejeita_plataforma_desconhecida(self):
+        with self.assertRaises(ValueError):
+            distribuir_radar(db=FakeDB(), platforms=("rede-inexistente",))
+
 
 if __name__ == "__main__":
     unittest.main()
