@@ -39,14 +39,14 @@ async function apiPost(path, body = {}) {
 async function apiPatch(path, body = {}) {
     const r = await fetch(API_BASE + path, {
         method: 'PATCH',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: await authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
 async function apiDelete(path) {
-    const r = await fetch(API_BASE + path, { method: 'DELETE', headers: authHeaders() });
+    const r = await fetch(API_BASE + path, { method: 'DELETE', headers: await authHeaders() });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
@@ -391,7 +391,7 @@ function mostrarTelaAutenticacao(mensagem = '') {
             dtPendingEmail = email;
             dtPendingPassword = '';
             window.dtAuthToken = await dtAuthClient.getJWTToken();
-            const me = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
+            const me = await fetch(API_BASE + '/api/me', { headers: await authHeaders() });
             if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
             const profile = await me.json();
             if (!profile.access) throw new Error('Conta autenticada, mas ainda sem perfil de editor/admin. Solicite a liberação administrativa.');
@@ -427,7 +427,7 @@ function mostrarTelaAutenticacao(mensagem = '') {
             dtPendingPassword = '';
             if (!session?.data?.user) throw new Error('E-mail confirmado. Faça login novamente.');
             window.dtAuthToken = await dtAuthClient.getJWTToken();
-            const me = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
+            const me = await fetch(API_BASE + '/api/me', { headers: await authHeaders() });
             if (!me.ok) throw new Error((await me.json()).detail || 'Acesso não autorizado.');
             const profile = await me.json();
             if (!profile.access) throw new Error('Conta criada como leitor. Um administrador precisa liberar o perfil.');
@@ -453,7 +453,7 @@ function mostrarTelaAutenticacao(mensagem = '') {
 }
 
 async function iniciarPainelAutenticado() {
-    const meResponse = await fetch(API_BASE + '/api/me', { headers: authHeaders() });
+    const meResponse = await fetch(API_BASE + '/api/me', { headers: await authHeaders() });
     if (!meResponse.ok) {
         mostrarTelaAutenticacao('Sessão inválida. Entre novamente.');
         return;
