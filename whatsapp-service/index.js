@@ -24,7 +24,7 @@ function auth(req,res,next) {
   next();
 }
 const encode = value => JSON.stringify(value, BufferJSON.replacer);
-const decode = value => JSON.parse(value, BufferJSON.reviver);
+const decode = value => JSON.parse(JSON.stringify(value), BufferJSON.reviver);
 
 async function authState() {
   const row = await pool.query("SELECT value FROM crm_whatsapp_auth_state WHERE session_id=$1 AND key_type='creds' AND key_id='main'",[SESSION]);
