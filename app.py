@@ -350,13 +350,14 @@ class PainelConteudoCreate(BaseModel):
     resumo: str = ""
     conteudo: str = ""
     categoria: str = "Tecnologia"
-    tags: list[str] = []
+    tags: list[str] = Field(default_factory=list)
     status: str = "rascunho"
     imagem_url: str | None = None
     meta_title: str | None = None
     meta_description: str | None = None
 
 class PainelConteudoUpdate(BaseModel):
+    tags: list[str] | None = None
     titulo: str | None = None
     slug: str | None = None
     resumo: str | None = None
@@ -492,6 +493,8 @@ def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
 @app.post("/api/conteudos", status_code=201)
 def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(get_db)):
     slug = payload.slug or slugify(payload.titulo)
+    if payload.tags:
+        raise HTTPException(status_code=501, detail="A associação de tags ainda não está implementada no banco do CRM; nenhuma tag foi descartada.")
 
     if payload.tipo == "noticia":
         repo = NoticiaRepository(db)
@@ -526,6 +529,9 @@ def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(g
 def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session = Depends(get_db)):
     tipo, ref_id = _parse_ref(id)
     dados = payload.model_dump(exclude_unset=True)
+    if dados.get("tags"):
+        raise HTTPException(status_code=501, detail="A associação de tags ainda não está implementada no banco do CRM; nenhuma tag foi descartada.")
+    dados.pop("tags", None)
     if "status" in dados:
         dados["status"] = "rascunho" if dados["status"] == "revisao" else dados["status"]
 
@@ -575,7 +581,7 @@ def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session =
             campos_noticia["categoria_id"] = categoria_id
 
         if campos_noticia:
-            repo.atualizar(ref_id, **campos_noticia)
+            repo.atualizar(ref_id, campos_noticia)
 
         row = repo.buscar_por_id(ref_id)
 
@@ -668,10 +674,7 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
             repo = NoticiaRepository(db)
             if not repo.buscar_por_id(ref_id):
                 raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-            # Pipeline atual: publicar() de notícia só muda o status no Neon
-            # (não publica no GitHub ainda — publisher.publicar() é só p/ artigo).
-            repo.publicar(ref_id)
-            return {"ok": True, "id": id, "message": "Notícia marcada como publicada."}
+            raise HTTPException(status_code=501, detail="A publicação de notícias no site ainda não está implementada. O status foi mantido sem alterações.")
         if not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
             raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
         resultado = publisher.publicar(db, ref_id)
