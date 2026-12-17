@@ -30,12 +30,13 @@ Crie um serviço Web Node no Render:
 Variáveis obrigatórias no serviço WhatsApp:
 - `DATABASE_URL`: mesma URL de conexão do PostgreSQL Neon usada pelo CRM
 - `WHATSAPP_SERVICE_TOKEN`: segredo aleatório forte, compartilhado somente com o serviço principal
+- `WHATSAPP_AUTH_ENCRYPTION_KEY`: chave Base64 gerada com 32 bytes aleatórios; usada para criptografia AES-256-GCM das credenciais da sessão no Neon. Não perca essa chave: sem ela a sessão armazenada não poderá ser recuperada.
 
 Variáveis obrigatórias no serviço principal:
 - `WHATSAPP_SERVICE_URL`: URL pública do serviço Node (sem barra final)
 - `WHATSAPP_SERVICE_TOKEN`: exatamente o mesmo segredo do serviço Node
 
-O estado de autenticação do WhatsApp é persistido na tabela `crm_whatsapp_auth_state` do Neon, não em disco local. O serviço também grava mensagens e campanhas no banco.
+O estado de autenticação do WhatsApp é persistido na tabela `crm_whatsapp_auth_state` do Neon, criptografado com AES-256-GCM, não em disco local. O serviço também grava mensagens e campanhas no banco.
 
 A conta vinculada deve ser usada apenas para contatos que autorizaram receber mensagens. A interface exige confirmação de consentimento, limita campanhas a 300 números e permite interromper campanhas. O serviço aplica intervalo entre mensagens, mas isso não elimina o risco de bloqueio por automação não oficial.
 
