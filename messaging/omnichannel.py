@@ -27,7 +27,7 @@ class ConversationUpdate(BaseModel):
 
 
 class InternalNote(BaseModel):
-    body: str = Field(..., min_length=1, max_length=10000)
+    body: str = Field(..., min_length=1, max_length=10000, pattern=r".*\\S.*")
 
 
 class ReplyInput(BaseModel):
@@ -79,7 +79,7 @@ def _sync_whatsapp(db: Session):
           RETURNING id
         """), {"contact": contact.id, "phone": phone, "preview": row["preview"], "last_at": row["last_at"]}).first()
         messages = db.execute(text("""
-          SELECT message_id,direcao,tipo,texto,status,ocorrido_em
+          SELECT id,message_id,direcao,tipo,texto,status,ocorrido_em
           FROM crm_whatsapp_messages WHERE telefone=:phone
           ORDER BY ocorrido_em ASC LIMIT 500
         """), {"phone": phone}).mappings().all()
@@ -88,7 +88,7 @@ def _sync_whatsapp(db: Session):
               INSERT INTO crm_messages(conversation_id,external_message_id,direction,message_type,body,delivery_status,occurred_at)
               VALUES(:conversation,:external_id,:direction,:type,:body,:delivery,:occurred)
               ON CONFLICT(conversation_id,external_message_id) DO NOTHING
-            """), {"conversation": conversation.id, "external_id": message["message_id"],
+            """), {"conversation": conversation.id, "external_id": message["message_id"] or ("legacy-" + str(message["id"])),
                    "direction": message["direcao"], "type": message["tipo"], "body": message["texto"],
                    "delivery": message["status"], "occurred": message["ocorrido_em"]})
     db.commit()
