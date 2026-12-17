@@ -47,3 +47,26 @@ Antes de usar os módulos, aplique uma única vez a migration `database/migratio
 ## Limitações operacionais
 
 O plano gratuito do Render pode suspender serviços após períodos sem tráfego. Isso pode interromper a conexão em tempo real do WhatsApp; a sessão salva no Neon permite tentar reconectar após o serviço voltar, mas não mantém disponibilidade contínua. Para operação permanente, será necessário um serviço sempre ativo.
+
+
+## Central de Atendimento Omnichannel
+
+A Central fica na navegação principal do CRM em **Central Omnichannel**. Ela consulta o modelo unificado de contatos, identidades, conversas e mensagens e separa o estado de leitura do estado do atendimento.
+
+Antes de usar, aplique também a migration `database/migrations/007_crm_omnichannel.sql` uma única vez no Neon de produção, depois de validar a migration em ambiente de teste. A migration cria tabelas novas `crm_contacts`, `crm_contact_identities`, `crm_conversations`, `crm_messages`, `crm_conversation_labels`, `crm_conversation_audit` e `crm_channel_connections`; não remove tabelas existentes.
+
+### Estado atual dos conectores
+
+- **WhatsApp:** a Central importa o histórico que já está armazenado pelo serviço Baileys e permite responder texto pelo conector existente, com confirmação de consentimento. Continua sendo integração não oficial via WhatsApp Web.
+- **E-mail, Instagram, Facebook e TikTok:** a interface identifica se as variáveis de conexão estão configuradas, mas a sincronização de caixa de entrada, webhooks e envio ainda depende da implementação e homologação dos respectivos adaptadores. Não basta cadastrar uma variável de ambiente para concluir a integração.
+- Não são geradas conversas, contagens ou mensagens de demonstração. A Central mostra apenas registros persistidos no banco.
+
+### Variáveis de configuração reconhecidas
+
+- Instagram: `META_ACCESS_TOKEN` e `META_INSTAGRAM_ACCOUNT_ID`
+- Facebook Messenger: `META_ACCESS_TOKEN` e `META_PAGE_ID`
+- TikTok: `TIKTOK_BUSINESS_ACCESS_TOKEN`
+- E-mail: `ZOHO_SMTP_USER` e `ZOHO_SMTP_PASSWORD`
+- WhatsApp: `WHATSAPP_SERVICE_URL` e `WHATSAPP_SERVICE_TOKEN`
+
+As permissões, revisões de aplicativo, janelas de atendimento e políticas de cada plataforma devem ser verificadas antes de habilitar o envio em produção.
