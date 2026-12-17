@@ -76,14 +76,14 @@ function normalizePhone(value) {
   return digits;
 }
 async function connect() {
-  if (sock && state === "connected") return;
+  if (sock && state !== "disconnected") return;
   const auth = await authState();
   const { version } = await fetchLatestBaileysVersion();
   sock = makeWASocket({ version, auth, logger, browser: Browsers.ubuntu("DigitalTech CRM"), printQRInTerminal: false, syncFullHistory: false });
   sock.ev.on("creds.update", () => saveCreds(auth.creds).catch(e => { lastError=e.message; }));
   sock.ev.on("connection.update", update => {
     if (update.qr) { qr = update.qr; state = "awaiting_qr"; }
-    if (update.connection === "open") { qr = null; state = "connected"; lastError = null; }
+    if (update.connection === "open") { qr = null; state = "connected"; lastError = null; resumeCampaigns().catch(e => { lastError=e.message; }); }
     if (update.connection === "close") {
       state = "disconnected";
       const code = update.lastDisconnect?.error?.output?.statusCode;
@@ -195,5 +195,16 @@ app.post("/campaigns",async(req,res)=>{
 app.get("/campaigns",async(_,res)=>{ const r=await pool.query("SELECT id,status,total_destinatarios,enviados,falhas,criado_em,concluido_em FROM crm_whatsapp_campaigns ORDER BY id DESC LIMIT 30"); res.json(r.rows); });
 app.post("/campaigns/:id/cancel",async(req,res)=>{ const r=await pool.query("UPDATE crm_whatsapp_campaigns SET status='cancelled' WHERE id=$1 AND status IN ('queued','sending') RETURNING id",[req.params.id]); if(!r.rowCount)return res.status(409).json({error:"Campanha não está em execução."}); res.json({ok:true,id:r.rows[0].id}); });
 
+async function resumeCampaigns() {
+  const pending = await pool.query("SELECT id FROM crm_whatsapp_campaigns WHERE status IN ('queued','sending') ORDER BY id");
+  for (const row of pending.rows) runCampaign(row.id).catch(e => { lastError=e.message; });
+}
+
 const port=Number(process.env.PORT || 3000);
-app.listen(port,"0.0.0.0",()=>console.log("DigitalTech WhatsApp bridge listening on "+port));
+app.listen(port,"0.0.0.0",async()=>{
+  console.log("DigitalTech WhatsApp bridge listening on "+port);
+  try {
+    const saved = await pool.query("SELECT 1 FROM crm_whatsapp_auth_state WHERE session_id=$1 AND key_type='creds' AND key_id='main'",[SESSION]);
+    if (saved.rowCount) await connect();
+  } catch(e) { lastError=e.message; }
+});
