@@ -172,6 +172,7 @@
     const file=document.getElementById("crm-wa-file");
     file.onchange=async()=>{if(!file.files[0])return;const nums=await readListFile(file.files[0],"phone");document.getElementById("crm-wa-file-count").textContent=nums.length+" números válidos encontrados.";file.dataset.recipients=JSON.stringify(nums);};
     document.getElementById("crm-wa-send").onclick=async()=>{
+      const sendButton=document.getElementById("crm-wa-send");sendButton.disabled=true;
       try{
         const mode=document.getElementById("crm-wa-target").value;
         const recipients=mode==="single"?[document.getElementById("crm-wa-phone").value]:mode==="import"?JSON.parse(file.dataset.recipients||"[]"):eligible.map(s=>s.telefone);
@@ -186,7 +187,7 @@
         else result=await req("/whatsapp/campaigns",{method:"POST",body:JSON.stringify({recipients,blocks,consent_confirmed:true})});
         document.getElementById("crm-wa-result").textContent=mode==="single"?"Mensagem enviada.":"Disparo #"+result.id+" criado para "+result.total+" números.";
         toast("Solicitação de envio processada.","success");loadWaCampaigns();
-      }catch(e){toast(e.message,"error");}
+      }catch(e){toast(e.message,"error");}finally{sendButton.disabled=false;}
     };
     document.getElementById("crm-wa-refresh-campaigns").onclick=loadWaCampaigns;
     document.getElementById("crm-wa-chats-refresh").onclick=loadWaChats;
@@ -200,6 +201,7 @@
     }catch(_){const ctx=canvas.getContext("2d");ctx.clearRect(0,0,220,220);document.getElementById("crm-wa-qr-label").textContent="Não foi possível desenhar o QR Code. Atualize o status.";}
   }
   async function pollWa(){
+    if(!document.getElementById("crm-wa-qr")){if(waTimer)clearTimeout(waTimer);waTimer=null;return;}
     try{const s=await req("/whatsapp/status");const label=document.getElementById("crm-wa-qr-label");if(label)label.textContent=s.status==="connected"?"WhatsApp conectado":s.status==="awaiting_qr"?"Leia o QR Code no WhatsApp do celular":"Aguardando conexão.";if(s.qr)drawQr(s.qr);else{const c=document.getElementById("crm-wa-qr");if(c&&s.status==="connected")c.getContext("2d").clearRect(0,0,220,220);}const badge=document.querySelector("#content-area .section-header .status-pill");if(badge)badge.textContent=s.status;}catch(e){}
     if(waTimer)clearTimeout(waTimer);waTimer=setTimeout(pollWa,5000);
   }
