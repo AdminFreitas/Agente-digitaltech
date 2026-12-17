@@ -66,6 +66,7 @@
   async function openConversation(id) {
     state.selected=Number(id);
     state.detail=await request("/conversations/"+id);
+    const item=state.items.find(x=>Number(x.id)===Number(id));if(item)item.is_read=true;
     $("omni-list").innerHTML=state.items.map(card).join("");
     $("omni-detail").innerHTML=detailMarkup(state.detail);
     const box=$("omni-messages");if(box)box.scrollTop=box.scrollHeight;
@@ -97,7 +98,7 @@
       if(!target)return;
       try{
         if(target.dataset.open){await openConversation(target.dataset.open);return;}
-        if(target.dataset.stat){state.filter.status="";state.filter.read=target.dataset.stat==="unread"?"false":"";await loadInbox();return;}
+        if(target.dataset.stat){state.filter.status=target.dataset.stat==="pending"?"pending":target.dataset.stat==="resolved"?"resolved":"";state.filter.read=target.dataset.stat==="unread"?"false":"";await loadInbox();return;}
         if(target.id==="omni-assign"){await updateConversation({assigned_to:$("omni-assignee").value.trim()||null});return;}
         if(target.id==="omni-send"){await sendReply();return;}
         if(target.id==="omni-note-toggle"){$("omni-note-box").classList.toggle("hidden");return;}
