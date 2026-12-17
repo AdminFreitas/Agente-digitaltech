@@ -42,8 +42,12 @@
     return [...before,...textBlocks,...after];
   }
   function imageRows(images,id){
-    return images.map((im,i)=>'<div class="card-meta" style="display:flex;gap:8px;align-items:center;margin:6px 0"><span>'+esc(im.filename)+'</span><select class="form-select" style="max-width:150px" onchange="'+id+'['+i+'].position=this.value"><option value="before" '+(im.position==="before"?"selected":"")+'>Antes do texto</option><option value="middle" '+(im.position==="middle"?"selected":"")+'>No meio do texto</option><option value="after" '+(im.position==="after"?"selected":"")+'>Depois do texto</option></select><button class="btn" onclick="'+(id==="emailImages"?"removeEmailImage":"removeWaImage")+'('+i+')">Remover</button></div>').join("");
+    const setter=id==="emailImages"?"setEmailImagePosition":"setWaImagePosition";
+    const remover=id==="emailImages"?"removeEmailImage":"removeWaImage";
+    return images.map((im,i)=>'<div class="card-meta" style="display:flex;gap:8px;align-items:center;margin:6px 0"><span>'+esc(im.filename)+'</span><select class="form-select" style="max-width:150px" onchange=" + setter + ('+i+',this.value)"><option value="before" '+(im.position==="before"?"selected":"")+'>Antes do texto</option><option value="middle" '+(im.position==="middle"?"selected":"")+'>No meio do texto</option><option value="after" '+(im.position==="after"?"selected":"")+'>Depois do texto</option></select><button class="btn" onclick=" + remover + ('+i+')">Remover</button></div>').join("");
   }
+  window.setEmailImagePosition=(i,v)=>{if(emailImages[i])emailImages[i].position=v;};
+  window.setWaImagePosition=(i,v)=>{if(waImages[i])waImages[i].position=v;};
   window.removeEmailImage=i=>{emailImages.splice(i,1);renderEmail();};
   window.removeWaImage=i=>{waImages.splice(i,1);renderWhatsapp();};
   window.addEventListener("crm:authenticated",()=>{ if(window.state?.currentPage==="email")renderEmail(); if(window.state?.currentPage==="whatsapp")renderWhatsapp(); });
