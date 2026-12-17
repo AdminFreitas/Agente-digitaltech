@@ -7,6 +7,7 @@ import time
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.mime.image import MIMEImage
 from typing import Literal
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -67,7 +68,7 @@ def _send_email_campaign(campaign_id: int):
         db.execute(text("UPDATE crm_email_campaigns SET status='sending', iniciado_em=NOW() WHERE id=:id AND status='queued'"), {"id":campaign_id})
         db.commit()
         rows = db.execute(text("SELECT id,email FROM crm_email_campaign_recipients WHERE campanha_id=:id AND status='pending' ORDER BY id"), {"id":campaign_id}).mappings().all()
-        campaign = db.execute(text("SELECT assunto,corpo_html FROM crm_email_campaigns WHERE id=:id"), {"id":campaign_id}).mappings().first()
+        campaign = db.execute(text("SELECT assunto,corpo_html,imagens FROM crm_email_campaigns WHERE id=:id"), {"id":campaign_id}).mappings().first()
         if not campaign: return
         for row in rows:
             state = db.execute(text("SELECT status FROM crm_email_campaigns WHERE id=:id"), {"id":campaign_id}).scalar()
@@ -78,6 +79,13 @@ def _send_email_campaign(campaign_id: int):
                 msg["From"] = FROM_EMAIL
                 msg["To"] = row["email"]
                 msg.attach(MIMEText(campaign["corpo_html"], "html", "utf-8"))
+                for image in campaign["imagens"] or []:
+                    raw = base64.b64decode(image["content_base64"], validate=True)
+                    subtype = image["mime_type"].split("/",1)[1].replace("jpg","jpeg")
+                    part = MIMEImage(raw, _subtype=subtype)
+                    part.add_header("Content-ID", "<" + image["cid"] + ">")
+                    part.add_header("Content-Disposition", "inline", filename=image["filename"])
+                    msg.attach(part)
                 with smtplib.SMTP(host, port, timeout=25) as smtp:
                     smtp.starttls()
                     smtp.login(user, password)
@@ -109,11 +117,9 @@ def email_campaign(payload: EmailCampaignInput, background: BackgroundTasks, db:
     if len(recipients) > 500:
         raise HTTPException(422, "Limite de 500 destinatários por campanha.")
     html, prepared = _email_html(payload.body, [x.model_dump() for x in payload.images])
-    for item, raw, cid in prepared:
-        html = html.replace(f"cid:{cid}", f"cid:{cid}")
-    campaign = db.execute(text("""INSERT INTO crm_email_campaigns(assunto,corpo_html,total_destinatarios)
-      VALUES(:subject,:body,:total) RETURNING id"""),
-      {"subject":payload.subject,"body":html,"total":len(recipients)}).mappings().one()
+    campaign = db.execute(text("""INSERT INTO crm_email_campaigns(assunto,corpo_html,imagens,total_destinatarios)
+      VALUES(:subject,:body,CAST(:images AS jsonb),:total) RETURNING id"""),
+      {"subject":payload.subject,"body":html,"images":__import__("json").dumps([{"filename":item["filename"],"mime_type":item["mime_type"],"content_base64":item["content_base64"],"cid":cid} for item,raw,cid in prepared]),"total":len(recipients)}).mappings().one()
     for email in recipients:
         db.execute(text("INSERT INTO crm_email_campaign_recipients(campanha_id,email) VALUES(:id,:email) ON CONFLICT DO NOTHING"), {"id":campaign["id"],"email":email})
     db.commit()
