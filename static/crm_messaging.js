@@ -63,15 +63,33 @@
     if(rest) textBlocks.push({type:"text",text:rest});
     return [...before,...textBlocks,...after];
   }
+  function previewMarkup(text,images){
+    const blocks=blocksFor(text,images);
+    if(!blocks.length)return '<span class="form-hint">A pré-visualização aparecerá aqui.</span>';
+    return blocks.map(block=>block.type==="text"
+      ? '<p style="white-space:pre-wrap;margin:8px 0">'+esc(block.text)+'</p>'
+      : '<img alt="'+esc(block.filename)+'" style="display:block;max-width:100%;max-height:180px;object-fit:contain;margin:8px 0;border-radius:8px" src="data:'+esc(block.mime_type)+';base64,'+block.content_base64+'">'
+    ).join("");
+  }
+  function refreshPreview(channel){
+    const body=document.getElementById(channel==="email"?"crm-email-body":"crm-wa-body");
+    const target=document.getElementById(channel==="email"?"crm-email-preview":"crm-wa-preview");
+    if(target)target.innerHTML=previewMarkup(body?.value||"",channel==="email"?emailImages:waImages);
+  }
+  function refreshImageList(channel){
+    const target=document.getElementById(channel==="email"?"crm-email-image-list":"crm-wa-image-list");
+    if(target)target.innerHTML=imageRows(channel==="email"?emailImages:waImages,channel==="email"?"emailImages":"waImages");
+    refreshPreview(channel);
+  }
   function imageRows(images,id){
     const setter=id==="emailImages"?"setEmailImagePosition":"setWaImagePosition";
     const remover=id==="emailImages"?"removeEmailImage":"removeWaImage";
     return images.map((im,i)=>'<div class="card-meta" style="display:flex;gap:8px;align-items:center;margin:6px 0"><span>'+esc(im.filename)+'</span><select class="form-select" style="max-width:150px" onchange="'+setter+'('+i+',this.value)"><option value="before" '+(im.position==="before"?"selected":"")+'>Antes do texto</option><option value="middle" '+(im.position==="middle"?"selected":"")+'>No meio do texto</option><option value="after" '+(im.position==="after"?"selected":"")+'>Depois do texto</option></select><button class="btn" onclick="'+remover+'('+i+')">Remover</button></div>').join("");
   }
-  window.setEmailImagePosition=(i,v)=>{if(emailImages[i])emailImages[i].position=v;};
-  window.setWaImagePosition=(i,v)=>{if(waImages[i])waImages[i].position=v;};
-  window.removeEmailImage=i=>{emailImages.splice(i,1);renderEmail();};
-  window.removeWaImage=i=>{waImages.splice(i,1);renderWhatsapp();};
+  window.setEmailImagePosition=(i,v)=>{if(emailImages[i])emailImages[i].position=v;refreshPreview("email");};
+  window.setWaImagePosition=(i,v)=>{if(waImages[i])waImages[i].position=v;refreshPreview("wa");};
+  window.removeEmailImage=i=>{emailImages.splice(i,1);refreshImageList("email");};
+  window.removeWaImage=i=>{waImages.splice(i,1);refreshImageList("wa");};
   window.addEventListener("crm:authenticated",()=>{ if(window.state?.currentPage==="email")renderEmail(); if(window.state?.currentPage==="whatsapp")renderWhatsapp(); });
 
   async function renderEmail(){
@@ -89,7 +107,7 @@
         <div class="form-group"><label class="form-label">Importar lista CSV, TXT ou Excel</label><input type="file" class="form-input" id="crm-email-file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><span class="form-hint">Um endereço por linha ou coluna email (.csv, .txt ou .xlsx). Até 500 por campanha.</span><div id="crm-email-file-count" class="form-hint"></div></div>
         <div class="form-group full-width"><label class="form-label">Assunto</label><input class="form-input" id="crm-email-subject" maxlength="250" placeholder="Assunto do e-mail"></div>
         <div class="form-group full-width"><label class="form-label">Mensagem</label><textarea class="form-textarea" id="crm-email-body" rows="8" placeholder="Escreva o conteúdo da mensagem..."></textarea></div>
-        <div class="form-group full-width"><label class="form-label">Imagens (até 8, 5 MB cada)</label><input type="file" class="form-input" id="crm-email-images" accept="image/*" multiple><div id="crm-email-image-list"></div></div>
+        <div class="form-group full-width"><label class="form-label">Imagens (até 8, 5 MB cada)</label><input type="file" class="form-input" id="crm-email-images" accept="image/*" multiple><div id="crm-email-image-list"></div><label class="form-label" style="margin-top:14px">Pré-visualização</label><div id="crm-email-preview" class="card" style="min-height:80px"></div></div>
       </div>
       <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="crm-email-consent"><span>Confirmo que todos os destinatários da lista importada autorizaram o recebimento e que a mensagem identificará o remetente e permitirá solicitar descadastramento.</span></label>
       <div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-primary" id="crm-email-send" ${status.configured?"":"disabled"}>Criar e enviar campanha</button><button class="btn" id="crm-email-refresh">Atualizar campanhas</button></div>
@@ -97,7 +115,9 @@
       <section class="section"><div class="section-header"><span class="section-title">Histórico de campanhas</span></div><div class="section-body"><div id="crm-email-campaigns">Carregando...</div></div></section>`;
     const file=document.getElementById("crm-email-file");
     file.onchange=async()=>{const f=file.files[0];if(!f)return;const vals=await readListFile(f,"email");document.getElementById("crm-email-file-count").textContent=vals.length+" e-mails válidos encontrados.";file.dataset.recipients=JSON.stringify(vals);};
-    document.getElementById("crm-email-images").onchange=async e=>{try{emailImages=await readImages(e.target.files,"email");document.getElementById("crm-email-image-list").innerHTML=imageRows(emailImages,"emailImages");}catch(err){toast(err.message,"error");}};
+    document.getElementById("crm-email-images").onchange=async e=>{try{emailImages=await readImages(e.target.files,"email");refreshImageList("email");}catch(err){toast(err.message,"error");}};
+    document.getElementById("crm-email-body").oninput=()=>refreshPreview("email");
+    refreshPreview("email");
     document.getElementById("crm-email-send").onclick=async()=>{
       const button=document.getElementById("crm-email-send");button.disabled=true;
       try{
@@ -137,7 +157,7 @@
       <div class="form-group"><label class="form-label">Número individual</label><input class="form-input" id="crm-wa-phone" placeholder="5521999999999"></div>
       <div class="form-group"><label class="form-label">Importar números CSV, TXT ou Excel</label><input type="file" class="form-input" id="crm-wa-file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div class="form-hint" id="crm-wa-file-count"></div></div>
       <div class="form-group full-width"><label class="form-label">Texto da mensagem</label><textarea class="form-textarea" id="crm-wa-body" rows="6" placeholder="Escreva a mensagem..."></textarea></div>
-      <div class="form-group full-width"><label class="form-label">Imagens (até 8, 5 MB cada)</label><input type="file" class="form-input" id="crm-wa-images" accept="image/*" multiple><div id="crm-wa-image-list"></div></div></div>
+      <div class="form-group full-width"><label class="form-label">Imagens (até 8, 5 MB cada)</label><input type="file" class="form-input" id="crm-wa-images" accept="image/*" multiple><div id="crm-wa-image-list"></div><label class="form-label" style="margin-top:14px">Pré-visualização</label><div id="crm-wa-preview" class="card" style="min-height:80px"></div></div></div>
       <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="crm-wa-consent"><span>Confirmo que os contatos autorizaram receber mensagens no WhatsApp. Não enviarei mensagens não solicitadas.</span></label>
       <div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-primary" id="crm-wa-send">Enviar / iniciar disparo</button><button class="btn" id="crm-wa-refresh-campaigns">Atualizar disparos</button></div><div id="crm-wa-result" class="form-hint" style="margin-top:12px"></div></div></section>
       <section class="section"><div class="section-header"><span class="section-title">Conversas recentes</span><button class="btn" id="crm-wa-chats-refresh">Atualizar</button></div><div class="section-body"><div id="crm-wa-chats">Carregando...</div></div></section>
@@ -146,7 +166,9 @@
     document.getElementById("crm-wa-connect").onclick=async()=>{try{await req("/whatsapp/connect",{method:"POST",body:"{}"});toast("Solicitação de conexão enviada. Aguarde o QR Code.","success");pollWa();}catch(e){toast(e.message,"error");}};
     document.getElementById("crm-wa-disconnect").onclick=async()=>{try{await req("/whatsapp/disconnect",{method:"POST",body:"{}"});toast("Sessão desconectada.","success");pollWa();}catch(e){toast(e.message,"error");}};
     document.getElementById("crm-wa-refresh").onclick=pollWa;
-    document.getElementById("crm-wa-images").onchange=async e=>{try{waImages=await readImages(e.target.files,"wa");document.getElementById("crm-wa-image-list").innerHTML=imageRows(waImages,"waImages");}catch(err){toast(err.message,"error");}};
+    document.getElementById("crm-wa-images").onchange=async e=>{try{waImages=await readImages(e.target.files,"wa");refreshImageList("wa");}catch(err){toast(err.message,"error");}};
+    document.getElementById("crm-wa-body").oninput=()=>refreshPreview("wa");
+    refreshPreview("wa");
     const file=document.getElementById("crm-wa-file");
     file.onchange=async()=>{if(!file.files[0])return;const nums=await readListFile(file.files[0],"phone");document.getElementById("crm-wa-file-count").textContent=nums.length+" números válidos encontrados.";file.dataset.recipients=JSON.stringify(nums);};
     document.getElementById("crm-wa-send").onclick=async()=>{
