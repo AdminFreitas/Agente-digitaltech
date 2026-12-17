@@ -20,6 +20,28 @@
     const filtered=values.filter(x=>kind==="email"?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x):/^[+\d()\s.-]{10,20}$/.test(x));
     return [...new Set(filtered.map(x=>kind==="email"?x.toLowerCase():x.replace(/\D/g,"")))];
   }
+  async function readListFile(file,kind){
+    if(!file) return [];
+    if(file.size>5*1024*1024) throw new Error("Arquivo de lista acima de 5 MB.");
+    if(/\.xlsx?$/i.test(file.name)){
+      if(!window.XLSX){
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement("script");
+          script.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+          script.onload=resolve;script.onerror=()=>reject(new Error("Não foi possível carregar o leitor de Excel."));
+          document.head.appendChild(script);
+        });
+      }
+      const workbook=window.XLSX.read(await file.arrayBuffer(),{type:"array"});
+      const values=[];
+      for(const name of workbook.SheetNames){
+        const rows=window.XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:false});
+        rows.forEach(row=>row.forEach(value=>values.push(String(value??""))));
+      }
+      return parseList(values.join("\\n"),kind);
+    }
+    return parseList(await file.text(),kind);
+  }
   async function readImages(files,channel){
     const out=[];
     for(const file of [...files]){
@@ -64,7 +86,7 @@
       <div class="section-body"><p class="form-hint">Remetente: <b>${esc(status.sender)}</b>. O envio só será habilitado após configurar a senha de aplicativo do Zoho no servidor.</p>
       <div class="form-grid">
         <div class="form-group"><label class="form-label">Destinatários cadastrados com autorização (${eligible.length})</label><select class="form-select" id="crm-email-list"><option value="subscribers">Todos os inscritos autorizados</option><option value="import">Usar arquivo importado</option></select></div>
-        <div class="form-group"><label class="form-label">Importar lista CSV/TXT</label><input type="file" class="form-input" id="crm-email-file" accept=".csv,.txt,text/csv,text/plain"><span class="form-hint">Um endereço por linha ou coluna email. Até 500 por campanha.</span><div id="crm-email-file-count" class="form-hint"></div></div>
+        <div class="form-group"><label class="form-label">Importar lista CSV/TXT</label><input type="file" class="form-input" id="crm-email-file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><span class="form-hint">Um endereço por linha ou coluna email. Até 500 por campanha.</span><div id="crm-email-file-count" class="form-hint"></div></div>
         <div class="form-group full-width"><label class="form-label">Assunto</label><input class="form-input" id="crm-email-subject" maxlength="250" placeholder="Assunto do e-mail"></div>
         <div class="form-group full-width"><label class="form-label">Mensagem</label><textarea class="form-textarea" id="crm-email-body" rows="8" placeholder="Escreva o conteúdo da mensagem..."></textarea></div>
         <div class="form-group full-width"><label class="form-label">Imagens (até 8, 5 MB cada)</label><input type="file" class="form-input" id="crm-email-images" accept="image/*" multiple><div id="crm-email-image-list"></div></div>
@@ -74,7 +96,7 @@
       <div id="crm-email-result" class="form-hint" style="margin-top:12px"></div></div></section>
       <section class="section"><div class="section-header"><span class="section-title">Histórico de campanhas</span></div><div class="section-body"><div id="crm-email-campaigns">Carregando...</div></div></section>`;
     const file=document.getElementById("crm-email-file");
-    file.onchange=async()=>{const f=file.files[0];if(!f)return;const vals=parseList(await f.text(),"email");document.getElementById("crm-email-file-count").textContent=vals.length+" e-mails válidos encontrados.";file.dataset.recipients=JSON.stringify(vals);};
+    file.onchange=async()=>{const f=file.files[0];if(!f)return;const vals=await readListFile(f,"email");document.getElementById("crm-email-file-count").textContent=vals.length+" e-mails válidos encontrados.";file.dataset.recipients=JSON.stringify(vals);};
     document.getElementById("crm-email-images").onchange=async e=>{try{emailImages=await readImages(e.target.files,"email");document.getElementById("crm-email-image-list").innerHTML=imageRows(emailImages,"emailImages");}catch(err){toast(err.message,"error");}};
     document.getElementById("crm-email-send").onclick=async()=>{
       const button=document.getElementById("crm-email-send");button.disabled=true;
@@ -113,7 +135,7 @@
       <section class="section"><div class="section-header"><span class="section-title">Enviar mensagem</span></div><div class="section-body"><div class="form-grid">
       <div class="form-group"><label class="form-label">Destinatários cadastrados autorizados (${eligible.length})</label><select class="form-select" id="crm-wa-target"><option value="subscribers">Todos os contatos autorizados</option><option value="single">Número individual</option><option value="import">Lista importada</option></select></div>
       <div class="form-group"><label class="form-label">Número individual</label><input class="form-input" id="crm-wa-phone" placeholder="5521999999999"></div>
-      <div class="form-group"><label class="form-label">Importar números CSV/TXT</label><input type="file" class="form-input" id="crm-wa-file" accept=".csv,.txt"><div class="form-hint" id="crm-wa-file-count"></div></div>
+      <div class="form-group"><label class="form-label">Importar números CSV/TXT</label><input type="file" class="form-input" id="crm-wa-file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><div class="form-hint" id="crm-wa-file-count"></div></div>
       <div class="form-group full-width"><label class="form-label">Texto da mensagem</label><textarea class="form-textarea" id="crm-wa-body" rows="6" placeholder="Escreva a mensagem..."></textarea></div>
       <div class="form-group full-width"><label class="form-label">Imagens (até 8, 5 MB cada)</label><input type="file" class="form-input" id="crm-wa-images" accept="image/*" multiple><div id="crm-wa-image-list"></div></div></div>
       <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="crm-wa-consent"><span>Confirmo que os contatos autorizaram receber mensagens no WhatsApp. Não enviarei mensagens não solicitadas.</span></label>
@@ -126,7 +148,7 @@
     document.getElementById("crm-wa-refresh").onclick=pollWa;
     document.getElementById("crm-wa-images").onchange=async e=>{try{waImages=await readImages(e.target.files,"wa");document.getElementById("crm-wa-image-list").innerHTML=imageRows(waImages,"waImages");}catch(err){toast(err.message,"error");}};
     const file=document.getElementById("crm-wa-file");
-    file.onchange=async()=>{if(!file.files[0])return;const nums=parseList(await file.files[0].text(),"phone");document.getElementById("crm-wa-file-count").textContent=nums.length+" números válidos encontrados.";file.dataset.recipients=JSON.stringify(nums);};
+    file.onchange=async()=>{if(!file.files[0])return;const nums=await readListFile(file.files[0],"phone");document.getElementById("crm-wa-file-count").textContent=nums.length+" números válidos encontrados.";file.dataset.recipients=JSON.stringify(nums);};
     document.getElementById("crm-wa-send").onclick=async()=>{
       try{
         const mode=document.getElementById("crm-wa-target").value;
