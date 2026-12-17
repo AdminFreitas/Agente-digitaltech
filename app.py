@@ -167,6 +167,76 @@ def radar_resumo(db: Session = Depends(get_db)):
 
 
 
+
+# ---------------------------------------------------------------------
+# CRM: visões operacionais de redes sociais e módulos de gestão
+# ---------------------------------------------------------------------
+@app.get("/api/social/overview", tags=["Redes sociais"])
+def social_overview(db: Session = Depends(get_db)):
+    redes = db.execute(text("""
+        SELECT sr.codigo, sr.ativa, sr.teto_diario, sr.motivo_pausa,
+               COUNT(sp.id) AS total_publicacoes,
+               COUNT(sp.id) FILTER (WHERE sp.estado = 'publicado') AS publicadas,
+               COUNT(sp.id) FILTER (WHERE sp.estado IN ('erro_temporario','erro_permanente','requer_conferencia')) AS com_problema,
+               MAX(sp.publicado_em) AS ultima_publicacao
+        FROM social_redes sr
+        LEFT JOIN social_publicacoes sp ON sp.rede_id = sr.id
+        GROUP BY sr.id
+        ORDER BY sr.codigo
+    """)).mappings().all()
+    radar = db.execute(text("""
+        SELECT platform, COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE status = 'published') AS publicadas,
+               COUNT(*) FILTER (WHERE status IN ('temporary_error','permanent_error')) AS com_erro,
+               MAX(published_at) AS ultima_publicacao
+        FROM radar_social_publications GROUP BY platform ORDER BY platform
+    """)).mappings().all()
+    publicacoes = db.execute(text("""
+        SELECT sp.id, sp.estado AS status, sp.texto, sp.url_post,
+               sp.publicado_em, sp.criado_em, sr.codigo AS plataforma,
+               a.id AS artigo_id, a.titulo
+        FROM social_publicacoes sp
+        JOIN social_redes sr ON sr.id = sp.rede_id
+        JOIN artigos a ON a.id = sp.artigo_id
+        ORDER BY sp.criado_em DESC, sp.id DESC LIMIT 30
+    """)).mappings().all()
+    return {
+        "article_networks": [dict(row) for row in redes],
+        "radar_channels": [dict(row) for row in radar],
+        "article_publications": [dict(row) for row in publicacoes],
+    }
+
+
+@app.post("/api/social/linkedin/publish/{artigo_id}", tags=["Redes sociais"])
+def social_publicar_linkedin(artigo_id: int):
+    """Publica um único artigo selecionado após ação explícita do administrador."""
+    try:
+        from social.social_service import publicar_artigo_linkedin
+        return publicar_artigo_linkedin(artigo_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Falha na publicação manual do LinkedIn")
+        raise HTTPException(status_code=502, detail="Não foi possível concluir a publicação no LinkedIn.") from exc
+
+
+@app.get("/api/management/overview", tags=["Módulos de gestão"])
+def management_overview(db: Session = Depends(get_db)):
+    row = db.execute(text("""
+        SELECT
+          (SELECT COUNT(*) FROM assinantes) AS assinantes,
+          (SELECT COUNT(*) FROM comentarios) AS comentarios,
+          (SELECT COUNT(*) FROM analytics) AS eventos_analytics,
+          (SELECT COUNT(*) FROM logs) AS logs,
+          (SELECT COUNT(*) FROM usuarios) AS usuarios,
+          (SELECT COUNT(*) FROM produtos) AS produtos,
+          (SELECT COUNT(*) FROM configuracoes) AS configuracoes
+    """)).mappings().one()
+    return dict(row)
+
+
 class AdminLoginInput(BaseModel):
     username: str = Field(..., min_length=1, max_length=120)
     password: str = Field(..., min_length=1, max_length=512)
