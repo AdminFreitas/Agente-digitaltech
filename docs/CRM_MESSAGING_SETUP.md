@@ -30,7 +30,7 @@ Crie um serviço Web Node no Render:
 Variáveis obrigatórias no serviço WhatsApp:
 - `DATABASE_URL`: mesma URL de conexão do PostgreSQL Neon usada pelo CRM
 - `WHATSAPP_SERVICE_TOKEN`: segredo aleatório forte, compartilhado somente com o serviço principal
-- `WHATSAPP_AUTH_ENCRYPTION_KEY`: chave Base64 gerada com 32 bytes aleatórios; usada para criptografia AES-256-GCM das credenciais da sessão no Neon. Não perca essa chave: sem ela a sessão armazenada não poderá ser recuperada.
+- `WHATSAPP_AUTH_ENCRYPTION_KEY`: chave Base64 gerada com 32 bytes aleatórios; usada para criptografia AES-256-GCM das credenciais da sessão no Neon. Não perca essa chave: sem ela a sessão armazenada não poderá ser recuperada. Gere uma chave localmente com `python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"` e cadastre o resultado somente no ambiente do serviço Node.
 
 Variáveis obrigatórias no serviço principal:
 - `WHATSAPP_SERVICE_URL`: URL pública do serviço Node (sem barra final)
