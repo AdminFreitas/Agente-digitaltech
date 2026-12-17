@@ -669,54 +669,8 @@ function initMiniCharts() {
   });
 }
 
-function sendEmailSimulated() {
-  const btn = document.getElementById('btn-send-email');
-  const statusBox = document.getElementById('email-status-box');
-  if(!btn || !statusBox) return;
-
-  btn.disabled = true;
-  btn.textContent = 'Enviando e-mails...';
-  statusBox.innerHTML = '<div style="color:var(--accent); margin-top:10px;">⏳ Conectando ao servidor SMTP... Progresso: 0%</div>';
-  
-  let progress = 0;
-  const interval = setInterval(() => {
-    progress += 25;
-    if(progress < 100) {
-      statusBox.innerHTML = `<div style="color:var(--accent); margin-top:10px;">⏳ Disparando campanha... Progresso: ${progress}%</div>`;
-    } else {
-      clearInterval(interval);
-      btn.disabled = false;
-      btn.textContent = 'Enviar E-mail Agora';
-      statusBox.innerHTML = '<div style="color:var(--positive); margin-top:10px; font-weight:600;">✓ Campanha de e-mail disparada com sucesso para 1.420 destinatários! (Log ID: #EM-' + Math.floor(Math.random()*90000+10000) + ')</div>';
-      showToast('E-mails enviados com sucesso!', 'success');
-    }
-  }, 400);
-}
-
-function sendWhatsappSimulated() {
-  const btn = document.getElementById('btn-send-wa');
-  const statusBox = document.getElementById('wa-status-box');
-  if(!btn || !statusBox) return;
-
-  btn.disabled = true;
-  btn.textContent = 'Enviando WhatsApp...';
-  statusBox.innerHTML = '<div style="color:var(--accent); margin-top:10px;">⏳ Autenticando na API do WhatsApp... Progresso: 0%</div>';
-  
-  let progress = 0;
-  const interval = setInterval(() => {
-    progress += 33;
-    if(progress < 100) {
-      statusBox.innerHTML = `<div style="color:var(--accent); margin-top:10px;">⏳ Enviando mensagens... Progresso: ${progress}%</div>`;
-    } else {
-      clearInterval(interval);
-      btn.disabled = false;
-      btn.textContent = 'Disparar WhatsApp';
-      statusBox.innerHTML = '<div style="color:var(--positive); margin-top:10px; font-weight:600;">✓ Mensagens de WhatsApp disparadas com sucesso! (Status: Entregue - Log ID: #WA-' + Math.floor(Math.random()*90000+10000) + ')</div>';
-      showToast('WhatsApp disparado com sucesso!', 'success');
-    }
-  }, 400);
-}
-
+function sendEmailSimulated() { showToast('Envio de e-mail não configurado: nenhuma mensagem foi enviada.', 'warning'); }
+function sendWhatsappSimulated() { showToast('Integração WhatsApp não configurada: nenhuma mensagem foi enviada.', 'warning'); }
 function renderEmailPage() {
   return `
     <div class="section">
@@ -794,55 +748,8 @@ function renderWhatsappPage() {
   `;
 }
 
-function renderCadastroUsuariosPage() {
-  return `
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">👥 Cadastro de Leitores (Newsletter & Novidades)</span>
-        <button class="btn btn-primary" onclick="showToast('Exportado com sucesso!','success')">📥 Exportar Leads</button>
-      </div>
-      <div class="section-body">
-        <p style="color:var(--text-secondary); margin-bottom:16px;">Leitores cadastrados pelo site para receber notícias e artigos em primeira mão.</p>
-        <div class="filters-bar">
-          <input class="search-box" placeholder="Buscar por e-mail ou nome...">
-          <select class="form-select"><option>Todos os Status</option><option>Ativos</option><option>Pendentes</option></select>
-        </div>
-        <table class="data-table">
-          <thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Data de Cadastro</th><th>Status</th><th>Ações</th></tr></thead>
-          <tbody>
-            <tr>
-              <td><div class="cell-title">Carlos Eduardo</div></td>
-              <td>carlos.edu@gmail.com</td>
-              <td>(11) 98765-4321</td>
-              <td>Hoje, 11:42</td>
-              <td><span class="cell-status publicado">Ativo</span></td>
-              <td><button class="btn" onclick="showToast('E-mail de boas-vindas reenviado!','success')">Reenviar Boas-vindas</button></td>
-            </tr>
-            <tr>
-              <td><div class="cell-title">Mariana Souza</div></td>
-              <td>mariana.souza@yahoo.com</td>
-              <td>(21) 99123-4567</td>
-              <td>Ontem, 16:20</td>
-              <td><span class="cell-status publicado">Ativo</span></td>
-              <td><button class="btn" onclick="showToast('E-mail de boas-vindas reenviado!','success')">Reenviar Boas-vindas</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-function sharePublication(title) {
-  const dummyUrl = "https://digitaltech.agent/post/" + encodeURIComponent(title.toLowerCase().replace(/\s+/g, '-'));
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(dummyUrl);
-    showToast('Link de compartilhamento copiado para a área de transferência!', 'success');
-  } else {
-    showToast('Link: ' + dummyUrl, 'info');
-  }
-}
-
+function renderCadastroUsuariosPage() { return '<div class="section"><div class="section-header"><span class="section-title">Leitores cadastrados</span></div><div class="section-body"><div class="empty-state">Integração não configurada. Nenhum cadastro fictício será exibido.</div></div></div>'; }
+function sharePublication() { showToast('Link público não disponível: configure a URL canônica e a rota de publicação.', 'warning'); }
 window.addEventListener('DOMContentLoaded', () => { setTimeout(initMiniCharts, 200); });
 // Also trigger if dashboard is rendered
 const originalRenderPage = window.renderPage;
