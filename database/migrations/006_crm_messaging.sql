@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS crm_email_campaigns (
   assunto VARCHAR(250) NOT NULL,
   remetente VARCHAR(254) NOT NULL DEFAULT 'digitaltech.digital@zohomail.com',
   corpo_html TEXT NOT NULL,
+  imagens JSONB NOT NULL DEFAULT '[]'::jsonb,
   status VARCHAR(20) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sending','completed','cancelled','failed')),
   total_destinatarios INTEGER NOT NULL DEFAULT 0,
   enviados INTEGER NOT NULL DEFAULT 0,
