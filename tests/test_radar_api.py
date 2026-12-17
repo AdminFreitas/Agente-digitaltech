@@ -1,62 +1,107 @@
+"""Testes da API de leitura do Radar Tech no roteador central do CRM."""
 import unittest
-from datetime import datetime, timezone
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
-from fastapi import HTTPException
-
-from app import (
-    radar_listar_sinais,
-    radar_listar_atualizacoes,
-    radar_listar_publicacoes,
-    radar_resumo,
+from app import app
+from routers.central_api import (
+    radar_publications_list,
+    radar_signals_list,
+    radar_summary,
+    radar_updates_list,
 )
 
 
-class RadarApiTests(unittest.TestCase):
-    def test_signals_returns_paginated_result_and_passes_filters(self):
-        repository = Mock()
-        repository.listar_sinais.return_value = ([{"id": 1, "topic": "python"}], 7)
-        with patch("app.RadarRepository", return_value=repository):
-            result = radar_listar_sinais(
-                topic="python", source_type="github", desde=None, ate=None,
-                limite=10, offset=20, db=Mock(),
-            )
-        self.assertEqual(result, {
-            "items": [{"id": 1, "topic": "python"}],
-            "total": 7, "limit": 10, "offset": 20,
-        })
-        repository.listar_sinais.assert_called_once_with(
-            topic="python", source_type="github", desde=None, ate=None,
-            limite=10, offset=20,
+class FakeResult:
+    def __init__(self, *, one=None, all=None):
+        self._one = one
+        self._all = all or []
+
+    def mappings(self):
+        return self
+
+    def one(self):
+        return self._one
+
+    def all(self):
+        return self._all
+
+
+class RadarCentralApiTests(unittest.TestCase):
+    def test_radar_routes_are_mounted_once_on_main_app(self):
+        expected = {
+            ("/api/radar/summary", "GET"),
+            ("/api/radar/updates", "GET"),
+            ("/api/radar/signals", "GET"),
+            ("/api/radar/publications", "GET"),
+        }
+        actual = {
+            (route.path, method)
+            for route in app.routes
+            for method in getattr(route, "methods", set())
+        }
+        self.assertTrue(expected.issubset(actual), expected - actual)
+
+    def test_summary_returns_real_aggregates_from_three_queries(self):
+        db = Mock()
+        db.execute.side_effect = [
+            FakeResult(one={"total": 3, "aprovados": 2, "rascunhos": 1, "erros": 0, "rejeitados": 0}),
+            FakeResult(one={"total": 12}),
+            FakeResult(all=[{"platform": "linkedin", "status": "published", "total": 2}]),
+        ]
+
+        result = radar_summary(db=db)
+
+        self.assertEqual(result["updates"]["total"], 3)
+        self.assertEqual(result["signals"], 12)
+        self.assertEqual(result["publications"], [
+            {"platform": "linkedin", "status": "published", "total": 2}
+        ])
+        self.assertEqual(db.execute.call_count, 3)
+
+    def test_updates_apply_status_topic_and_pagination_filters(self):
+        db = Mock()
+        expected = [{"id": 7, "topic": "python", "status": "aprovado"}]
+        db.execute.return_value = FakeResult(all=expected)
+
+        result = radar_updates_list(
+            status="aprovado", topic="python", limit=10, offset=20, db=db
         )
 
-    def test_updates_rejects_unknown_status(self):
-        with self.assertRaises(HTTPException) as error:
-            radar_listar_atualizacoes(
-                topic=None, status="inventado", classificacao=None,
-                desde=None, ate=None, limite=20, offset=0, db=Mock(),
-            )
-        self.assertEqual(error.exception.status_code, 422)
-
-    def test_publications_rejects_unknown_platform(self):
-        with self.assertRaises(HTTPException) as error:
-            radar_listar_publicacoes(
-                radar_update_id=None, platform="tiktok", status=None,
-                limite=20, offset=0, db=Mock(),
-            )
-        self.assertEqual(error.exception.status_code, 422)
-
-    def test_summary_returns_repository_aggregates(self):
-        expected = {
-            "sinais": {"total": 10, "topicos": 4},
-            "atualizacoes": {"total": 3, "aprovadas": 2},
-            "publicacoes": {"total": 6, "publicadas": 5},
-        }
-        repository = Mock()
-        repository.resumo.return_value = expected
-        with patch("app.RadarRepository", return_value=repository):
-            result = radar_resumo(db=Mock())
         self.assertEqual(result, expected)
+        params = db.execute.call_args.args[1]
+        self.assertEqual(params, {
+            "status": "aprovado", "topic": "python", "limit": 10, "offset": 20
+        })
+
+    def test_signals_apply_topic_source_and_pagination_filters(self):
+        db = Mock()
+        expected = [{"id": 4, "topic": "python", "source_type": "github"}]
+        db.execute.return_value = FakeResult(all=expected)
+
+        result = radar_signals_list(
+            topic="python", source_type="github", limit=15, offset=5, db=db
+        )
+
+        self.assertEqual(result, expected)
+        params = db.execute.call_args.args[1]
+        self.assertEqual(params, {
+            "topic": "python", "source_type": "github", "limit": 15, "offset": 5
+        })
+
+    def test_publications_apply_platform_status_and_pagination_filters(self):
+        db = Mock()
+        expected = [{"id": 9, "platform": "linkedin", "status": "published"}]
+        db.execute.return_value = FakeResult(all=expected)
+
+        result = radar_publications_list(
+            platform="linkedin", status="published", limit=12, offset=3, db=db
+        )
+
+        self.assertEqual(result, expected)
+        params = db.execute.call_args.args[1]
+        self.assertEqual(params, {
+            "platform": "linkedin", "status": "published", "limit": 12, "offset": 3
+        })
 
 
 if __name__ == "__main__":

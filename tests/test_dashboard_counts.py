@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from app import painel_dashboard
+from routers.central_api import painel_dashboard
 
 
 class DashboardCountTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class DashboardCountTests(unittest.TestCase):
             self._result({"total": 25, "revisao": 5, "publicados": 18}),
         ]
 
-        with patch("app.NoticiaRepository") as repository:
+        with patch("routers.central_api.NoticiaRepository") as repository:
             result = painel_dashboard(db)
 
         self.assertEqual(
