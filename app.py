@@ -547,7 +547,9 @@ def management_overview(db: Session = Depends(get_db)):
           (SELECT COUNT(*) FROM logs) AS logs,
           (SELECT COUNT(*) FROM usuarios) AS usuarios,
           (SELECT COUNT(*) FROM produtos) AS produtos,
-          (SELECT COUNT(*) FROM configuracoes) AS configuracoes
+          (SELECT COUNT(*) FROM configuracoes) AS configuracoes,
+          (SELECT COUNT(*) FROM crm_finance_transactions) AS lancamentos_financeiros,
+          (SELECT COUNT(*) FROM crm_affiliate_offers) AS ofertas_afiliados
     """)).mappings().one()
     return dict(row)
 
