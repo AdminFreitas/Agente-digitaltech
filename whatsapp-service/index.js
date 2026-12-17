@@ -9,7 +9,7 @@ import makeWASocket, {
 const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 const app = express();
-app.use(express.json({ limit: "12mb" }));
+app.use(express.json({ limit: "48mb" }));
 const TOKEN = process.env.WHATSAPP_SERVICE_TOKEN || "";
 const SESSION = "digitaltech-main";
 const logger = pino({ level: "silent" });
