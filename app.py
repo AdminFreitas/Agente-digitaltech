@@ -3,6 +3,9 @@ import os
 from datetime import datetime
 from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.sessions import SessionMiddleware
+import secrets
+import hmac
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -38,15 +41,24 @@ app = FastAPI(
     version="2.2.0"
 )
 
+# Sessões assinadas no servidor; nunca expor segredo administrativo no JavaScript.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.getenv("SESSION_SECRET") or "crm-session-secret-not-configured",
+    session_cookie="digitaltech_admin",
+    max_age=8 * 60 * 60,
+    same_site="lax",
+    https_only=True,
+)
+
 
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
-    publico = request.url.path in {"/health", "/docs", "/openapi.json", "/redoc"}
-    administrativo = request.url.path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
-    if administrativo and not publico:
-        permitido, codigo, motivo = validar_api_key(request.headers.get("X-API-Key"))
-        if not permitido:
-            return JSONResponse(status_code=codigo, content={"detail": motivo})
+    path = request.url.path
+    publico = path in {"/health", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status"}
+    administrativo = path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    if administrativo and not publico and not request.session.get("admin_authenticated"):
+        return JSONResponse(status_code=401, content={"detail": "Autenticação administrativa necessária."})
     return await call_next(request)
 
 class ProdutoInput(BaseModel):
@@ -150,6 +162,37 @@ def radar_listar_publicacoes(
 def radar_resumo(db: Session = Depends(get_db)):
     return RadarRepository(db).resumo()
 
+
+
+class AdminLoginInput(BaseModel):
+    username: str = Field(..., min_length=1, max_length=120)
+    password: str = Field(..., min_length=1, max_length=512)
+
+
+@app.post("/api/auth/login", tags=["Autenticação"])
+def admin_login(payload: AdminLoginInput, request: Request):
+    username = os.getenv("ADMIN_USERNAME", "")
+    password = os.getenv("ADMIN_PASSWORD", "")
+    secret = os.getenv("SESSION_SECRET", "")
+    if not username or not password or len(secret) < 32:
+        raise HTTPException(status_code=503, detail="Autenticação não configurada no servidor. Configure ADMIN_USERNAME, ADMIN_PASSWORD e SESSION_SECRET.")
+    if not hmac.compare_digest(payload.username, username) or not hmac.compare_digest(payload.password, password):
+        raise HTTPException(status_code=401, detail="Usuário ou senha inválidos.")
+    request.session.clear()
+    request.session["admin_authenticated"] = True
+    request.session["admin_username"] = username
+    return {"authenticated": True}
+
+
+@app.get("/api/auth/status", tags=["Autenticação"])
+def admin_status(request: Request):
+    return {"authenticated": bool(request.session.get("admin_authenticated"))}
+
+
+@app.post("/api/auth/logout", tags=["Autenticação"])
+def admin_logout(request: Request):
+    request.session.clear()
+    return {"authenticated": False}
 
 @app.get("/health", tags=["Sistema"])
 def health_check():
@@ -666,14 +709,14 @@ def painel_categorias(db: Session = Depends(get_db)):
 @app.get("/api/health")
 def painel_health():
     if SessionLocal is None:
-        return {"agente": "online", "api": "ok", "banco": "não configurado", "ia": "disponível", "github": "ok"}
+        return {"agente": "online", "api": "ok", "banco": "não configurado", "ia": "não verificado", "github": "não verificado"}
     try:
         with SessionLocal() as db:
             db.execute(text("SELECT 1"))
         banco = "ok"
     except Exception:
         banco = "erro"
-    return {"agente": "online", "api": "ok", "banco": banco, "ia": "disponível", "github": "ok"}
+    return {"agente": "online", "api": "ok", "banco": banco, "ia": "não verificado", "github": "não verificado"}
 
 
 if os.path.isdir(_PANEL_STATIC_DIR):
