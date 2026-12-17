@@ -49,7 +49,25 @@
     try {
       const results=await Promise.all([get("/api/social/overview"),get("/api/conteudos?tipo=artigo&status=publicado&limite=100")]);
       const d=results[0], articles=results[1]||[];
-      const cards=(d.article_networks||[]).map(n=>'<div class="card"><div class="card-title">'+esc(String(n.codigo).toUpperCase())+'</div><div class="card-value">'+(n.ativa?'<span style="color:var(--positive)">Ativa</span>':'<span style="color:var(--warning)">Pausada</span>')+'</div><div class="card-meta">Publicadas: '+num(n.publicadas)+' · Com problema: '+num(n.com_problema)+' · Limite diário: '+num(n.teto_diario)+'</div><div class="card-meta">Última publicação: '+esc(date(n.ultima_publicacao))+'</div></div>').join("");
+      const networkMeta=[
+        {id:"linkedin",label:"LinkedIn",doc:"https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api"},
+        {id:"facebook",label:"Facebook",doc:"https://developers.facebook.com/docs/graph-api/"},
+        {id:"instagram",label:"Instagram",doc:"https://developers.facebook.com/docs/instagram-platform/"},
+        {id:"x",label:"X / Twitter",doc:"https://developer.x.com/en/docs"},
+        {id:"pinterest",label:"Pinterest",doc:"https://developers.pinterest.com/"},
+        {id:"tiktok",label:"TikTok",doc:"https://developers.tiktok.com/"}
+      ];
+      const cards=networkMeta.map(n=>{
+        const a=(d.article_networks||[]).find(x=>x.codigo===n.id);
+        const r=(d.radar_channels||[]).find(x=>x.platform===n.id);
+        let status="Não ativada",detail="Sem publicação operacional registrada",metric="—";
+        if(a){status=a.ativa?"Ativa no fluxo de artigos":"Pausada no fluxo de artigos";detail="Publicadas: "+num(a.publicadas)+" · Falhas: "+num(a.com_problema)+" · Limite diário: "+num(a.teto_diario);metric=num(a.publicadas)+" publicações";}
+        else if(r){status=Number(r.publicadas||0)>0?"Ativa no Radar Tech":"Configurada no Radar, sem publicação confirmada";detail="Publicadas: "+num(r.publicadas)+" · Falhas: "+num(r.com_erro)+" · Total: "+num(r.total);metric=num(r.publicadas)+" publicações Radar";}
+        else if(n.id==="x"){status="Não ativada";detail="API com cobrança por publicação; fora da operação gratuita atual.";}
+        else if(n.id==="pinterest"){status="Aguardando habilitação";detail="A publicação depende da aprovação do acesso Standard da API.";}
+        else if(n.id==="tiktok"){status="Não automatizada";detail="A API exige consentimento e fluxo de publicação compatível; não está ativada.";}
+        return '<div class="card"><div class="card-title">'+esc(n.label)+'</div><div class="card-value" style="font-size:17px">'+esc(status)+'</div><div class="card-meta">'+esc(detail)+'</div><div class="card-meta">'+esc(metric)+'</div><div class="filters-bar" style="margin-top:12px"><a class="btn" href="'+esc(n.doc)+'" target="_blank" rel="noopener">Documentação oficial ↗</a><a class="btn" href="https://github.com/AdminFreitas/Agente-digitaltech/settings/secrets/actions" target="_blank" rel="noopener">Credenciais ↗</a></div></div>';
+      }).join("");
       const radarCards=["linkedin","facebook","instagram"].map(name=>{const n=(d.radar_channels||[]).find(x=>x.platform===name)||{};return '<div class="card"><div class="card-title">Radar · '+name.toUpperCase()+'</div><div class="card-value">'+num(n.publicadas)+'</div><div class="card-meta">Publicadas · Falhas: '+num(n.com_erro)+' · Total: '+num(n.total)+'</div><div class="card-meta">Última publicação: '+esc(date(n.ultima_publicacao))+'</div></div>';}).join("");
       const rows=(d.article_publications||[]).map(x=>'<tr><td>'+esc(x.titulo)+'</td><td>'+esc(x.plataforma)+'</td><td>'+esc(x.status)+'</td><td>'+esc(date(x.publicado_em||x.criado_em))+'</td><td>'+(x.url_post?'<a href="'+esc(x.url_post)+'" target="_blank" rel="noopener">Abrir post ↗</a>':"—")+'</td></tr>');
       const opts=articles.map(a=>'<option value="'+esc(String(a.id).replace(/^artigo-/,""))+'">'+esc(a.titulo)+'</option>').join("");
