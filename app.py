@@ -22,6 +22,7 @@ from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
 from security.api_auth import validar_api_key
 from radar.repository import RadarRepository
+from messaging.router import router as messaging_router
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
@@ -40,6 +41,7 @@ app = FastAPI(
     description="API de produtos e agente de publicação de artigos — Michel Freitas",
     version="2.2.0"
 )
+app.include_router(messaging_router)
 
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
