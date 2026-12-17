@@ -24,7 +24,7 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 class ImageBlock(BaseModel):
     filename: str = Field(..., min_length=1, max_length=160)
     mime_type: str = Field(..., pattern="^image/(png|jpeg|jpg|gif|webp)$")
-    content_base64: str = Field(..., min_length=16, max_length=5_000_000)
+    content_base64: str = Field(..., min_length=16, max_length=7_000_000)
     position: Literal["before", "middle", "after"] = "after"
 
 class EmailCampaignInput(BaseModel):
