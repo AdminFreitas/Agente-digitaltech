@@ -49,7 +49,25 @@
     try {
       const results=await Promise.all([get("/api/social/overview"),get("/api/conteudos?tipo=artigo&status=publicado&limite=100")]);
       const d=results[0], articles=results[1]||[];
-      const cards=(d.article_networks||[]).map(n=>'<div class="card"><div class="card-title">'+esc(String(n.codigo).toUpperCase())+'</div><div class="card-value">'+(n.ativa?'<span style="color:var(--positive)">Ativa</span>':'<span style="color:var(--warning)">Pausada</span>')+'</div><div class="card-meta">Publicadas: '+num(n.publicadas)+' · Com problema: '+num(n.com_problema)+' · Limite diário: '+num(n.teto_diario)+'</div><div class="card-meta">Última publicação: '+esc(date(n.ultima_publicacao))+'</div></div>').join("");
+      const networkMeta=[
+        {id:"linkedin",label:"LinkedIn",doc:"https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api"},
+        {id:"facebook",label:"Facebook",doc:"https://developers.facebook.com/docs/graph-api/"},
+        {id:"instagram",label:"Instagram",doc:"https://developers.facebook.com/docs/instagram-platform/"},
+        {id:"x",label:"X / Twitter",doc:"https://developer.x.com/en/docs"},
+        {id:"pinterest",label:"Pinterest",doc:"https://developers.pinterest.com/"},
+        {id:"tiktok",label:"TikTok",doc:"https://developers.tiktok.com/"}
+      ];
+      const cards=networkMeta.map(n=>{
+        const a=(d.article_networks||[]).find(x=>x.codigo===n.id);
+        const r=(d.radar_channels||[]).find(x=>x.platform===n.id);
+        let status="Não ativada",detail="Sem publicação operacional registrada",metric="—";
+        if(a){status=a.ativa?"Ativa no fluxo de artigos":"Pausada no fluxo de artigos";detail="Publicadas: "+num(a.publicadas)+" · Falhas: "+num(a.com_problema)+" · Limite diário: "+num(a.teto_diario);metric=num(a.publicadas)+" publicações";}
+        else if(r){status=Number(r.publicadas||0)>0?"Ativa no Radar Tech":"Configurada no Radar, sem publicação confirmada";detail="Publicadas: "+num(r.publicadas)+" · Falhas: "+num(r.com_erro)+" · Total: "+num(r.total);metric=num(r.publicadas)+" publicações Radar";}
+        else if(n.id==="x"){status="Não ativada";detail="API com cobrança por publicação; fora da operação gratuita atual.";}
+        else if(n.id==="pinterest"){status="Aguardando habilitação";detail="A publicação depende da aprovação do acesso Standard da API.";}
+        else if(n.id==="tiktok"){status="Não automatizada";detail="A API exige consentimento e fluxo de publicação compatível; não está ativada.";}
+        return '<div class="card"><div class="card-title">'+esc(n.label)+'</div><div class="card-value" style="font-size:17px">'+esc(status)+'</div><div class="card-meta">'+esc(detail)+'</div><div class="card-meta">'+esc(metric)+'</div><div class="filters-bar" style="margin-top:12px"><a class="btn" href="'+esc(n.doc)+'" target="_blank" rel="noopener">Documentação oficial ↗</a><a class="btn" href="https://github.com/AdminFreitas/Agente-digitaltech/settings/secrets/actions" target="_blank" rel="noopener">Credenciais ↗</a></div></div>';
+      }).join("");
       const radarCards=["linkedin","facebook","instagram"].map(name=>{const n=(d.radar_channels||[]).find(x=>x.platform===name)||{};return '<div class="card"><div class="card-title">Radar · '+name.toUpperCase()+'</div><div class="card-value">'+num(n.publicadas)+'</div><div class="card-meta">Publicadas · Falhas: '+num(n.com_erro)+' · Total: '+num(n.total)+'</div><div class="card-meta">Última publicação: '+esc(date(n.ultima_publicacao))+'</div></div>';}).join("");
       const rows=(d.article_publications||[]).map(x=>'<tr><td>'+esc(x.titulo)+'</td><td>'+esc(x.plataforma)+'</td><td>'+esc(x.status)+'</td><td>'+esc(date(x.publicado_em||x.criado_em))+'</td><td>'+(x.url_post?'<a href="'+esc(x.url_post)+'" target="_blank" rel="noopener">Abrir post ↗</a>':"—")+'</td></tr>');
       const opts=articles.map(a=>'<option value="'+esc(String(a.id).replace(/^artigo-/,""))+'">'+esc(a.titulo)+'</option>').join("");
@@ -71,7 +89,7 @@
     const root=frame("hub-atalhos","Módulos de gestão","Acesso rápido e indicadores reais do Neon");
     try {
       const d=await get("/api/management/overview");
-      const items=[["Radar Tech","Sinais e tendências","radar-tech",null],["Redes sociais","Histórico de publicações","social",null],["Leitores cadastrados","Assinantes registrados","cadastros-leitores",d.assinantes],["Comentários","Comentários recebidos","comentarios",d.comentarios],["Ferramentas Google","Eventos locais registrados","google-tools",d.eventos_analytics],["Financeiro & Agente","Sem estrutura financeira no banco","financeiro-agente",null],["Vendas & Afiliados","Sem catálogo ou conversões integrados","afiliados",null],["Logs","Eventos de auditoria","logs",d.logs],["Cadastros","Usuários registrados","usuarios",d.usuarios]];
+      const items=[["Radar Tech","Sinais e tendências","radar-tech",null],["Redes sociais","Histórico de publicações","social",null],["Leitores cadastrados","Assinantes registrados","cadastros-leitores",d.assinantes],["Comentários","Comentários recebidos","comentarios",d.comentarios],["Ferramentas Google","Eventos locais registrados","google-tools",d.eventos_analytics],["Financeiro & Agente","Lançamentos financeiros","financeiro-agente",d.lancamentos_financeiros],["Vendas & Afiliados","Ofertas cadastradas","afiliados",d.ofertas_afiliados],["Logs","Eventos de auditoria","logs",d.logs],["Cadastros","Usuários registrados","usuarios",d.usuarios]];
       root.innerHTML='<div class="cards-grid">'+items.map(c=>'<div class="card"><div class="card-title">'+esc(c[0])+'</div><div class="card-value">'+(c[3]===null?'<span style="font-size:16px">A estruturar</span>':num(c[3]))+'</div><div class="card-meta">'+esc(c[1])+'</div><button class="btn btn-primary" style="margin-top:14px" onclick="navigateTo(\''+esc(c[2])+'\')">Abrir módulo →</button></div>').join("")+'</div><div class="section"><div class="section-body"><p style="color:var(--text-secondary)">Os números exibidos são contagens reais do banco. Financeiro e Vendas/Afiliados ainda não têm tabelas próprias; não exibimos saldos, ROI ou vendas fictícias.</p></div></div>';
     } catch(e){fail(root,e);}
   }
