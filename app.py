@@ -85,6 +85,21 @@ class GerarNoticiaInput(BaseModel):
         description="Se True, já publica no GitHub e marca como 'publicado'. Se False, entra como 'rascunho'."
     )
 
+class AssinanteUpdateSchema(BaseModel):
+    ativo: bool | None = None
+    receber_email: bool | None = None
+    receber_whatsapp: bool | None = None
+
+
+class ComentarioModeracaoSchema(BaseModel):
+    aprovado: bool
+
+
+class ConfiguracaoCRMUpdateSchema(BaseModel):
+    site_nome: str | None = Field(None, min_length=2, max_length=80)
+    newsletter_ativa: bool | None = None
+    double_optin: bool | None = None
+
 # =====================================================================
 # API administrativa do Radar Tech — somente leitura
 # =====================================================================
@@ -171,6 +186,111 @@ def radar_resumo(db: Session = Depends(get_db)):
 # ---------------------------------------------------------------------
 # CRM: visões operacionais de redes sociais e módulos de gestão
 # ---------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------
+# CRM: leitores, comentários, logs, usuários e configurações
+# ---------------------------------------------------------------------
+@app.get("/api/management/subscribers", tags=["Leitores"])
+def management_listar_assinantes(limite: int = Query(200, ge=1, le=500), db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT id, nome, email, telefone, receber_email, receber_whatsapp,
+               ativo, origem, confirmado, criado_em, atualizado_em
+        FROM assinantes ORDER BY criado_em DESC, id DESC LIMIT :limite
+    """), {"limite": limite}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.patch("/api/management/subscribers/{assinante_id}", tags=["Leitores"])
+def management_atualizar_assinante(assinante_id: int, dados: AssinanteUpdateSchema, db: Session = Depends(get_db)):
+    campos = dados.model_dump(exclude_none=True)
+    if not campos:
+        raise HTTPException(status_code=400, detail="Informe ao menos um campo para atualizar.")
+    sets = ", ".join(f"{campo} = :{campo}" for campo in campos)
+    row = db.execute(text(f"UPDATE assinantes SET {sets}, atualizado_em = NOW() WHERE id = :id RETURNING id"),
+                     {**campos, "id": assinante_id}).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Assinante não encontrado.")
+    db.commit()
+    return {"ok": True, "id": assinante_id}
+
+
+@app.get("/api/management/comments", tags=["Comentários"])
+def management_listar_comentarios(limite: int = Query(200, ge=1, le=500), db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT c.id, c.noticia_id, n.titulo AS noticia_titulo, c.nome, c.email,
+               c.conteudo, c.aprovado, c.criado_em
+        FROM comentarios c JOIN noticias n ON n.id = c.noticia_id
+        ORDER BY c.criado_em DESC, c.id DESC LIMIT :limite
+    """), {"limite": limite}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.patch("/api/management/comments/{comentario_id}", tags=["Comentários"])
+def management_moderar_comentario(comentario_id: int, dados: ComentarioModeracaoSchema, db: Session = Depends(get_db)):
+    row = db.execute(text("""
+        UPDATE comentarios SET aprovado = :aprovado
+        WHERE id = :id RETURNING id, aprovado
+    """), {"id": comentario_id, "aprovado": dados.aprovado}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Comentário não encontrado.")
+    db.commit()
+    return dict(row)
+
+
+@app.delete("/api/management/comments/{comentario_id}", tags=["Comentários"])
+def management_excluir_comentario(comentario_id: int, db: Session = Depends(get_db)):
+    row = db.execute(text("DELETE FROM comentarios WHERE id = :id RETURNING id"), {"id": comentario_id}).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Comentário não encontrado.")
+    db.commit()
+    return {"ok": True, "id": comentario_id}
+
+
+@app.get("/api/management/logs", tags=["Logs"])
+def management_listar_logs(limite: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT id, usuario_id, acao, detalhes, criado_em
+        FROM logs ORDER BY criado_em DESC, id DESC LIMIT :limite
+    """), {"limite": limite}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/management/users", tags=["Usuários"])
+def management_listar_usuarios(db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT id, nome, email, nivel, ativo, ultimo_login, criado_em
+        FROM usuarios ORDER BY criado_em DESC, id DESC
+    """)).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/management/settings", tags=["Configurações"])
+def management_obter_configuracoes(db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT chave, valor, descricao, atualizado_em
+        FROM configuracoes WHERE chave IN ('site_nome','newsletter_ativa','double_optin')
+        ORDER BY chave
+    """)).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.patch("/api/management/settings", tags=["Configurações"])
+def management_atualizar_configuracoes(dados: ConfiguracaoCRMUpdateSchema, db: Session = Depends(get_db)):
+    valores = dados.model_dump(exclude_none=True)
+    if not valores:
+        raise HTTPException(status_code=400, detail="Nenhuma configuração informada.")
+    for chave, valor in valores.items():
+        valor_texto = str(valor).lower() if isinstance(valor, bool) else str(valor).strip()
+        db.execute(text("""
+            INSERT INTO configuracoes (chave, valor, descricao, atualizado_em)
+            VALUES (:chave, :valor, :descricao, NOW())
+            ON CONFLICT (chave) DO UPDATE
+            SET valor = EXCLUDED.valor, atualizado_em = NOW()
+        """), {"chave": chave, "valor": valor_texto, "descricao": "Configuração administrativa do CRM"})
+    db.commit()
+    return {"ok": True, "atualizadas": sorted(valores.keys())}
+
 @app.get("/api/social/overview", tags=["Redes sociais"])
 def social_overview(db: Session = Depends(get_db)):
     redes = db.execute(text("""
