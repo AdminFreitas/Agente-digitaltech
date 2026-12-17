@@ -44,7 +44,7 @@ app = FastAPI(
 # Sessões assinadas no servidor; nunca expor segredo administrativo no JavaScript.
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET") or "crm-session-secret-not-configured",
+    secret_key=os.getenv("SESSION_SECRET") or secrets.token_urlsafe(48),
     session_cookie="digitaltech_admin",
     max_age=8 * 60 * 60,
     same_site="lax",
@@ -55,8 +55,11 @@ app.add_middleware(
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
     path = request.url.path
-    publico = path in {"/health", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status"}
+    publico = path in {"/health", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status", "/api/auth/logout", "/login"}
     administrativo = path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    if path in {"/", "/painel"} and not request.session.get("admin_authenticated"):
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url="/login", status_code=303)
     if administrativo and not publico and not request.session.get("admin_authenticated"):
         return JSONResponse(status_code=401, content={"detail": "Autenticação administrativa necessária."})
     return await call_next(request)
@@ -194,6 +197,12 @@ def admin_logout(request: Request):
     request.session.clear()
     return {"authenticated": False}
 
+@app.get("/login", include_in_schema=False)
+def admin_login_page():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_PANEL_STATIC_DIR, "login.html"))
+
+
 @app.get("/health", tags=["Sistema"])
 def health_check():
     return {"status": "ok", "versao": "2.2.0", "projeto": "DigitalTech ADS"}
@@ -326,7 +335,7 @@ def buscar_artigo(artigo_id: int, db: Session = Depends(get_db)):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
