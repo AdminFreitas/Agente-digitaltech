@@ -93,3 +93,131 @@ class RadarRepository:
 
     def rollback(self) -> None:
         self.db.rollback()
+
+
+    def listar_sinais(
+        self, *, topic: str | None = None, source_type: str | None = None,
+        desde: datetime | None = None, ate: datetime | None = None,
+        limite: int = 50, offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        filtros = []
+        params: dict[str, Any] = {"limite": limite, "offset": offset}
+        if topic:
+            filtros.append("topic ILIKE :topic")
+            params["topic"] = f"%{topic}%"
+        if source_type:
+            filtros.append("source_type = :source_type")
+            params["source_type"] = source_type
+        if desde:
+            filtros.append("observed_at >= :desde")
+            params["desde"] = desde
+        if ate:
+            filtros.append("observed_at < :ate")
+            params["ate"] = ate
+        where = " WHERE " + " AND ".join(filtros) if filtros else ""
+        total = self.db.execute(
+            text("SELECT COUNT(*) FROM radar_signals" + where), params
+        ).scalar_one()
+        rows = self.db.execute(text("""
+            SELECT id, topic, title, summary, source_type, source_name, source_url,
+                   external_id, observed_at, period_start, period_end, metrics, created_at
+            FROM radar_signals
+        """ + where + " ORDER BY observed_at DESC, id DESC LIMIT :limite OFFSET :offset"),
+            params,
+        ).mappings().all()
+        return [dict(row) for row in rows], int(total)
+
+    def listar_atualizacoes(
+        self, *, topic: str | None = None, status: str | None = None,
+        classificacao: str | None = None, desde: datetime | None = None,
+        ate: datetime | None = None, limite: int = 20, offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        filtros = []
+        params: dict[str, Any] = {"limite": limite, "offset": offset}
+        if topic:
+            filtros.append("topic ILIKE :topic")
+            params["topic"] = f"%{topic}%"
+        if status:
+            filtros.append("status = :status")
+            params["status"] = status
+        if classificacao:
+            filtros.append("classificacao = :classificacao")
+            params["classificacao"] = classificacao
+        if desde:
+            filtros.append("data_atualizacao >= :desde")
+            params["desde"] = desde
+        if ate:
+            filtros.append("data_atualizacao < :ate")
+            params["ate"] = ate
+        where = " WHERE " + " AND ".join(filtros) if filtros else ""
+        total = self.db.execute(
+            text("SELECT COUNT(*) FROM radar_updates" + where), params
+        ).scalar_one()
+        rows = self.db.execute(text("""
+            SELECT id, topic, title, resumo, descricao, categoria, classificacao,
+                   justificativa_editorial, evidencias, fontes, data_atualizacao,
+                   periodo_analisado, indicadores, limitacoes, verificacao_factual,
+                   status, created_at
+            FROM radar_updates
+        """ + where + " ORDER BY data_atualizacao DESC, id DESC LIMIT :limite OFFSET :offset"),
+            params,
+        ).mappings().all()
+        return [dict(row) for row in rows], int(total)
+
+    def listar_publicacoes(
+        self, *, radar_update_id: int | None = None, platform: str | None = None,
+        status: str | None = None, limite: int = 20, offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        filtros = []
+        params: dict[str, Any] = {"limite": limite, "offset": offset}
+        if radar_update_id is not None:
+            filtros.append("radar_update_id = :radar_update_id")
+            params["radar_update_id"] = radar_update_id
+        if platform:
+            filtros.append("platform = :platform")
+            params["platform"] = platform
+        if status:
+            filtros.append("status = :status")
+            params["status"] = status
+        where = " WHERE " + " AND ".join(filtros) if filtros else ""
+        total = self.db.execute(
+            text("SELECT COUNT(*) FROM radar_social_publications" + where), params
+        ).scalar_one()
+        rows = self.db.execute(text("""
+            SELECT id, radar_update_id, platform, status, external_id, external_url,
+                   payload, attempts, correlation_id, error_message, created_at,
+                   published_at, updated_at
+            FROM radar_social_publications
+        """ + where + " ORDER BY created_at DESC, id DESC LIMIT :limite OFFSET :offset"),
+            params,
+        ).mappings().all()
+        return [dict(row) for row in rows], int(total)
+
+    def resumo(self) -> dict[str, Any]:
+        sinais = self.db.execute(text("""
+            SELECT COUNT(*) AS total, COUNT(DISTINCT topic) AS topicos,
+                   MAX(observed_at) AS ultima_coleta
+            FROM radar_signals
+        """)).mappings().one()
+        atualizacoes = self.db.execute(text("""
+            SELECT COUNT(*) AS total,
+                   COUNT(*) FILTER (WHERE status = 'aprovado') AS aprovadas,
+                   COUNT(*) FILTER (WHERE status = 'rascunho') AS rascunhos,
+                   COUNT(*) FILTER (WHERE status = 'rejeitado') AS rejeitadas,
+                   COUNT(*) FILTER (WHERE status = 'erro_verificacao') AS erros_verificacao,
+                   MAX(data_atualizacao) AS ultima_atualizacao
+            FROM radar_updates
+        """)).mappings().one()
+        publicacoes = self.db.execute(text("""
+            SELECT COUNT(*) AS total,
+                   COUNT(*) FILTER (WHERE status = 'published') AS publicadas,
+                   COUNT(*) FILTER (WHERE status = 'reserved') AS reservadas,
+                   COUNT(*) FILTER (WHERE status = 'temporary_error') AS erros_temporarios,
+                   COUNT(*) FILTER (WHERE status = 'permanent_error') AS erros_permanentes
+            FROM radar_social_publications
+        """)).mappings().one()
+        return {
+            "sinais": dict(sinais),
+            "atualizacoes": dict(atualizacoes),
+            "publicacoes": dict(publicacoes),
+        }
