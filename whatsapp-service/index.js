@@ -153,7 +153,7 @@ async function runCampaign(id) {
     while (true) {
       const campaign = await pool.query("SELECT status,conteudo FROM crm_whatsapp_campaigns WHERE id=$1",[id]);
       if (!campaign.rowCount || campaign.rows[0].status === "cancelled") break;
-      const next = await pool.query("SELECT id,telefone,conteudo FROM crm_whatsapp_campaign_recipients WHERE campanha_id=$1 AND status='pending' ORDER BY id LIMIT 1",[id]);
+      const next = await pool.query("SELECT id,telefone FROM crm_whatsapp_campaign_recipients WHERE campanha_id=$1 AND status='pending' ORDER BY id LIMIT 1",[id]);
       if (!next.rowCount) break;
       const item = next.rows[0];
       try {
