@@ -85,6 +85,21 @@ class GerarNoticiaInput(BaseModel):
         description="Se True, já publica no GitHub e marca como 'publicado'. Se False, entra como 'rascunho'."
     )
 
+class AssinanteUpdateSchema(BaseModel):
+    ativo: bool | None = None
+    receber_email: bool | None = None
+    receber_whatsapp: bool | None = None
+
+
+class ComentarioModeracaoSchema(BaseModel):
+    aprovado: bool
+
+
+class ConfiguracaoCRMUpdateSchema(BaseModel):
+    site_nome: str | None = Field(None, min_length=2, max_length=80)
+    newsletter_ativa: bool | None = None
+    double_optin: bool | None = None
+
 # =====================================================================
 # API administrativa do Radar Tech — somente leitura
 # =====================================================================
@@ -340,22 +355,6 @@ def management_overview(db: Session = Depends(get_db)):
           (SELECT COUNT(*) FROM configuracoes) AS configuracoes
     """)).mappings().one()
     return dict(row)
-
-
-class AssinanteUpdateSchema(BaseModel):
-    ativo: bool | None = None
-    receber_email: bool | None = None
-    receber_whatsapp: bool | None = None
-
-
-class ComentarioModeracaoSchema(BaseModel):
-    aprovado: bool
-
-
-class ConfiguracaoCRMUpdateSchema(BaseModel):
-    site_nome: str | None = Field(None, min_length=2, max_length=80)
-    newsletter_ativa: bool | None = None
-    double_optin: bool | None = None
 
 
 class AdminLoginInput(BaseModel):
