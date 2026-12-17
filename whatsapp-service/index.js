@@ -151,13 +151,13 @@ async function runCampaign(id) {
   try {
     await pool.query("UPDATE crm_whatsapp_campaigns SET status='sending' WHERE id=$1 AND status='queued'",[id]);
     while (true) {
-      const campaign = await pool.query("SELECT status FROM crm_whatsapp_campaigns WHERE id=$1",[id]);
+      const campaign = await pool.query("SELECT status,conteudo FROM crm_whatsapp_campaigns WHERE id=$1",[id]);
       if (!campaign.rowCount || campaign.rows[0].status === "cancelled") break;
       const next = await pool.query("SELECT id,telefone,conteudo FROM crm_whatsapp_campaign_recipients WHERE campanha_id=$1 AND status='pending' ORDER BY id LIMIT 1",[id]);
       if (!next.rowCount) break;
       const item = next.rows[0];
       try {
-        await sendBlocks(item.telefone,item.conteudo);
+        await sendBlocks(item.telefone,campaign.rows[0].conteudo);
         await pool.query("UPDATE crm_whatsapp_campaign_recipients SET status='sent',enviado_em=NOW() WHERE id=$1",[item.id]);
         await pool.query("UPDATE crm_whatsapp_campaigns SET enviados=enviados+1 WHERE id=$1",[id]);
       } catch(e) {
@@ -205,8 +205,8 @@ app.post("/campaigns",async(req,res)=>{
     const client=await pool.connect(); let id;
     try {
       await client.query("BEGIN");
-      const c=await client.query("INSERT INTO crm_whatsapp_campaigns(total_destinatarios) VALUES($1) RETURNING id",[recipients.length]); id=c.rows[0].id;
-      for(const phone of recipients) await client.query("INSERT INTO crm_whatsapp_campaign_recipients(campanha_id,telefone,conteudo) VALUES($1,$2,$3::jsonb)",[id,phone,JSON.stringify(req.body.blocks)]);
+      const c=await client.query("INSERT INTO crm_whatsapp_campaigns(total_destinatarios,conteudo) VALUES($1,$2::jsonb) RETURNING id",[recipients.length,JSON.stringify(req.body.blocks)]); id=c.rows[0].id;
+      for(const phone of recipients) await client.query("INSERT INTO crm_whatsapp_campaign_recipients(campanha_id,telefone) VALUES($1,$2)",[id,phone]);
       await client.query("COMMIT");
     } catch(e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
     runCampaign(id).catch(e=>{ lastError=e.message; });
