@@ -55,6 +55,7 @@ def _email_html(body: str, images: list[dict]) -> tuple[str, list[tuple[dict,byt
             html = html[:split] + "".join(middle) + html[split:]
         else:
             html += "".join(middle)
+    html += "<p style='font-size:12px;color:#666'>Você recebeu esta mensagem porque autorizou comunicações da DigitalTech. Para solicitar o descadastramento, responda a este e-mail com o assunto DESCADASTRAR.</p>"
     return "".join(before) + html + "".join(after), prepared
 
 def _send_email_campaign(campaign_id: int):
