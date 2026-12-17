@@ -3,6 +3,9 @@ import os
 from datetime import datetime
 from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.sessions import SessionMiddleware
+import secrets
+import hmac
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -38,16 +41,28 @@ app = FastAPI(
     version="2.2.0"
 )
 
-
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
-    publico = request.url.path in {"/health", "/docs", "/openapi.json", "/redoc"}
-    administrativo = request.url.path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
-    if administrativo and not publico:
-        permitido, codigo, motivo = validar_api_key(request.headers.get("X-API-Key"))
-        if not permitido:
-            return JSONResponse(status_code=codigo, content={"detail": motivo})
+    path = request.url.path
+    publico = path in {"/health", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status", "/api/auth/logout", "/login"}
+    administrativo = path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    if path in {"/", "/painel"} and not request.session.get("admin_authenticated"):
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url="/login", status_code=303)
+    if administrativo and not publico and not request.session.get("admin_authenticated"):
+        return JSONResponse(status_code=401, content={"detail": "Autenticação administrativa necessária."})
     return await call_next(request)
+
+
+# Sessões assinadas no servidor; nunca expor segredo administrativo no JavaScript.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.getenv("SESSION_SECRET") or secrets.token_urlsafe(48),
+    session_cookie="digitaltech_admin",
+    max_age=8 * 60 * 60,
+    same_site="lax",
+    https_only=True,
+)
 
 class ProdutoInput(BaseModel):
     nome: str = Field(..., min_length=2, max_length=100)
@@ -149,6 +164,43 @@ def radar_listar_publicacoes(
 @app.get("/api/radar/summary", tags=["Radar Tech"])
 def radar_resumo(db: Session = Depends(get_db)):
     return RadarRepository(db).resumo()
+
+
+
+class AdminLoginInput(BaseModel):
+    username: str = Field(..., min_length=1, max_length=120)
+    password: str = Field(..., min_length=1, max_length=512)
+
+
+@app.post("/api/auth/login", tags=["Autenticação"])
+def admin_login(payload: AdminLoginInput, request: Request):
+    username = os.getenv("ADMIN_USERNAME", "")
+    password = os.getenv("ADMIN_PASSWORD", "")
+    secret = os.getenv("SESSION_SECRET", "")
+    if not username or not password or len(secret) < 32:
+        raise HTTPException(status_code=503, detail="Autenticação não configurada no servidor. Configure ADMIN_USERNAME, ADMIN_PASSWORD e SESSION_SECRET.")
+    if not hmac.compare_digest(payload.username, username) or not hmac.compare_digest(payload.password, password):
+        raise HTTPException(status_code=401, detail="Usuário ou senha inválidos.")
+    request.session.clear()
+    request.session["admin_authenticated"] = True
+    request.session["admin_username"] = username
+    return {"authenticated": True}
+
+
+@app.get("/api/auth/status", tags=["Autenticação"])
+def admin_status(request: Request):
+    return {"authenticated": bool(request.session.get("admin_authenticated"))}
+
+
+@app.post("/api/auth/logout", tags=["Autenticação"])
+def admin_logout(request: Request):
+    request.session.clear()
+    return {"authenticated": False}
+
+@app.get("/login", include_in_schema=False)
+def admin_login_page():
+    from fastapi.responses import FileResponse
+    return FileResponse(os.path.join(_PANEL_STATIC_DIR, "login.html"))
 
 
 @app.get("/health", tags=["Sistema"])
@@ -283,7 +335,7 @@ def buscar_artigo(artigo_id: int, db: Session = Depends(get_db)):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -298,13 +350,14 @@ class PainelConteudoCreate(BaseModel):
     resumo: str = ""
     conteudo: str = ""
     categoria: str = "Tecnologia"
-    tags: list[str] = []
+    tags: list[str] = Field(default_factory=list)
     status: str = "rascunho"
     imagem_url: str | None = None
     meta_title: str | None = None
     meta_description: str | None = None
 
 class PainelConteudoUpdate(BaseModel):
+    tags: list[str] | None = None
     titulo: str | None = None
     slug: str | None = None
     resumo: str | None = None
@@ -440,6 +493,8 @@ def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
 @app.post("/api/conteudos", status_code=201)
 def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(get_db)):
     slug = payload.slug or slugify(payload.titulo)
+    if payload.tags:
+        raise HTTPException(status_code=501, detail="A associação de tags ainda não está implementada no banco do CRM; nenhuma tag foi descartada.")
 
     if payload.tipo == "noticia":
         repo = NoticiaRepository(db)
@@ -474,6 +529,9 @@ def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(g
 def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session = Depends(get_db)):
     tipo, ref_id = _parse_ref(id)
     dados = payload.model_dump(exclude_unset=True)
+    if dados.get("tags"):
+        raise HTTPException(status_code=501, detail="A associação de tags ainda não está implementada no banco do CRM; nenhuma tag foi descartada.")
+    dados.pop("tags", None)
     if "status" in dados:
         dados["status"] = "rascunho" if dados["status"] == "revisao" else dados["status"]
 
@@ -523,7 +581,7 @@ def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session =
             campos_noticia["categoria_id"] = categoria_id
 
         if campos_noticia:
-            repo.atualizar(ref_id, **campos_noticia)
+            repo.atualizar(ref_id, campos_noticia)
 
         row = repo.buscar_por_id(ref_id)
 
@@ -616,10 +674,7 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
             repo = NoticiaRepository(db)
             if not repo.buscar_por_id(ref_id):
                 raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-            # Pipeline atual: publicar() de notícia só muda o status no Neon
-            # (não publica no GitHub ainda — publisher.publicar() é só p/ artigo).
-            repo.publicar(ref_id)
-            return {"ok": True, "id": id, "message": "Notícia marcada como publicada."}
+            raise HTTPException(status_code=501, detail="A publicação de notícias no site ainda não está implementada. O status foi mantido sem alterações.")
         if not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
             raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
         resultado = publisher.publicar(db, ref_id)
@@ -666,14 +721,14 @@ def painel_categorias(db: Session = Depends(get_db)):
 @app.get("/api/health")
 def painel_health():
     if SessionLocal is None:
-        return {"agente": "online", "api": "ok", "banco": "não configurado", "ia": "disponível", "github": "ok"}
+        return {"agente": "online", "api": "ok", "banco": "não configurado", "ia": "não verificado", "github": "não verificado"}
     try:
         with SessionLocal() as db:
             db.execute(text("SELECT 1"))
         banco = "ok"
     except Exception:
         banco = "erro"
-    return {"agente": "online", "api": "ok", "banco": banco, "ia": "disponível", "github": "ok"}
+    return {"agente": "online", "api": "ok", "banco": banco, "ia": "não verificado", "github": "não verificado"}
 
 
 if os.path.isdir(_PANEL_STATIC_DIR):

@@ -31,7 +31,7 @@ AUTOR_ID_AGENTE = int(os.getenv("AGENTE_AUTOR_ID", "2"))
 # Usado só se a categoria pedida não bater com nenhuma linha real de
 # `categorias` (nem exata, nem aproximada) — evita que a gravação
 # quebre por causa de uma categoria mal escrita ou desatualizada.
-CATEGORIA_ID_FALLBACK = 1  # "Inteligencia Artificial"
+CATEGORIA_ID_FALLBACK = None  # não associar silenciosamente a categoria errada
 
 
 def _normalizar(texto: str) -> str:
@@ -85,7 +85,7 @@ class NoticiaRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def _resolver_categoria_id(self, categoria: str) -> int:
+    def _resolver_categoria_id(self, categoria: str) -> int | None:
         """
         Busca em `categorias` o id cujo nome mais se parece com o texto
         recebido. Tenta bater exato primeiro (normalizado), depois um
@@ -113,7 +113,7 @@ class NoticiaRepository:
             return melhor_linha.id
 
         print(f"[NoticiaRepository] Categoria '{categoria}' não encontrada em `categorias` (nem aproximada) — usando fallback id={CATEGORIA_ID_FALLBACK}. Considere cadastrar essa categoria ou revisar o nome usado no resto do projeto.")
-        return CATEGORIA_ID_FALLBACK
+        return None
 
     def criar(
         self,
@@ -163,6 +163,8 @@ class NoticiaRepository:
         fica notícia sem imagem nem imagem "órfã".
         """
         categoria_id = self._resolver_categoria_id(categoria)
+        if categoria_id is None:
+            raise ValueError(f"Categoria '{categoria}' não encontrada. Nenhuma notícia foi gravada.")
         tempo_leitura = _calcular_tempo_leitura_minutos(conteudo)
 
         try:

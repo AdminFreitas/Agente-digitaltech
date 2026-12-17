@@ -188,7 +188,7 @@ class ArtigoRepository:
         """
         dados = dict(dados)
         if dados.get("conteudo_md") is not None:
-            dados["conteudo_html"] = _renderizar_markdown(conteudo_markdown)
+            dados["conteudo_html"] = _renderizar_markdown(dados["conteudo_md"])
             dados["tempo_leitura"] = _calcular_tempo_leitura(dados["conteudo_md"])
 
         campos_validos = {k: v for k, v in dados.items() if k in COLUNAS_ATUALIZAVEIS}
