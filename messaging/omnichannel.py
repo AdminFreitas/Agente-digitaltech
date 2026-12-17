@@ -27,7 +27,7 @@ class ConversationUpdate(BaseModel):
 
 
 class InternalNote(BaseModel):
-    body: str = Field(..., min_length=1, max_length=10000, pattern=r".*\\S.*")
+    body: str = Field(..., min_length=1, max_length=10000, pattern=r".*\S.*")
 
 
 class ReplyInput(BaseModel):
