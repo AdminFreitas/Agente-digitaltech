@@ -1,6 +1,7 @@
 import express from "express";
 import pg from "pg";
 import pino from "pino";
+import crypto from "node:crypto";
 import makeWASocket, {
   BufferJSON, Browsers, DisconnectReason, initAuthCreds,
   makeCacheableSignalKeyStore, fetchLatestBaileysVersion
@@ -25,10 +26,29 @@ function auth(req,res,next) {
 }
 const encode = value => JSON.stringify(value, BufferJSON.replacer);
 const decode = value => JSON.parse(JSON.stringify(value), BufferJSON.reviver);
+function encryptionKey() {
+  const key=Buffer.from(process.env.WHATSAPP_AUTH_ENCRYPTION_KEY || "", "base64");
+  if(key.length!==32) throw new Error("WHATSAPP_AUTH_ENCRYPTION_KEY deve ser uma chave Base64 de 32 bytes.");
+  return key;
+}
+function seal(value) {
+  const iv=crypto.randomBytes(12);
+  const cipher=crypto.createCipheriv("aes-256-gcm",encryptionKey(),iv);
+  const ciphertext=Buffer.concat([cipher.update(encode(value),"utf8"),cipher.final()]);
+  return JSON.stringify({encrypted:true,iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),data:ciphertext.toString("base64")});
+}
+function unseal(record) {
+  const envelope=typeof record==="string"?JSON.parse(record):record;
+  if(!envelope?.encrypted) throw new Error("Registro de sessão WhatsApp sem criptografia reconhecida.");
+  const decipher=crypto.createDecipheriv("aes-256-gcm",encryptionKey(),Buffer.from(envelope.iv,"base64"));
+  decipher.setAuthTag(Buffer.from(envelope.tag,"base64"));
+  const plaintext=Buffer.concat([decipher.update(Buffer.from(envelope.data,"base64")),decipher.final()]).toString("utf8");
+  return JSON.parse(plaintext,BufferJSON.reviver);
+}
 
 async function authState() {
   const row = await pool.query("SELECT value FROM crm_whatsapp_auth_state WHERE session_id=$1 AND key_type='creds' AND key_id='main'",[SESSION]);
-  const creds = row.rowCount ? decode(row.rows[0].value) : initAuthCreds();
+  const creds = row.rowCount ? unseal(row.rows[0].value) : initAuthCreds();
   const keys = {
     async get(type, ids) {
       if (!ids.length) return {};
@@ -36,7 +56,7 @@ async function authState() {
         "SELECT key_id,value FROM crm_whatsapp_auth_state WHERE session_id=$1 AND key_type=$2 AND key_id=ANY($3::text[])",
         [SESSION,type,ids]
       );
-      const found = Object.fromEntries(result.rows.map(r => [r.key_id, decode(r.value)]));
+      const found = Object.fromEntries(result.rows.map(r => [r.key_id, unseal(r.value)]));
       return Object.fromEntries(ids.filter(id => found[id] !== undefined).map(id => [id,found[id]]));
     },
     async set(data) {
@@ -50,7 +70,7 @@ async function authState() {
             } else {
               await client.query(
                 "INSERT INTO crm_whatsapp_auth_state(session_id,key_type,key_id,value) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(session_id,key_type,key_id) DO UPDATE SET value=EXCLUDED.value,atualizado_em=NOW()",
-                [SESSION,type,id,encode(value)]
+                [SESSION,type,id,seal(value)]
               );
             }
           }
@@ -65,7 +85,7 @@ async function authState() {
 async function saveCreds(creds) {
   await pool.query(
     "INSERT INTO crm_whatsapp_auth_state(session_id,key_type,key_id,value) VALUES($1,'creds','main',$2::jsonb) ON CONFLICT(session_id,key_type,key_id) DO UPDATE SET value=EXCLUDED.value,atualizado_em=NOW()",
-    [SESSION,encode(creds)]
+    [SESSION,seal(creds)]
   );
 }
 function normalizePhone(value) {
