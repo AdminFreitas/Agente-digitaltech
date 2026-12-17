@@ -7,7 +7,7 @@ import time
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.mime.image import MIMEImage
+import json
 from typing import Literal
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -119,7 +119,7 @@ def email_campaign(payload: EmailCampaignInput, background: BackgroundTasks, db:
     html, prepared = _email_html(payload.body, [x.model_dump() for x in payload.images])
     campaign = db.execute(text("""INSERT INTO crm_email_campaigns(assunto,corpo_html,imagens,total_destinatarios)
       VALUES(:subject,:body,CAST(:images AS jsonb),:total) RETURNING id"""),
-      {"subject":payload.subject,"body":html,"images":__import__("json").dumps([{"filename":item["filename"],"mime_type":item["mime_type"],"content_base64":item["content_base64"],"cid":cid} for item,raw,cid in prepared]),"total":len(recipients)}).mappings().one()
+      {"subject":payload.subject,"body":html,"images":json.dumps([{"filename":item["filename"],"mime_type":item["mime_type"],"content_base64":item["content_base64"],"cid":cid} for item,raw,cid in prepared]),"total":len(recipients)}).mappings().one()
     for email in recipients:
         db.execute(text("INSERT INTO crm_email_campaign_recipients(campanha_id,email) VALUES(:id,:email) ON CONFLICT DO NOTHING"), {"id":campaign["id"],"email":email})
     db.commit()
@@ -164,3 +164,10 @@ def whatsapp_chats(): return _wa_request("GET","/chats")
 def whatsapp_messages(phone: str): return _wa_request("GET","/messages?phone="+phone)
 @router.post("/whatsapp/send")
 def whatsapp_send(payload: dict): return _wa_request("POST","/send",payload)
+
+@router.get("/whatsapp/campaigns")
+def whatsapp_campaigns(): return _wa_request("GET","/campaigns")
+@router.post("/whatsapp/campaigns", status_code=202)
+def whatsapp_create_campaign(payload: dict): return _wa_request("POST","/campaigns",payload)
+@router.post("/whatsapp/campaigns/{campaign_id}/cancel")
+def whatsapp_cancel_campaign(campaign_id: int): return _wa_request("POST",f"/campaigns/{campaign_id}/cancel",{})
