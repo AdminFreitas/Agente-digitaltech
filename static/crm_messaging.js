@@ -183,7 +183,7 @@
         const consent=document.getElementById("crm-wa-consent").checked;
         if(!consent)throw new Error("Confirme a autorização dos destinatários.");
         let result;
-        if(mode==="single") result=await req("/whatsapp/send",{method:"POST",body:JSON.stringify({phone:recipients[0],blocks})});
+        if(mode==="single") result=await req("/whatsapp/send",{method:"POST",body:JSON.stringify({phone:recipients[0],blocks,consent_confirmed:true})});
         else result=await req("/whatsapp/campaigns",{method:"POST",body:JSON.stringify({recipients,blocks,consent_confirmed:true})});
         document.getElementById("crm-wa-result").textContent=mode==="single"?"Mensagem enviada.":"Disparo #"+result.id+" criado para "+result.total+" números.";
         toast("Solicitação de envio processada.","success");loadWaCampaigns();
@@ -212,7 +212,7 @@
   window.openWaChat=async phone=>{
     try{const rows=await req("/whatsapp/messages?phone="+encodeURIComponent(phone));openModal("Conversa — "+phone,rows.map(x=>'<p><b>'+(x.direcao==="in"?"Contato":"DigitalTech")+'</b>: '+esc(x.texto||"[mídia]")+'</p>').join("")+'<textarea class="form-textarea" id="crm-wa-reply" placeholder="Responder..."></textarea>', '<button class="btn btn-primary" onclick="sendWaReply(\''+esc(phone)+'\')">Enviar resposta</button>');}catch(e){toast(e.message,"error");}
   };
-  window.sendWaReply=async phone=>{try{const text=document.getElementById("crm-wa-reply").value;if(!text.trim())throw new Error("Digite uma resposta.");await req("/whatsapp/send",{method:"POST",body:JSON.stringify({phone,blocks:[{type:"text",text}]})});closeModal();toast("Resposta enviada.","success");loadWaChats();}catch(e){toast(e.message,"error");}};
+  window.sendWaReply=async phone=>{try{const text=document.getElementById("crm-wa-reply").value;if(!text.trim())throw new Error("Digite uma resposta.");await req("/whatsapp/send",{method:"POST",body:JSON.stringify({phone,blocks:[{type:"text",text}],consent_confirmed:true})});closeModal();toast("Resposta enviada.","success");loadWaChats();}catch(e){toast(e.message,"error");}};
   async function loadWaCampaigns(){
     const el=document.getElementById("crm-wa-campaigns");if(!el)return;
     try{const rows=await req("/whatsapp/campaigns");el.innerHTML=rows.length?'<table class="data-table"><thead><tr><th>Disparo</th><th>Status</th><th>Destinatários</th><th>Enviados</th><th>Falhas</th><th></th></tr></thead><tbody>'+rows.map(x=>'<tr><td>#'+x.id+'</td><td>'+esc(x.status)+'</td><td>'+x.total_destinatarios+'</td><td>'+x.enviados+'</td><td>'+x.falhas+'</td><td>'+(["queued","sending"].includes(x.status)?'<button class="btn" onclick="cancelWaCampaign('+x.id+')">Interromper</button>':"")+'</td></tr>').join("")+'</tbody></table>':"Nenhum disparo registrado.";}catch(e){el.textContent=e.message;}
