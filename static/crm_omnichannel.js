@@ -42,7 +42,7 @@
     return '<div class="omni-detail-head"><div><span class="omni-channel-tag">'+esc(channelIcons[c.channel]||"•")+' '+esc(channelNames[c.channel]||c.channel)+'</span><h3>'+esc(c.display_name||"Contato")+'</h3><p>'+esc(c.phone||c.email||"Identificador do canal não informado")+'</p></div>'+
       '<select id="omni-status" class="form-select">'+Object.entries(statusNames).map(([k,v])=>'<option value="'+k+'" '+(c.status===k?"selected":"")+'>'+v+'</option>').join("")+'</select></div>'+
       '<div class="omni-contact-meta"><span>Responsável: '+esc(c.assigned_to||"Não atribuído")+'</span><span>Contato unificado</span>'+identities+'</div>'+
-      '<div class="omni-messages" id="omni-messages">'+(messages||'<div class="empty-state">Ainda não há mensagens nesta conversa.</div>')+'</div>'+
+      '<div class="omni-messages" id="omni-messages">'+(messages.length?messages:'<div class="empty-state">Ainda não há mensagens nesta conversa.</div>')+'</div>'+
       '<div class="omni-composer"><div class="omni-composer-tools"><input id="omni-assignee" class="form-input" placeholder="Atribuir a atendente" value="'+esc(c.assigned_to||"")+'"><button class="btn" id="omni-assign">Atribuir</button><button class="btn" id="omni-note-toggle">Nota interna</button></div>'+
       '<textarea id="omni-reply" class="form-textarea" rows="3" placeholder="Escreva sua resposta..."></textarea>'+
       '<div class="omni-composer-footer"><span>Canal de resposta: '+esc(channelNames[c.channel]||c.channel)+'</span><button class="btn btn-primary" id="omni-send">Enviar resposta</button></div>'+
