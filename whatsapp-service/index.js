@@ -190,7 +190,9 @@ app.get("/messages",async(req,res)=>{
   res.json(rows.rows.reverse());
 });
 app.post("/send",async(req,res)=>{
-  try { const phone=normalizePhone(req.body.phone); const blocks=req.body.blocks;
+  try {
+    if (req.body.consent_confirmed !== true) return res.status(422).json({error:"Confirme a autorização do contato."});
+    const phone=normalizePhone(req.body.phone); const blocks=req.body.blocks;
     if (!Array.isArray(blocks) || !blocks.length || blocks.length>12) return res.status(422).json({error:"Conteúdo inválido."});
     await sendBlocks(phone,blocks); res.json({ok:true});
   } catch(e) { res.status(422).json({error:e.message}); }
