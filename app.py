@@ -1,6 +1,6 @@
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, date
 from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
@@ -99,6 +99,54 @@ class ConfiguracaoCRMUpdateSchema(BaseModel):
     site_nome: str | None = Field(None, min_length=2, max_length=80)
     newsletter_ativa: bool | None = None
     double_optin: bool | None = None
+
+
+
+class FinanceTransactionCreateSchema(BaseModel):
+    tipo: str = Field(..., pattern="^(receita|despesa)$")
+    descricao: str = Field(..., min_length=2, max_length=250)
+    categoria: str = Field(..., min_length=2, max_length=80)
+    valor: float = Field(..., gt=0)
+    status: str = Field("confirmado", pattern="^(pendente|confirmado|cancelado)$")
+    data_movimento: date | None = None
+    origem: str | None = Field(None, max_length=120)
+    observacoes: str | None = None
+
+
+class FinanceTransactionUpdateSchema(BaseModel):
+    tipo: str | None = Field(None, pattern="^(receita|despesa)$")
+    descricao: str | None = Field(None, min_length=2, max_length=250)
+    categoria: str | None = Field(None, min_length=2, max_length=80)
+    valor: float | None = Field(None, gt=0)
+    status: str | None = Field(None, pattern="^(pendente|confirmado|cancelado)$")
+    data_movimento: date | None = None
+    origem: str | None = Field(None, max_length=120)
+    observacoes: str | None = None
+
+
+class AffiliateOfferCreateSchema(BaseModel):
+    nome: str = Field(..., min_length=2, max_length=200)
+    plataforma: str = Field(..., pattern="^(Amazon|Shopee|Hotmart|Mercado Livre|Outra)$")
+    url_destino: str = Field(..., min_length=10, max_length=2000)
+    slug: str = Field(..., min_length=3, max_length=100, pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    tipo_comissao: str = Field(..., pattern="^(percentual|fixa)$")
+    valor_comissao: float = Field(..., ge=0)
+    observacoes: str | None = None
+
+
+class AffiliateOfferUpdateSchema(BaseModel):
+    nome: str | None = Field(None, min_length=2, max_length=200)
+    plataforma: str | None = Field(None, pattern="^(Amazon|Shopee|Hotmart|Mercado Livre|Outra)$")
+    url_destino: str | None = Field(None, min_length=10, max_length=2000)
+    tipo_comissao: str | None = Field(None, pattern="^(percentual|fixa)$")
+    valor_comissao: float | None = Field(None, ge=0)
+    ativo: bool | None = None
+    observacoes: str | None = None
+
+
+class AffiliateConversionSchema(BaseModel):
+    valor: float = Field(..., ge=0)
+    referencia_externa: str | None = Field(None, max_length=160)
 
 # =====================================================================
 # API administrativa do Radar Tech — somente leitura
@@ -290,6 +338,153 @@ def management_atualizar_configuracoes(dados: ConfiguracaoCRMUpdateSchema, db: S
         """), {"chave": chave, "valor": valor_texto, "descricao": "Configuração administrativa do CRM"})
     db.commit()
     return {"ok": True, "atualizadas": sorted(valores.keys())}
+
+
+
+# ---------------------------------------------------------------------
+# CRM: Financeiro e Vendas/Afiliados — persistência própria
+# ---------------------------------------------------------------------
+@app.get("/api/management/finance", tags=["Financeiro"])
+def management_finance_list(db: Session = Depends(get_db)):
+    summary = db.execute(text("""
+        SELECT
+          COALESCE(SUM(valor) FILTER (WHERE tipo='receita' AND status='confirmado'),0) AS receitas_confirmadas,
+          COALESCE(SUM(valor) FILTER (WHERE tipo='despesa' AND status='confirmado'),0) AS despesas_confirmadas,
+          COALESCE(SUM(valor) FILTER (WHERE status='pendente'),0) AS pendentes,
+          COUNT(*) AS lancamentos
+        FROM crm_finance_transactions
+    """)).mappings().one()
+    rows = db.execute(text("""
+        SELECT id, tipo, descricao, categoria, valor, status, data_movimento,
+               origem, observacoes, criado_em, atualizado_em
+        FROM crm_finance_transactions
+        ORDER BY data_movimento DESC, id DESC LIMIT 200
+    """)).mappings().all()
+    return {"summary": dict(summary), "items": [dict(row) for row in rows]}
+
+
+@app.post("/api/management/finance", status_code=201, tags=["Financeiro"])
+def management_finance_create(dados: FinanceTransactionCreateSchema, db: Session = Depends(get_db)):
+    row = db.execute(text("""
+        INSERT INTO crm_finance_transactions
+          (tipo, descricao, categoria, valor, status, data_movimento, origem, observacoes)
+        VALUES (:tipo, :descricao, :categoria, :valor, :status,
+                COALESCE(:data_movimento, CURRENT_DATE), :origem, :observacoes)
+        RETURNING id
+    """), dados.model_dump()).mappings().one()
+    db.commit()
+    return {"ok": True, "id": row["id"]}
+
+
+@app.patch("/api/management/finance/{transaction_id}", tags=["Financeiro"])
+def management_finance_update(transaction_id: int, dados: FinanceTransactionUpdateSchema, db: Session = Depends(get_db)):
+    campos = dados.model_dump(exclude_none=True)
+    if not campos:
+        raise HTTPException(status_code=400, detail="Nenhum campo informado.")
+    sets = ", ".join(f"{key} = :{key}" for key in campos)
+    row = db.execute(text(f"""
+        UPDATE crm_finance_transactions SET {sets}, atualizado_em=NOW()
+        WHERE id=:id RETURNING id
+    """), {**campos, "id": transaction_id}).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
+    db.commit()
+    return {"ok": True, "id": transaction_id}
+
+
+@app.delete("/api/management/finance/{transaction_id}", tags=["Financeiro"])
+def management_finance_delete(transaction_id: int, db: Session = Depends(get_db)):
+    row = db.execute(text("DELETE FROM crm_finance_transactions WHERE id=:id RETURNING id"), {"id": transaction_id}).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
+    db.commit()
+    return {"ok": True, "id": transaction_id}
+
+
+@app.get("/api/management/affiliates", tags=["Afiliados"])
+def management_affiliates_list(db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT o.id, o.nome, o.plataforma, o.url_destino, o.slug,
+               o.tipo_comissao, o.valor_comissao, o.ativo, o.observacoes,
+               o.criado_em,
+               COUNT(e.id) FILTER (WHERE e.tipo='clique') AS cliques,
+               COUNT(e.id) FILTER (WHERE e.tipo='conversao') AS conversoes,
+               COALESCE(SUM(e.valor) FILTER (WHERE e.tipo='conversao'),0) AS valor_convertido
+        FROM crm_affiliate_offers o
+        LEFT JOIN crm_affiliate_events e ON e.oferta_id=o.id
+        GROUP BY o.id
+        ORDER BY o.criado_em DESC, o.id DESC
+    """)).mappings().all()
+    return {"items": [dict(row) for row in rows]}
+
+
+@app.post("/api/management/affiliates", status_code=201, tags=["Afiliados"])
+def management_affiliates_create(dados: AffiliateOfferCreateSchema, db: Session = Depends(get_db)):
+    if not dados.url_destino.startswith("https://"):
+        raise HTTPException(status_code=422, detail="A URL de destino deve usar HTTPS.")
+    try:
+        row = db.execute(text("""
+            INSERT INTO crm_affiliate_offers
+              (nome, plataforma, url_destino, slug, tipo_comissao, valor_comissao, observacoes)
+            VALUES (:nome, :plataforma, :url_destino, :slug, :tipo_comissao, :valor_comissao, :observacoes)
+            RETURNING id
+        """), dados.model_dump()).mappings().one()
+        db.commit()
+        return {"ok": True, "id": row["id"]}
+    except Exception as exc:
+        db.rollback()
+        if "unique" in str(exc).lower():
+            raise HTTPException(status_code=409, detail="Este slug já está cadastrado.") from exc
+        raise
+
+
+@app.patch("/api/management/affiliates/{offer_id}", tags=["Afiliados"])
+def management_affiliates_update(offer_id: int, dados: AffiliateOfferUpdateSchema, db: Session = Depends(get_db)):
+    campos = dados.model_dump(exclude_none=True)
+    if not campos:
+        raise HTTPException(status_code=400, detail="Nenhum campo informado.")
+    if "url_destino" in campos and not campos["url_destino"].startswith("https://"):
+        raise HTTPException(status_code=422, detail="A URL de destino deve usar HTTPS.")
+    sets = ", ".join(f"{key} = :{key}" for key in campos)
+    row = db.execute(text(f"""
+        UPDATE crm_affiliate_offers SET {sets}, atualizado_em=NOW()
+        WHERE id=:id RETURNING id
+    """), {**campos, "id": offer_id}).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Oferta não encontrada.")
+    db.commit()
+    return {"ok": True, "id": offer_id}
+
+
+@app.post("/api/management/affiliates/{offer_id}/conversion", status_code=201, tags=["Afiliados"])
+def management_affiliates_conversion(offer_id: int, dados: AffiliateConversionSchema, db: Session = Depends(get_db)):
+    exists = db.execute(text("SELECT id FROM crm_affiliate_offers WHERE id=:id"), {"id": offer_id}).first()
+    if not exists:
+        raise HTTPException(status_code=404, detail="Oferta não encontrada.")
+    row = db.execute(text("""
+        INSERT INTO crm_affiliate_events (oferta_id, tipo, valor, referencia_externa)
+        VALUES (:id, 'conversao', :valor, :referencia)
+        RETURNING id
+    """), {"id": offer_id, "valor": dados.valor, "referencia": dados.referencia_externa}).mappings().one()
+    db.commit()
+    return {"ok": True, "event_id": row["id"]}
+
+
+@app.get("/r/{slug}", include_in_schema=False)
+def affiliate_redirect(slug: str, db: Session = Depends(get_db)):
+    from fastapi.responses import RedirectResponse
+    offer = db.execute(text("""
+        SELECT id, url_destino FROM crm_affiliate_offers
+        WHERE slug=:slug AND ativo=TRUE
+    """), {"slug": slug}).mappings().first()
+    if not offer:
+        raise HTTPException(status_code=404, detail="Link de afiliado não encontrado ou inativo.")
+    db.execute(text("""
+        INSERT INTO crm_affiliate_events (oferta_id, tipo, valor)
+        VALUES (:id, 'clique', 0)
+    """), {"id": offer["id"]})
+    db.commit()
+    return RedirectResponse(url=offer["url_destino"], status_code=302)
 
 @app.get("/api/social/overview", tags=["Redes sociais"])
 def social_overview(db: Session = Depends(get_db)):
