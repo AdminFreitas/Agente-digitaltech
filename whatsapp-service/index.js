@@ -177,6 +177,7 @@ app.post("/send",async(req,res)=>{
 });
 app.post("/campaigns",async(req,res)=>{
   try {
+    if (state !== "connected") return res.status(409).json({error:"Conecte o WhatsApp pelo QR Code antes de iniciar o disparo."});
     if (req.body.consent_confirmed !== true) return res.status(422).json({error:"Confirme o consentimento dos destinatários."});
     if (!Array.isArray(req.body.recipients) || !req.body.recipients.length || req.body.recipients.length>300) return res.status(422).json({error:"Informe de 1 a 300 números."});
     if (!Array.isArray(req.body.blocks) || !req.body.blocks.length) return res.status(422).json({error:"Mensagem vazia."});
