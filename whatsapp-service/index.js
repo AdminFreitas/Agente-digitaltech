@@ -152,7 +152,7 @@ async function runCampaign(id) {
 
 app.get("/health",(_,res)=>res.json({status:"ok"}));
 app.use(auth);
-app.get("/status",(_,res)=>res.json({status,state,qr,error:lastError}));
+app.get("/status",(_,res)=>res.json({status:state,qr,error:lastError}));
 app.post("/connect",async(_,res)=>{ try { await connect(); res.json({ok:true,status:state}); } catch(e) { lastError=e.message; res.status(502).json({error:"Não foi possível iniciar a conexão."}); }});
 app.post("/disconnect",async(_,res)=>{
   try { if (sock) await sock.logout(); sock=null; qr=null; state="disconnected";
