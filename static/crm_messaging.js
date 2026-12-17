@@ -38,7 +38,7 @@
         const rows=window.XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,raw:false});
         rows.forEach(row=>row.forEach(value=>values.push(String(value??""))));
       }
-      return parseList(values.join("\\n"),kind);
+      return parseList(values.join("\n"),kind);
     }
     return parseList(await file.text(),kind);
   }
