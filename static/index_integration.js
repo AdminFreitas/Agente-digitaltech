@@ -7,19 +7,20 @@
 // Mesma origem por padrão (útil se o FastAPI também servir o /static).
 // Se a API rodar separada durante o desenvolvimento, troque para
 // 'http://localhost:8000' (sem barra no final).
-const API_BASE = 'http://localhost:8000';
+const API_BASE = '';
 
 // ------------------------------------------------------------------
 // Helpers HTTP
 // ------------------------------------------------------------------
 async function apiGet(path) {
-    const r = await fetch(API_BASE + path);
+    const r = await fetch(API_BASE + path, { credentials: 'same-origin', cache: 'no-store' });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
 }
 async function apiPost(path, body = {}) {
     const r = await fetch(API_BASE + path, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
     });
@@ -53,7 +54,7 @@ async function loadStateFromAPI() {
         // (útil para outras telas) -- mas os <select> do painel esperam uma
         // lista simples de strings. Extraímos o nome aqui.
         const categoriasApi = await apiGet('/api/categorias');
-        state.categories = categoriasApi.map(c => c.nome).filter(Boolean);
+        state.categories = categoriasApi.map(c => typeof c === 'string' ? c : c.nome).filter(Boolean);
 
         // Atualiza dashboard
         await refreshDashboard();
@@ -135,8 +136,8 @@ window.saveContent = async function(publish, statusOverride) {
         status: statusOverride || get('form-status') || 'rascunho',
         tipo: (state.editingType === 'notícia' || state.activeForm === 'notícia') ? 'noticia' : 'artigo',
         imagem_url: (get('form-featured-url') || '').trim() || null,
-        seo_title: (get('seo-title') || '').trim() || null,
-        seo_description: (get('seo-description') || '').trim() || null,
+        meta_title: (get('seo-title') || '').trim() || null,
+        meta_description: (get('seo-description') || '').trim() || null,
         slug: (get('form-slug') || '').trim() || null,
     };
 
@@ -204,8 +205,8 @@ window.editItem = async function(id) {
         set('form-status', item.status);
         set('form-slug', item.slug);
         set('form-featured-url', item.imagem_url);
-        set('seo-title', item.seo_title);
-        set('seo-description', item.seo_description);
+        set('seo-title', item.meta_title || item.seo_title);
+        set('seo-description', item.meta_description || item.seo_description);
 
         // O form-slug já veio preenchido: marca como "manual" para o
         // syncSlug() do index.html não sobrescrevê-lo ao focar o título.
@@ -301,7 +302,11 @@ window.checkHealthReal = async function() {
 // ------------------------------------------------------------------
 // 11. INICIALIZAÇÃO: troca o load inicial (mockado) pelo real
 // ------------------------------------------------------------------
+window.addEventListener('crm:authenticated', async () => {
+    await loadStateFromAPI();
+});
 window.addEventListener('DOMContentLoaded', async () => {
+    if (!(await fetch('/api/auth/status',{credentials:'same-origin'}).then(r=>r.ok?r.json():{authenticated:false}).catch(()=>({authenticated:false}))).authenticated) return;
     await loadStateFromAPI();
     setInterval(checkHealthReal, 30000);
     checkHealthReal();
