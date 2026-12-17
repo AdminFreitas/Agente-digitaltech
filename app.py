@@ -41,17 +41,6 @@ app = FastAPI(
     version="2.2.0"
 )
 
-# Sessões assinadas no servidor; nunca expor segredo administrativo no JavaScript.
-app.add_middleware(
-    SessionMiddleware,
-    secret_key=os.getenv("SESSION_SECRET") or secrets.token_urlsafe(48),
-    session_cookie="digitaltech_admin",
-    max_age=8 * 60 * 60,
-    same_site="lax",
-    https_only=True,
-)
-
-
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
     path = request.url.path
@@ -63,6 +52,17 @@ async def proteger_operacoes_administrativas(request: Request, call_next):
     if administrativo and not publico and not request.session.get("admin_authenticated"):
         return JSONResponse(status_code=401, content={"detail": "Autenticação administrativa necessária."})
     return await call_next(request)
+
+
+# Sessões assinadas no servidor; nunca expor segredo administrativo no JavaScript.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.getenv("SESSION_SECRET") or secrets.token_urlsafe(48),
+    session_cookie="digitaltech_admin",
+    max_age=8 * 60 * 60,
+    same_site="lax",
+    https_only=True,
+)
 
 class ProdutoInput(BaseModel):
     nome: str = Field(..., min_length=2, max_length=100)
