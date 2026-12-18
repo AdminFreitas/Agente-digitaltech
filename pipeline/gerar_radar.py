@@ -77,7 +77,7 @@ def executar_radar(
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
-            candidatos.append((avaliacao.score, topic, sinais, avaliacao))
+            candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
             evidencias = _extrair_evidencias(sinais)
