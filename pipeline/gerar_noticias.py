@@ -37,6 +37,7 @@ from services.github_service import publicar_noticia
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
+from editorial.quality_gate import exigir_qualidade_editorial
 
 
 class SemNoticiaNova(ValueError):
@@ -222,6 +223,15 @@ def gerar_e_processar_noticia(
         )
     if not verificacao.get("aprovada", False):
         raise RuntimeError("Notícia reprovada na verificação factual; armazenamento bloqueado")
+    qualidade = exigir_qualidade_editorial(
+        "noticia",
+        artigo.get("titulo", ""),
+        artigo.get("excerpt", ""),
+        artigo.get("conteudo_markdown", ""),
+        artigo.get("evidencias", []),
+    )
+    artigo["validacao_editorial"] = qualidade
+    print(f"[Editorial] Notícia aprovada: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
     artigo = seo.otimizar_seo(artigo)
 
     # Se o SEO devolver metadados em inglês, usa os campos editoriais
