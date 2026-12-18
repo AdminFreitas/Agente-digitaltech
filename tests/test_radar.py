@@ -70,6 +70,60 @@ class RadarTests(unittest.TestCase):
         generate.assert_not_called()
         self.assertEqual(len(repo.signals), 1)
 
+    def test_first_snapshot_can_publish_only_as_emerging_signal_with_independent_sources(self):
+        repo = FakeRepository()
+        signal_a = sinal()
+        signal_b = RadarSignal(
+            topic="developer tools",
+            title="Acme Tool coverage",
+            summary="Another independent technical source",
+            source_type="rss",
+            source_name="Independent Tech",
+            source_url="https://independent.example.org/acme-tool",
+            external_id="rss-2",
+            observed_at=signal_a.observed_at,
+            period_start=signal_a.period_start,
+            period_end=signal_a.period_end,
+            metrics={},
+            raw={},
+        )
+        generated = {
+            "titulo": "Sinal emergente em ferramentas de desenvolvimento",
+            "resumo": "Duas fontes independentes registraram sinais relacionados.",
+            "descricao": "O conjunto de evidências indica um sinal emergente que merece acompanhamento.\n\nAs fontes disponíveis ainda não permitem afirmar crescimento contínuo, popularidade ampla ou consolidação. Uma nova coleta deverá verificar se o assunto evolui e se surgem métricas comparáveis.",
+            "itens_visuais": [],
+            "categoria": "Radar Tech",
+            "classificacao": "sinal_emergente",
+            "justificativa_editorial": "Duas fontes independentes, sem histórico comparável.",
+            "fontes": ["https://github.com/acme/tool", "https://independent.example.org/acme-tool"],
+            "periodo_analisado": {},
+            "indicadores": {},
+            "limitacoes": ["sem histórico comparável"],
+        }
+        evidencias = [
+            {"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Evidence one"},
+            {"url": "https://independent.example.org/acme-tool", "fonte_extraida": True, "conteudo_fonte": "Evidence two"},
+        ]
+        revisado = {
+            "titulo": generated["titulo"],
+            "conteudo_markdown": generated["descricao"],
+            "evidencias": evidencias,
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [
+                {"texto": "Há fontes relacionadas", "suportada": True, "fonte": "https://github.com/acme/tool"}
+            ]},
+        }
+        with (
+            patch("pipeline.gerar_radar._extrair_evidencias", return_value=evidencias),
+            patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
+            patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
+        ):
+            result = executar_radar(repository=repo, collector=FakeCollector([signal_a, signal_b]))
+
+        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
+        self.assertIn("sem histórico comparável", repo.updates[0].limitacoes)
+        self.assertEqual(repo.updates[0].status, "aprovado")
+
     def test_comparable_history_allows_only_verified_update(self):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
         generated = {
