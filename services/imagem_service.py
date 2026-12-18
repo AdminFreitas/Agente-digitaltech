@@ -428,71 +428,61 @@ def _padronizar(resultado: dict) -> dict:
     }
 
 
-def _montar_queries(titulo: str, tema: str | None, categoria: str | None) -> list[str]:
+def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None) -> list[str]:
+    """Monta somente consultas específicas; categoria e 'technology' não são fallbacks."""
     candidatos = []
-
     kw_titulo = _extrair_palavras_chave(titulo)
     if kw_titulo:
         candidatos.append(kw_titulo)
-
-    if tema:
+    if tema and tema.strip():
         candidatos.append(tema.strip())
-
-    if categoria:
-        candidatos.append(_query_para_categoria(categoria))
-
-    candidatos.append("technology")
-
-    # remove duplicatas mantendo a ordem de prioridade
-    vistos = set()
-    queries = []
-    for q in candidatos:
-        chave = q.lower()
-        if q and chave not in vistos:
+    vistos, queries = set(), []
+    for consulta in candidatos:
+        chave = consulta.casefold()
+        if consulta and chave not in vistos:
             vistos.add(chave)
-            queries.append(q)
-
+            queries.append(consulta)
     return queries
 
 
-# ---------------------------------------------------------------------------
-# Função pública — ARTIGOS (sem URL de fonte)
-# ---------------------------------------------------------------------------
 def buscar_imagem_capa(
     titulo: str = "",
     tema: str | None = None,
     categoria: str | None = None,
 ) -> dict | None:
+    """Busca imagem específica com licença e atribuição verificáveis.
+
+    Usa o mesmo validador de Openverse/Wikimedia Commons do Radar Tech.
+    Se não houver correspondência licenciada, retorna None; não inventa
+    imagem, autor, licença nem usa fundo genérico gerado por IA.
     """
-    Busca uma imagem de capa para ARTIGOS evergreen.
-    Ordem: Openverse → Unsplash → Pexels → Pixabay → Pollinations AI.
-    """
-    queries = _montar_queries(titulo, tema, categoria)
-    buscadores = (
-        _buscar_no_openverse,
-        _buscar_no_unsplash,
-        _buscar_no_pexels,
-        _buscar_no_pixabay,
-    )
+    titulo = " ".join(str(titulo or "").split())
+    nome = _extrair_palavras_chave(titulo) or titulo
+    if not nome:
+        return None
 
-    for query in queries:
-        for buscador in buscadores:
-            resultado = buscador(query)
-            if resultado:
-                print(
-                    f'[Imagem] Sucesso: fonte="{resultado["fonte"]}" '
-                    f'query="{resultado["query"]}"'
-                )
-                return _padronizar(resultado)
+    from radar.images import RadarImageError, buscar_imagem_item
 
-    print(f"[Imagem] Nenhuma imagem encontrada em nenhuma fonte para {queries}. Gerando via Pollinations AI.")
-
-    query_final = queries[0] if queries else "technology"
-    resultado = _gerar_no_pollinations(query_final)
-    if resultado:
-        return _padronizar(resultado)
-
-    print("[Imagem] Falha completa: nem busca nem geração funcionaram.")
+    for consulta in _montar_queries(titulo, tema, categoria):
+        try:
+            imagem = buscar_imagem_item(nome=nome, consulta=consulta)
+        except RadarImageError as erro:
+            print(f"[Imagem] Sem correspondência licenciada para '{consulta}': {erro}")
+            continue
+        licenca = imagem.get("imagem_licenca") or "licença aberta não identificada"
+        licenca_url = imagem.get("imagem_licenca_url") or "https://creativecommons.org/licenses/"
+        return {
+            "imagem_url": imagem["imagem_url"],
+            "imagem_fonte": (
+                f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
+                f"licença {licenca} ({licenca_url})"
+            ),
+            "imagem_query": consulta,
+            "imagem_alt": imagem.get("imagem_alt") or titulo,
+            "imagem_autor": imagem.get("imagem_autor") or "Autor não informado",
+            "imagem_link": imagem.get("imagem_credito_url") or "https://openverse.org/",
+        }
+    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'. Publicação seguirá sem imagem.")
     return None
 
 
