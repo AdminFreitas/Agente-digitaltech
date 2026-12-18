@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, text
@@ -108,7 +109,46 @@ def auditar_texto(tipo: str, registro: dict) -> dict:
         "paragrafos_desenvolvidos": len(paragrafos),
         "links_de_fontes": len(links),
         "imagem": bool(imagem_url),
+        "imagem_url": imagem_url,
         "problemas": list(dict.fromkeys(problemas)),
+    }
+
+
+def marcar_duplicidades(registros: list[dict]) -> dict:
+    """Identifica títulos duplicados por tipo e imagens reutilizadas entre conteúdos."""
+    titulos: dict[tuple[str, str], list[dict]] = {}
+    imagens: dict[str, list[dict]] = {}
+    for item in registros:
+        titulo = unicodedata.normalize("NFKD", str(item.get("titulo") or "").casefold())
+        titulo = "".join(c for c in titulo if not unicodedata.combining(c))
+        titulo = " ".join(titulo.split())
+        if titulo:
+            titulos.setdefault((item["tipo"], titulo), []).append(item)
+        url = item.get("imagem_url")
+        if url:
+            imagens.setdefault(url, []).append(item)
+
+    duplicados_titulo = []
+    for (tipo, titulo), itens in titulos.items():
+        if len(itens) < 2:
+            continue
+        ids = [item["id"] for item in itens]
+        duplicados_titulo.append({"tipo": tipo, "titulo": itens[0]["titulo"], "ids": ids})
+        for item in itens:
+            item["problemas"].append("titulo_duplicado")
+
+    imagens_reutilizadas = []
+    for url, itens in imagens.items():
+        if len(itens) < 2:
+            continue
+        ids = [{"tipo": item["tipo"], "id": item["id"]} for item in itens]
+        imagens_reutilizadas.append({"url": url, "registros": ids})
+        for item in itens:
+            item["problemas"].append("imagem_reutilizada")
+
+    return {
+        "titulos_duplicados": duplicados_titulo,
+        "imagens_reutilizadas": imagens_reutilizadas,
     }
 
 
@@ -145,6 +185,7 @@ def executar_auditoria(database_url: str) -> dict:
     finally:
         engine.dispose()
 
+    duplicidades = marcar_duplicidades(resultados)
     com_problemas = [item for item in resultados if item["problemas"]]
     por_tipo = {}
     for tipo in ("artigo", "noticia", "radar"):
@@ -159,6 +200,7 @@ def executar_auditoria(database_url: str) -> dict:
         "total_auditado": len(resultados),
         "total_com_problemas": len(com_problemas),
         "por_tipo": por_tipo,
+        "duplicidades": duplicidades,
         "registros": resultados,
     }
 
