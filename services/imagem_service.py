@@ -1,45 +1,12 @@
 """
-imagem_service.py — Busca (e, em último caso, geração) de imagem de capa gratuita
+imagem_service.py — Busca de capas editoriais com licença verificável.
 
-ESTRATÉGIA DE BUSCA POR CONSULTA (query), da mais específica para a mais genérica:
-    1. Palavras-chave extraídas do TÍTULO do artigo
-    2. TEMA (se informado)
-    3. CATEGORIA (mapeada para uma query em inglês)
-    4. "technology" (fallback final de query)
-
-ORDEM DE PRIORIDADE DAS FONTES:
-
-  PARA ARTIGOS:
-    1. Openverse (licença aberta, gratuito, sem chave)
-    2. Unsplash (requer chave)
-    3. Pexels (requer chave)
-    4. Pixabay (requer chave)
-    5. Pollinations AI (geração — último recurso)
-
-  PARA NOTÍCIAS:
-    1. Imagem do feed RSS (foto real da notícia original)
-    2. Openverse
-    3. Unsplash → Pexels → Pixabay
-    4. Pollinations AI (último recurso)
-
-Assim que uma fonte retornar um resultado, a busca para e o resultado é
-devolvido — não é feita nenhuma chamada desnecessária às fontes seguintes.
-
-Se NENHUMA combinação de (query x fonte) encontrar uma foto, o serviço cai
-para imagem gerada automaticamente. Sem correspondência licenciada e específica, o conteúdo segue sem imagem.
-
-Nunca lança exceção: em caso de falha total, retorna None e o artigo é
-publicado sem imagem.
-
-Retorno padronizado (dict) em caso de sucesso:
-    {
-        "imagem_url":    str,
-        "imagem_fonte":  str,   # "RSS" | "Openverse" | "Unsplash" | "Pexels" | "Pixabay" | "Pollinations AI (gerada)"
-        "imagem_query":  str,    # a query que efetivamente encontrou/gerou a imagem
-        "imagem_alt":    str,
-        "imagem_autor":  str,
-        "imagem_link":   str,
-    }
+Para artigos e notícias, a imagem é opcional. O serviço usa apenas
+correspondências específicas validadas pelo módulo radar.images
+(Openverse/Wikimedia Commons), com licença e atribuição registradas.
+Se não encontrar uma imagem que corresponda ao assunto, retorna None.
+Não reutiliza automaticamente imagens OG de terceiros, não recorre a
+imagens genéricas e não gera fotografias ilustrativas por IA.
 """
 
 import os
