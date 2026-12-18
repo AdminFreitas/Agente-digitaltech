@@ -124,6 +124,53 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         ))
 
 
+    def test_editorial_quality_failure_is_persisted_as_rejected_with_reason(self):
+        now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        signal = SimpleNamespace(topic="ferramentas de desenvolvimento", period_start=now, period_end=now)
+        collector = SimpleNamespace(collect=lambda _now: SimpleNamespace(signals=[signal], errors=[]))
+        repository = FakeRepository()
+        evaluation = SimpleNamespace(
+            approved_for_editorial=True, score=0.9, classification="sinal_emergente",
+            rationale="Sinal observado em fonte verificável.", limitations=[],
+            dimensions={"recencia": 0.9},
+        )
+        evidence = [{
+            "url": "https://example.org/fonte",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Documentação técnica extraída e verificada.",
+        }]
+        generated = {
+            "titulo": "Atualização técnica em ferramenta de desenvolvimento",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": "Texto curto sem desenvolvimento suficiente.",
+            "itens_visuais": [],
+            "categoria": "Radar Tech",
+            "classificacao": "sinal_emergente",
+            "justificativa_editorial": evaluation.rationale,
+            "fontes": ["https://example.org/fonte"],
+            "periodo_analisado": {},
+            "indicadores": {},
+            "limitacoes": [],
+        }
+        with (
+            patch.object(gerar_radar, "avaliar_tendencia", return_value=evaluation),
+            patch.object(gerar_radar, "_extrair_evidencias", return_value=evidence),
+            patch.object(gerar_radar, "_gerar_atualizacao", return_value=generated),
+            patch.object(gerar_radar.revisor, "revisar_artigo", return_value={
+                "conteudo_markdown": generated["descricao"],
+                "verificacao_factual": {"estado": "ok", "aprovada": True},
+            }),
+        ):
+            result = gerar_radar.executar_radar(
+                repository=repository, collector=collector, now=now, max_updates=1
+            )
+
+        self.assertEqual(result["atualizacoes_aprovadas"], 0)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
+        self.assertEqual(repository.saved_update.status, "rejeitado")
+        self.assertEqual(repository.saved_update.verificacao_factual["estado_editorial"], "reprovado")
+        self.assertIn("qualidade_editorial_reprovada", repository.saved_update.verificacao_factual["erro_editorial"])
+
     def test_item_visual_inconsistente_nao_invalida_conteudo_editorial(self):
         now = datetime(2026, 12, 15, tzinfo=timezone.utc)
         evaluation = SimpleNamespace(
