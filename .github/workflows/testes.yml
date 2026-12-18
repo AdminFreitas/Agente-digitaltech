@@ -67,4 +67,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Verificar integrações públicas de Hacker News e RSS
+        continue-on-error: true
+        env:
+          RUN_LIVE_SOURCE_TESTS: "1"
         run: python -m unittest discover -s tests -p test_live_source_connectivity.py -v
