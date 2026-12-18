@@ -92,6 +92,8 @@ def salvar_artigo(db, artigo: dict, imagem: dict | None) -> int:
         imagem_url=imagem["imagem_url"] if imagem else None,
         imagem_autor=imagem["imagem_autor"] if imagem else None,
         imagem_link=imagem["imagem_link"] if imagem else None,
+        oferta_contextual=artigo.get("oferta_contextual"),
+        oferta_id=artigo.get("oferta_id"),
     )
 
 
@@ -162,6 +164,8 @@ def publicar(db, artigo_id: int) -> dict:
         "fonte_original",
         "imagem_alt",
         "imagem_fonte",
+        "oferta_contextual",
+        "oferta_id",
     ]
     for campo in campos_opcionais:
         if hasattr(artigo_db, campo):
@@ -276,6 +280,17 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
             linhas.append(f'imageAuthor: "{_escapar_yaml(imagem["imagem_autor"])}"')
         if imagem.get("imagem_fonte"):
             linhas.append(f'imageSource: "{_escapar_yaml(imagem["imagem_fonte"])}"')
+
+    oferta = artigo.get("oferta_contextual") or {}
+    if oferta.get("oferta_id") and oferta.get("cta_url"):
+        linhas.append(f'ctaOfferId: "{_escapar_yaml(str(oferta["oferta_id"]))}"')
+        linhas.append(f'ctaType: "{_escapar_yaml(str(oferta.get("tipo", "servico")))}"')
+        linhas.append(f'ctaTitle: "{_escapar_yaml(str(oferta.get("titulo_cta", "")))}"')
+        linhas.append(f'ctaText: "{_escapar_yaml(str(oferta.get("texto_cta", "")))}"')
+        linhas.append(f'ctaButton: "{_escapar_yaml(str(oferta.get("texto_botao", "Saiba mais")))}"')
+        linhas.append(f'ctaUrl: "{_escapar_yaml(str(oferta["cta_url"]))}"')
+        linhas.append(f'ctaAffiliateDisclosure: {"true" if oferta.get("aviso_afiliado") else "false"}')
+        linhas.append(f'ctaOrigin: "{_escapar_yaml(str(oferta.get("origem_decisao", "")))}"')
 
     linhas.append("---")
 

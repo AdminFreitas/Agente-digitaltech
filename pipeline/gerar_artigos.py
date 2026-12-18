@@ -10,12 +10,17 @@ CORREÇÃO v4:
 """
 
 from contextlib import contextmanager
+import logging
+import os
 
 from config.database import SessionLocal
 from agents import pesquisador, editor, revisor, seo, publisher
 from repositories.artigo_repository import ArtigoRepository
 from services.imagem_service import buscar_imagem_capa
 from agents.idioma import validar_texto_pt_br
+from vendedor import selecionar_oferta
+
+LOGGER = logging.getLogger(__name__)
 
 
 @contextmanager
@@ -105,6 +110,22 @@ def gerar_e_processar_artigo(
         artigo.get("conteudo_markdown", ""),
         campo="corpo do artigo",
     )
+
+    # A monetização é opcional e só roda depois de todas as validações
+    # editoriais. Keywords são o padrão; LLM vendedor é opt-in.
+    try:
+        oferta = selecionar_oferta(
+            artigo.get("titulo", ""),
+            artigo.get("conteudo_markdown", ""),
+            artigo.get("slug", ""),
+            usar_llm=os.getenv("VENDEDOR_USAR_LLM", "false").lower() in {"1", "true", "yes", "on"},
+        )
+    except Exception as erro:
+        LOGGER.exception("Agente vendedor falhou; seguindo sem CTA: %s", erro)
+        oferta = None
+    if oferta and oferta.get("oferta_id") != "nenhum":
+        artigo["oferta_contextual"] = oferta
+        artigo["oferta_id"] = oferta.get("oferta_id")
 
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
     with _sessao_curta() as db:

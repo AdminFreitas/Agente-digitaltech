@@ -14,6 +14,8 @@ Alterações nesta versão (rodada de integração com o painel):
 """
 
 import os
+import logging
+import json
 import re
 import unicodedata
 import markdown
@@ -21,6 +23,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 AUTOR_ID_AGENTE = int(os.getenv("AGENTE_AUTOR_ID", "2"))
+LOGGER = logging.getLogger(__name__)
 
 # Colunas que atualizar() aceita alterar. Uma allowlist explícita evita que
 # um payload malicioso injete nomes de coluna arbitrários na query (SQL
@@ -45,6 +48,16 @@ def _renderizar_markdown(conteudo_markdown: str) -> str:
         conteudo_markdown or "",
         extensions=["fenced_code", "tables", "sane_lists"],
     )
+
+
+def _oferta_contextual_disponivel(db: Session) -> bool:
+    """Detecta a migration comercial sem executá-la automaticamente."""
+    return bool(db.execute(text("""
+        SELECT COUNT(*) = 3
+        FROM information_schema.columns
+        WHERE table_name = 'artigos'
+          AND column_name IN ('oferta_contextual', 'oferta_id', 'oferta_atualizada_em')
+    """)).scalar())
 
 
 class ArtigoRepository:
@@ -126,31 +139,54 @@ class ArtigoRepository:
         imagem_fonte: str | None = None,
         imagem_query: str | None = None,
         imagem_alt: str | None = None,
+        oferta_contextual: dict | None = None,
+        oferta_id: str | None = None,
     ) -> int:
         """Salva um novo artigo. Retorna o ID gerado."""
         conteudo_html = _renderizar_markdown(conteudo_markdown)
         tempo_leitura = _calcular_tempo_leitura(conteudo_markdown)
 
-        resultado = self.db.execute(
-            text("""
+        campos_oferta = _oferta_contextual_disponivel(self.db)
+        if (oferta_contextual or oferta_id) and not campos_oferta:
+            LOGGER.warning("Migration de oferta contextual ausente; artigo será salvo sem CTA persistido.")
+        if campos_oferta:
+            sql = """
                 INSERT INTO artigos (
                     titulo, slug, resumo, conteudo_md, conteudo_html,
                     categoria_id, autor_id, status, tempo_leitura,
                     imagem_url, imagem_autor, imagem_link,
                     imagem_fonte, imagem_query, imagem_alt,
-                    meta_title, meta_description,
+                    meta_title, meta_description, oferta_contextual, oferta_id,
+                    oferta_atualizada_em,
                     data_publicacao
                 ) VALUES (
                     :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
                     :categoria_id, :autor_id, :status, :tempo_leitura,
                     :imagem_url, :imagem_autor, :imagem_link,
                     :imagem_fonte, :imagem_query, :imagem_alt,
-                    :meta_title, :meta_description,
+                    :meta_title, :meta_description, CAST(:oferta_contextual AS JSONB), :oferta_id,
+                    NOW(),
                     NOW()
                 )
                 RETURNING id
-            """),
-            {
+            """
+        else:
+            sql = """
+                INSERT INTO artigos (
+                    titulo, slug, resumo, conteudo_md, conteudo_html,
+                    categoria_id, autor_id, status, tempo_leitura,
+                    imagem_url, imagem_autor, imagem_link,
+                    imagem_fonte, imagem_query, imagem_alt,
+                    meta_title, meta_description, data_publicacao
+                ) VALUES (
+                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                    :categoria_id, :autor_id, :status, :tempo_leitura,
+                    :imagem_url, :imagem_autor, :imagem_link,
+                    :imagem_fonte, :imagem_query, :imagem_alt,
+                    :meta_title, :meta_description, NOW()
+                ) RETURNING id
+            """
+        params = {
                 "titulo": titulo,
                 "slug": slug,
                 "resumo": resumo,
@@ -167,9 +203,11 @@ class ArtigoRepository:
                 "imagem_query": imagem_query,
                 "imagem_alt": imagem_alt,
                 "meta_title": meta_title,
-                "meta_description": meta_description,
-            },
-        )
+            "meta_description": meta_description,
+            "oferta_contextual": json.dumps(oferta_contextual) if oferta_contextual is not None else None,
+            "oferta_id": oferta_id,
+        }
+        resultado = self.db.execute(text(sql), params)
         self.db.commit()
         return resultado.fetchone()[0]
 
@@ -188,7 +226,7 @@ class ArtigoRepository:
         """
         dados = dict(dados)
         if dados.get("conteudo_md") is not None:
-            dados["conteudo_html"] = _renderizar_markdown(conteudo_markdown)
+            dados["conteudo_html"] = _renderizar_markdown(dados["conteudo_md"])
             dados["tempo_leitura"] = _calcular_tempo_leitura(dados["conteudo_md"])
 
         campos_validos = {k: v for k, v in dados.items() if k in COLUNAS_ATUALIZAVEIS}
