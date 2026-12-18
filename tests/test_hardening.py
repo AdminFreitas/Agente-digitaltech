@@ -93,7 +93,7 @@ class HardeningTests(unittest.TestCase):
     def test_openrouter_uses_free_router_and_safe_token_limit(self):
         from services.llm_service import OPENROUTER_MODEL, OPENROUTER_MAX_TOKENS
 
-        self.assertEqual(OPENROUTER_MODEL, "baidu/ernie-5.5-flash-preview:free")
+        self.assertEqual(OPENROUTER_MODEL, "nvidia/nemotron-3.5-lightning:free")
         self.assertGreaterEqual(OPENROUTER_MAX_TOKENS, 256)
         self.assertLessEqual(OPENROUTER_MAX_TOKENS, 2000)
         from services.llm_service import OPENROUTER_FALLBACK_MODELS
