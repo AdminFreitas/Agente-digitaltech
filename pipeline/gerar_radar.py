@@ -11,7 +11,7 @@ from agents import revisor
 from services.llm_service import gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 from radar.analysis import avaliar_tendencia
-from radar.config import RADAR_UPDATES_PER_DAY
+from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
@@ -24,7 +24,7 @@ def executar_radar(
     collector: RadarCollector | None = None,
     repository: RadarRepository | None = None,
     now: datetime | None = None,
-    max_updates: int = RADAR_UPDATES_PER_DAY,
+    max_updates: int = RADAR_MAX_UPDATES_PER_RUN,
 ) -> dict[str, Any]:
     """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
     owns_db = db is None and repository is None
