@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.auditar_conteudo_publicado import auditar_texto
+from scripts.auditar_conteudo_publicado import auditar_texto, marcar_duplicidades
 
 
 class PublishedContentAuditTests(unittest.TestCase):
@@ -16,6 +16,18 @@ class PublishedContentAuditTests(unittest.TestCase):
         self.assertIn("artigo_sem_fontes_consultadas_no_conteudo", item["problemas"])
         self.assertIn("imagem_sem_alt", item["problemas"])
         self.assertIn("imagem_sem_origem_registrada", item["problemas"])
+
+    def test_detects_duplicate_titles_and_reused_images(self):
+        registros = [
+            {"tipo": "artigo", "id": 1, "titulo": "Guia PostgreSQL", "imagem_url": "https://images.example.test/a.jpg", "problemas": []},
+            {"tipo": "artigo", "id": 2, "titulo": " guia postgresql ", "imagem_url": "https://images.example.test/a.jpg", "problemas": []},
+            {"tipo": "noticia", "id": 3, "titulo": "Notícia diferente", "imagem_url": "https://images.example.test/a.jpg", "problemas": []},
+        ]
+        resultado = marcar_duplicidades(registros)
+        self.assertEqual(len(resultado["titulos_duplicados"]), 1)
+        self.assertEqual(len(resultado["imagens_reutilizadas"]), 1)
+        self.assertIn("titulo_duplicado", registros[0]["problemas"])
+        self.assertIn("imagem_reutilizada", registros[2]["problemas"])
 
     def test_news_with_source_link_and_context_has_no_source_issue(self):
         item = auditar_texto("noticia", {
