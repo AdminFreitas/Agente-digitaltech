@@ -170,5 +170,10 @@ def exigir_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str, 
     resultado = avaliar_qualidade_editorial(tipo, titulo, resumo, corpo, evidencias)
     if not resultado["aprovada"]:
         motivos = ", ".join(resultado["problemas"])
+        print(
+            f"[Editorial] REPROVADO | tipo={tipo} | título={titulo[:160]} | "
+            f"palavras={resultado['palavras']} | motivos={motivos}",
+            flush=True,
+        )
         raise ValueError(f"qualidade_editorial_reprovada:{tipo}:{motivos}")
     return resultado
