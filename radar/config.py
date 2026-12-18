@@ -4,7 +4,7 @@ import os
 from zoneinfo import ZoneInfo
 
 RADAR_TIMEZONE = ZoneInfo(os.getenv("RADAR_TIMEZONE", "America/Sao_Paulo"))
-RADAR_UPDATES_PER_DAY = max(1, int(os.getenv("RADAR_UPDATES_PER_DAY", "2")))
+RADAR_MAX_UPDATES_PER_RUN = max(1, int(os.getenv("RADAR_MAX_UPDATES_PER_RUN", os.getenv("RADAR_UPDATES_PER_DAY", "1"))))\n# Alias de compatibilidade para módulos e testes legados. O limite é por execução.\nRADAR_UPDATES_PER_DAY = RADAR_MAX_UPDATES_PER_RUN
 RADAR_LOOKBACK_DAYS = max(1, int(os.getenv("RADAR_LOOKBACK_DAYS", "14")))
 RADAR_SOURCE_TIMEOUT = max(1, int(os.getenv("RADAR_SOURCE_TIMEOUT", "10")))
 RADAR_GITHUB_QUERIES = tuple(
