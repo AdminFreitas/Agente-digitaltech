@@ -30,13 +30,13 @@ class HardeningTests(unittest.TestCase):
         resposta = '{"pergunta_principal":"O que mudou?","angulo":"mudanças","pontos_chave":["fato"]}'
         prompts = []
 
-        def fake_llm(prompt):
+        def fake_llm(prompt, **kwargs):
             prompts.append(prompt)
-            return resposta
+            return {"texto": resposta, "provedor": "groq", "modelo": "test"}
 
         with patch.dict("sys.modules", {"feedparser": SimpleNamespace(parse=lambda _: feed)}), \
              patch.object(pesquisador, "extrair_conteudo_fonte", return_value=evidencia), \
-             patch.object(pesquisador, "gerar_texto", side_effect=fake_llm):
+             patch.object(pesquisador, "gerar_texto_com_metadados", side_effect=fake_llm):
             briefing = pesquisador.pesquisar_tema("Python", "Tecnologia")
 
         self.assertEqual(briefing["estado_pesquisa"], "ok")
@@ -57,7 +57,7 @@ class HardeningTests(unittest.TestCase):
                  "fonte_extraida": False,
                  "erro_extracao": "conteudo_principal_nao_identificado",
              }), \
-             patch.object(pesquisador, "gerar_texto") as llm:
+             patch.object(pesquisador, "gerar_texto_com_metadados") as llm:
             briefing = pesquisador.pesquisar_tema("Python", "Tecnologia")
 
         self.assertEqual(briefing["estado_pesquisa"], "erro_extracao")

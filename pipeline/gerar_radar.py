@@ -11,7 +11,7 @@ from agents import revisor
 from services.llm_service import gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 from radar.analysis import avaliar_tendencia
-from radar.config import RADAR_UPDATES_PER_DAY
+from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
@@ -24,7 +24,7 @@ def executar_radar(
     collector: RadarCollector | None = None,
     repository: RadarRepository | None = None,
     now: datetime | None = None,
-    max_updates: int = RADAR_UPDATES_PER_DAY,
+    max_updates: int = RADAR_MAX_UPDATES_PER_RUN,
 ) -> dict[str, Any]:
     """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
     owns_db = db is None and repository is None
@@ -236,15 +236,42 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
 
 
 def _extrair_json_resposta(texto: str) -> dict[str, Any]:
+    """Extrai um objeto JSON completo respeitando strings e caracteres escapados."""
     bruto = str(texto or "").strip()
     marcador = chr(96) * 3
     if bruto.startswith(marcador):
         bruto = bruto.split("\n", 1)[-1]
         if bruto.endswith(marcador):
             bruto = bruto[:-3]
-    inicio, fim = bruto.find("{"), bruto.rfind("}")
-    if inicio < 0 or fim <= inicio:
+    inicio = bruto.find("{")
+    if inicio < 0:
         raise ValueError("resposta_radar_sem_json")
+
+    profundidade = 0
+    dentro_string = False
+    escapado = False
+    fim = -1
+    for indice in range(inicio, len(bruto)):
+        caractere = bruto[indice]
+        if dentro_string:
+            if escapado:
+                escapado = False
+            elif caractere == "\\":
+                escapado = True
+            elif caractere == '"':
+                dentro_string = False
+            continue
+        if caractere == '"':
+            dentro_string = True
+        elif caractere == "{":
+            profundidade += 1
+        elif caractere == "}":
+            profundidade -= 1
+            if profundidade == 0:
+                fim = indice
+                break
+    if fim < 0:
+        raise ValueError("resposta_radar_json_incompleto")
     dados = json.loads(bruto[inicio:fim + 1])
     if not isinstance(dados, dict):
         raise ValueError("resposta_radar_formato_invalido")
@@ -273,8 +300,38 @@ Justificativa: {avaliacao.rationale}
 Limitações: {', '.join(avaliacao.limitations) or 'nenhuma'}
 Evidências: {evidencias}
 """
-    resultado = gerar_texto_com_metadados(prompt)
-    dados = _extrair_json_resposta(resultado["texto"])
+    dados = None
+    erros_formato = []
+    provedores_excluidos: set[str] = set()
+    for tentativa in range(2):
+        resultado = None
+        try:
+            resultado = gerar_texto_com_metadados(
+                prompt,
+                provedores_excluidos=provedores_excluidos,
+            )
+            candidato = _extrair_json_resposta(resultado["texto"])
+            titulo_teste = str(candidato.get("titulo") or "").strip()
+            resumo_teste = str(candidato.get("resumo") or "").strip()
+            corpo_teste = str(candidato.get("corpo_markdown") or "").strip()
+            if not titulo_teste or not resumo_teste or not corpo_teste:
+                raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
+            dados = candidato
+            break
+        except (ValueError, json.JSONDecodeError) as exc:
+            erros_formato.append(str(exc))
+            if resultado and resultado.get("provedor"):
+                provedores_excluidos.add(str(resultado["provedor"]).lower())
+            if tentativa == 0:
+                prompt += (
+                    "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
+                    "Retorne novamente um único objeto JSON válido com titulo, resumo, "
+                    "corpo_markdown e itens_visuais. Use somente as evidências fornecidas. "
+                    "Não invente fatos, fontes, números ou URLs."
+                )
+    if dados is None:
+        raise ValueError("resposta_radar_invalida_apos_recuperacao:" + ";".join(erros_formato))
+
     titulo = str(dados.get("titulo") or "").strip()
     resumo = str(dados.get("resumo") or "").strip()
     corpo = str(dados.get("corpo_markdown") or "").strip()
