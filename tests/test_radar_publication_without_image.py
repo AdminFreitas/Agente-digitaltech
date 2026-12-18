@@ -8,6 +8,19 @@ from pipeline import gerar_radar
 from radar.images import RadarImageError
 
 
+
+CORPO_RADAR_VALIDO = (
+    "Este sinal reúne evidências recentes sobre uma ferramenta de desenvolvimento e explica por que merece acompanhamento. "
+    "As fontes identificam uma alteração concreta no projeto, mas não demonstram adoção ampla, popularidade ou crescimento contínuo. "
+    "A informação descreve o que foi observado e limita as conclusões possíveis."
+    "\n\n"
+    "Para avaliar a evolução, é necessário acompanhar novas versões, contribuições e documentação em coletas posteriores. "
+    "Uma única observação não permite concluir que existe uma tendência consolidada. "
+    "A equipe deve comparar dados equivalentes, verificar fontes independentes e atualizar esta página somente quando houver evidências novas."
+)
+RESUMO_RADAR_VALIDO = "Acompanhamento de evidências recentes, contexto técnico e limitações de interpretação."
+
+
 class FakeRepository:
     def __init__(self):
         self.saved_update = None
@@ -58,12 +71,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         source_evidence = [{
             "url": "https://example.org/fonte",
             "titulo": "Fonte técnica",
-            "conteudo_fonte": "Evidência verificável.",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Evidência verificável sobre a alteração técnica observada.",
         }]
         generated = {
             "titulo": "Atualização do Radar",
-            "resumo": "Resumo baseado em fontes.",
-            "descricao": "Conteúdo editorial com evidências.",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
             "categoria": "Radar Tech",
             "classificacao": "tendencia_identificada",
@@ -177,15 +191,15 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         evidence = [{"url": "https://example.org/fonte", "conteudo_fonte": "Evidência verificável."}]
         pauta_inconsistente = {
             "titulo": "Pauta inconsistente",
-            "resumo": "Resumo",
-            "descricao": "O corpo não menciona o Modelo Y.",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [],
             "aviso_visual": "item_visual_invalido_ignorado",
         }
         pauta_valida = {
             "titulo": "Pauta válida",
             "resumo": "Resumo",
-            "descricao": "Conteúdo editorial válido.",
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
             "categoria": "Radar Tech",
             "classificacao": "tendencia_identificada",
