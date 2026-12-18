@@ -34,7 +34,7 @@ from agents import pesquisador, editor, revisor, seo
 from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
-from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
+from services.source_extractor import extrair_conteudo_fonte
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
 from editorial.quality_gate import exigir_qualidade_editorial
@@ -104,17 +104,14 @@ def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
 
 
 def _extrair_imagem_og(url_materia: str) -> dict | None:
+    """Não reutiliza imagens editoriais de terceiros sem licença verificável.
+
+    Notícias continuam publicáveis sem imagem. A URL da matéria original
+    não constitui, por si só, autorização para republicar sua fotografia.
     """
-    Baixa o HTML da matéria original e extrai a imagem de capa via meta
-    tag Open Graph (og:image). Retorna um dict pronto pra passar como
-    **kwargs pro NoticiaRepository.criar(), ou None se falhar/não
-    encontrar — NUNCA levanta exceção, pra não travar a geração da
-    notícia inteira por causa de uma imagem que não carregou.
-    """
-    resultado = extrair_og_image_segura(url_materia)
-    if not resultado:
-        print(f"[Pipeline] Nenhuma og:image segura encontrada em '{url_materia}'.")
-    return resultado or None
+    if url_materia:
+        print("[Imagem] Imagem da fonte jornalística não reutilizada: licença não verificável.")
+    return None
 
 
 def gerar_e_processar_noticia(
