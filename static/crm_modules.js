@@ -97,6 +97,7 @@
         ["Ferramentas Google",d.eventos_analytics?num(d.eventos_analytics)+" eventos locais":"Não conectado","google-tools","GA4 e Search Console sem integração confirmada"],
         ["Financeiro",num(d.lancamentos_financeiros)+" lançamentos","financeiro-agente",d.lancamentos_financeiros?"Dados financeiros cadastrados":"Estrutura ativa; sem lançamentos"],
         ["Vendas & Afiliados",num(d.ofertas_afiliados)+" ofertas · "+num(d.eventos_afiliados)+" eventos","afiliados","Sem importação automática de vendas"],
+        ["CRM Comercial",num(d.oportunidades_abertas)+" oportunidades abertas · "+num(d.tarefas_comerciais_abertas)+" tarefas","sales-funnel","Funil, contatos, empresas e atividades"],
         ["Atendimento",num(d.contatos)+" contatos · "+num(d.conversas)+" conversas","omnichannel","Base operacional persistida"],
         ["E-mail",num(d.campanhas_email)+" campanhas","email","Envio depende de conector e credenciais"],
         ["WhatsApp",num(d.campanhas_whatsapp)+" campanhas","whatsapp","Canal depende de conector configurado"],
