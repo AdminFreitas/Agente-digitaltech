@@ -47,12 +47,12 @@ MISTRAL_MODEL      = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 COHERE_MODEL       = os.getenv("COHERE_MODEL", "command-r")
 TOGETHER_MODEL     = os.getenv("TOGETHER_MODEL", "meta-llama/Llama-3.3-70B-Instruct-Turbo")
 KIMI_MODEL         = os.getenv("KIMI_MODEL", "moonshot-v1-8k")
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")
 OPENROUTER_FALLBACK_MODELS = [
     model.strip()
     for model in os.getenv(
         "OPENROUTER_FALLBACK_MODELS",
-        "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free",
+        "google/gemma-4-26b-a4b-it:free,openrouter/free",
     ).split(",")
     if model.strip()
 ]
