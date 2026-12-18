@@ -92,6 +92,9 @@ def salvar_artigo(db, artigo: dict, imagem: dict | None) -> int:
         imagem_url=imagem["imagem_url"] if imagem else None,
         imagem_autor=imagem["imagem_autor"] if imagem else None,
         imagem_link=imagem["imagem_link"] if imagem else None,
+        imagem_fonte=imagem["imagem_fonte"] if imagem else None,
+        imagem_query=imagem["imagem_query"] if imagem else None,
+        imagem_alt=imagem["imagem_alt"] if imagem else None,
     )
 
 
@@ -276,6 +279,8 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
             linhas.append(f'imageAuthor: "{_escapar_yaml(imagem["imagem_autor"])}"')
         if imagem.get("imagem_fonte"):
             linhas.append(f'imageSource: "{_escapar_yaml(imagem["imagem_fonte"])}"')
+        if imagem.get("imagem_link"):
+            linhas.append(f'imageCredit: "{_escapar_yaml(imagem["imagem_link"])}"')
 
     linhas.append("---")
 
