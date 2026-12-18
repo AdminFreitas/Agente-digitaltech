@@ -240,7 +240,7 @@ def _extrair_json_resposta(texto: str) -> dict[str, Any]:
     bruto = str(texto or "").strip()
     marcador = chr(96) * 3
     if bruto.startswith(marcador):
-        bruto = bruto.split("\\n", 1)[-1]
+        bruto = bruto.split("\n", 1)[-1]
         if bruto.endswith(marcador):
             bruto = bruto[:-3]
     inicio = bruto.find("{")
@@ -317,7 +317,7 @@ Evidências: {evidencias}
             erros_formato.append(str(exc))
             if tentativa == 0:
                 prompt += (
-                    "\\n\\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
+                    "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
                     "Retorne novamente um único objeto JSON válido com titulo, resumo, "
                     "corpo_markdown e itens_visuais. Use somente as evidências fornecidas. "
                     "Não invente fatos, fontes, números ou URLs."
