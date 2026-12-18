@@ -186,6 +186,25 @@ def gerar_e_processar_noticia(
             "fonte": item.fonte,
             **evidencia,
         }
+        evidencias = [evidencia]
+
+        # Quando o EditorChefe agrupou cobertura independente da mesma história,
+        # extrai essas URLs antes da redação para permitir confirmação cruzada.
+        for url_relacionada in getattr(item, "links_relacionados", [])[:3]:
+            url_relacionada = str(url_relacionada or "").strip()
+            if not url_relacionada or url_relacionada == item.link:
+                continue
+            extra = extrair_conteudo_fonte(url_relacionada)
+            if extra.get("fonte_extraida") and extra.get("conteudo_fonte"):
+                evidencias.append({
+                    "url": url_relacionada,
+                    "titulo": item.titulo,
+                    "resumo": item.resumo,
+                    "fonte": "Fonte relacionada",
+                    **extra,
+                })
+            else:
+                print(f"[Noticias] Fonte relacionada sem extração suficiente: {url_relacionada}")
 
         # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
         candidato_artigo = editor.gerar_noticia_base(
@@ -194,7 +213,7 @@ def gerar_e_processar_noticia(
                 "resumo": item.resumo,
                 "fonte": item.fonte,
                 "link": item.link,
-                "evidencias": [evidencia],
+                "evidencias": evidencias,
             },
             categoria=categoria,
         )
