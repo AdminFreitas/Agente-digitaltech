@@ -41,6 +41,16 @@ jobs:
           node --check whatsapp-service/index.js
           node --check static/crm_omnichannel.js
 
+      - name: Validar scripts do painel CRM
+        run: |
+          node --check static/auth.js
+          node --check static/index_integration.js
+          node --check static/crm_modules.js
+          node --check static/crm_admin_modules.js
+          node --check static/crm_finance_affiliate.js
+          node --check static/crm_messaging.js
+          node --check static/crm_google_tools.js
+
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
