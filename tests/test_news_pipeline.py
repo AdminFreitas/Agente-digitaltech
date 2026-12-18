@@ -45,6 +45,7 @@ class NewsPipelineTests(unittest.TestCase):
             patch.object(pipeline.revisor, "revisar_artigo", return_value=revisado),
             patch.object(pipeline.seo, "otimizar_seo", side_effect=lambda texto: texto),
             patch.object(pipeline, "_extrair_imagem_og", return_value=None),
+            patch.object(pipeline, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 100, "fontes": 1}),
         ]
 
     def test_news_passes_extracted_evidence_to_editor_and_saves_only_verified(self):
@@ -57,7 +58,7 @@ class NewsPipelineTests(unittest.TestCase):
         patches = self._patch_common(pipeline, item, evidencia, artigo, revisado)
         with patches[0], patches[1], patches[2], patches[3], patches[4], \
              patch.object(pipeline.editor, "gerar_noticia_base", return_value=artigo) as editor, \
-             patches[6], patches[7], patches[8], \
+             patches[6], patches[7], patches[8], patches[9], \
              patch.object(pipeline, "publicar_noticia"):
             resultado = pipeline.gerar_e_processar_noticia()
         self.assertEqual(resultado["id"], 42)
