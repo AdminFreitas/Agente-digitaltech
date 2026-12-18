@@ -7,7 +7,7 @@ from agents import pesquisador
 
 class ResearchBriefingRecoveryTests(unittest.TestCase):
     def test_extrator_json_ignora_chaves_dentro_de_strings(self):
-        bruto = 'prefixo {"angulo":"uso de { } e \\"aspas\\" no exemplo","pontos_chave":["um"]} sufixo'
+        bruto = "prefixo " + json.dumps({"angulo": 'uso de { } e "aspas" no exemplo', "pontos_chave": ["um"]}) + " sufixo"
         extraido = pesquisador._extrair_json(bruto)
         self.assertIsNotNone(extraido)
         dados = json.loads(extraido)
