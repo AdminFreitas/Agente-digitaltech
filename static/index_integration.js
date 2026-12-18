@@ -47,18 +47,22 @@ async function apiDelete(path) {
 // ------------------------------------------------------------------
 async function loadStateFromAPI() {
     try {
-        // Carrega todos os conteúdos (artigos + notícias)
-        state.items = await apiGet('/api/conteudos');
+        // Paginação real: carrega todos os registros sem depender do limite
+        // padrão de uma única requisição e sem truncar o estado local.
+        const pageSize = 500;
+        const allItems = [];
+        for (let offset = 0; ; offset += pageSize) {
+            const page = await apiGet('/api/conteudos?limite=' + pageSize + '&offset=' + offset);
+            if (!Array.isArray(page)) throw new Error('Resposta inválida ao carregar conteúdos.');
+            allItems.push(...page);
+            if (page.length < pageSize) break;
+        }
+        state.items = allItems;
 
-        // /api/categorias devolve objetos completos {id,nome,slug,parent_id}
-        // (útil para outras telas) -- mas os <select> do painel esperam uma
-        // lista simples de strings. Extraímos o nome aqui.
         const categoriasApi = await apiGet('/api/categorias');
         state.categories = categoriasApi.map(c => typeof c === 'string' ? c : c.nome).filter(Boolean);
 
-        // Atualiza dashboard
         await refreshDashboard();
-        // Renderiza página atual
         renderPage(state.currentPage || 'dashboard');
         showToast('Dados sincronizados com o servidor.', 'success');
     } catch (e) {
@@ -312,6 +316,57 @@ window.addEventListener('DOMContentLoaded', async () => {
     checkHealthReal();
 });
 /* Telas ainda sem endpoint ou integração operacional: não exibir dados de demonstração. */
+async function renderDashboardFromApi() {
+    state.currentPage = 'dashboard';
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === 'dashboard'));
+    const title = document.getElementById('page-title');
+    const subtitle = document.getElementById('page-subtitle');
+    const root = document.getElementById('content-area');
+    if (title) title.textContent = 'Dashboard';
+    if (subtitle) subtitle.textContent = 'Indicadores consultados diretamente no Neon';
+    if (!root) return;
+    root.innerHTML = '<div class="section"><div class="section-body">Consultando dados reais...</div></div>';
+    try {
+        const [d, m, h] = await Promise.all([
+            apiGet('/api/dashboard'),
+            apiGet('/api/management/overview'),
+            apiGet('/api/health')
+        ]);
+        state.dashboard = d;
+        const card = (label, value, note) => '<div class="card"><div class="card-title">'+esc(label)+'</div><div class="card-value">'+esc(value)+'</div><div class="card-meta">'+esc(note)+'</div></div>';
+        const recent = (state.items || []).slice(0, 6);
+        const healthRows = [
+            ['API', h.api || 'ok'],
+            ['Banco de dados', h.banco || 'não verificado'],
+            ['IA', h.ia || 'não verificado'],
+            ['GitHub', h.github || 'não verificado']
+        ];
+        root.innerHTML =
+            '<div class="cards-grid">' +
+            card('Artigos', Number(d.artigos || 0).toLocaleString('pt-BR'), 'Total registrado no Neon') +
+            card('Notícias', Number(d.noticias || 0).toLocaleString('pt-BR'), 'Total registrado no Neon') +
+            card('Publicados', Number(d.publicados || 0).toLocaleString('pt-BR'), 'Artigos e notícias') +
+            card('Em revisão', Number(d.revisao || 0).toLocaleString('pt-BR'), 'Rascunhos de artigos e notícias') +
+            card('Sinais do Radar', Number(m.sinais_radar || 0).toLocaleString('pt-BR'), Number(m.atualizacoes_radar || 0).toLocaleString('pt-BR')+' atualizações registradas') +
+            card('Publicações sociais', Number(m.publicacoes_sociais || 0).toLocaleString('pt-BR'), 'Registros de publicação; alcance e engajamento não conectados') +
+            '</div>' +
+            '<div class="cards-grid">' +
+            card('Financeiro', Number(m.lancamentos_financeiros || 0).toLocaleString('pt-BR')+' lançamentos', 'Estrutura conectada; sem saldo enquanto não houver lançamentos') +
+            card('Afiliados', Number(m.ofertas_afiliados || 0).toLocaleString('pt-BR')+' ofertas', Number(m.eventos_afiliados || 0).toLocaleString('pt-BR')+' eventos registrados') +
+            card('Atendimento', Number(m.contatos || 0).toLocaleString('pt-BR')+' contatos', Number(m.conversas || 0).toLocaleString('pt-BR')+' conversas registradas') +
+            card('Analytics / SEO', 'Não conectado', 'GA4 e Search Console sem sincronização confirmada') +
+            '</div>' +
+            '<div class="section"><div class="section-header"><span class="section-title">Saúde verificada</span><button class="btn" onclick="renderPage(\'dashboard\')">Atualizar</button></div><div class="section-body"><table class="data-table"><thead><tr><th>Componente</th><th>Estado</th></tr></thead><tbody>' +
+            healthRows.map(x => '<tr><td>'+esc(x[0])+'</td><td>'+esc(x[1])+'</td></tr>').join('') +
+            '</tbody></table></div></div>' +
+            '<div class="section"><div class="section-header"><span class="section-title">Conteúdos recentes</span></div><div class="section-body">' +
+            (recent.length ? '<table class="data-table"><thead><tr><th>Título</th><th>Tipo</th><th>Status</th><th>Categoria</th></tr></thead><tbody>'+recent.map(x=>'<tr><td>'+esc(x.titulo||'')+'</td><td>'+esc(x.tipo||'')+'</td><td>'+esc(x.status||'')+'</td><td>'+esc(x.categoria||'')+'</td></tr>').join('')+'</tbody></table>' : '<div class="empty-state">Nenhum conteúdo retornado pela API.</div>') +
+            '</div></div>';
+    } catch (e) {
+        root.innerHTML = '<div class="section"><div class="section-body"><strong>Não foi possível carregar o Dashboard.</strong><p>'+esc(e.message)+'</p><button class="btn" onclick="renderPage(\'dashboard\')">Tentar novamente</button></div></div>';
+    }
+}
+
 const crmUnavailablePages = {
   seo:'Configurações de SEO', 'google-tools':'Ferramentas Google', 'hub-atalhos':'Hub de Atalhos',
   'financeiro-agente':'Financeiro & Agente', afiliados:'Vendas & Afiliados',
@@ -322,28 +377,7 @@ const crmUnavailablePages = {
 };
 const crmOriginalRenderPage = window.renderPage;
 window.renderPage = function(page) {
-  if (page === 'dashboard') {
-    state.currentPage='dashboard';
-    document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page==='dashboard'));
-    const title=document.getElementById('page-title'); if(title) title.textContent='Dashboard';
-    const subtitle=document.getElementById('page-subtitle'); if(subtitle) subtitle.textContent='Indicadores carregados do banco Neon';
-    const root=document.getElementById('content-area');
-    if(root) {
-      const d=state.dashboard||{};
-      const recent=(state.items||[]).slice(0,6);
-      root.innerHTML=`
-        <div class="cards-grid">
-          <div class="card"><div class="card-title">Artigos</div><div class="card-value">${Number(d.artigos||0)}</div><div class="card-meta">Registros no banco</div></div>
-          <div class="card"><div class="card-title">Notícias</div><div class="card-value">${Number(d.noticias||0)}</div><div class="card-meta">Registros no banco</div></div>
-          <div class="card"><div class="card-title">Em revisão</div><div class="card-value">${Number(d.revisao||0)}</div><div class="card-meta">Artigos e notícias</div></div>
-          <div class="card"><div class="card-title">Publicados</div><div class="card-value">${Number(d.publicados||0)}</div><div class="card-meta">Artigos e notícias</div></div>
-        </div>
-        <div class="section"><div class="section-header"><span class="section-title">Conteúdos recentes</span></div><div class="section-body">
-          ${recent.length ? '<table class="data-table"><thead><tr><th>Título</th><th>Tipo</th><th>Status</th><th>Categoria</th></tr></thead><tbody>'+recent.map(x=>'<tr><td>'+esc(x.titulo||'')+'</td><td>'+esc(x.tipo||'')+'</td><td>'+esc(x.status||'')+'</td><td>'+esc(x.categoria||'')+'</td></tr>').join('')+'</tbody></table>' : '<div class="empty-state">Nenhum conteúdo retornado pela API.</div>'}
-        </div></div>`;
-    }
-    return;
-  }
+  if (page === 'dashboard') { renderDashboardFromApi(); return; }
   if (crmUnavailablePages[page]) {
     state.currentPage=page;
     document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===page));
