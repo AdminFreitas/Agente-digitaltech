@@ -102,18 +102,26 @@ def executar_radar(
                     "motivo": artigo["aviso_visual"],
                 })
 
-            try:
-                itens_visuais = artigo.get("itens_visuais") or []
-                imagens = buscar_imagens_radar(itens_visuais) if itens_visuais else []
-                if itens_visuais and len(imagens) != len(itens_visuais):
-                    raise RadarImageError("quantidade_de_imagens_incompleta")
-            except RadarImageError as exc:
+            itens_visuais = artigo.get("itens_visuais") or []
+            if not itens_visuais:
                 imagens = []
                 resultado["atualizacoes_sem_imagem"] += 1
                 resultado.setdefault("avisos_imagens", []).append({
                     "topico": topic,
-                    "motivo": str(exc),
+                    "motivo": "nenhum_item_visual_especifico_disponivel",
                 })
+            else:
+                try:
+                    imagens = buscar_imagens_radar(itens_visuais)
+                    if len(imagens) != len(itens_visuais):
+                        raise RadarImageError("quantidade_de_imagens_incompleta")
+                except RadarImageError as exc:
+                    imagens = []
+                    resultado["atualizacoes_sem_imagem"] += 1
+                    resultado.setdefault("avisos_imagens", []).append({
+                        "topico": topic,
+                        "motivo": str(exc),
+                    })
 
             imagem_pronta = (
                 bool(artigo.get("itens_visuais"))
