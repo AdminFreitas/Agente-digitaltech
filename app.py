@@ -570,7 +570,11 @@ def management_overview(db: Session = Depends(get_db)):
           (SELECT COUNT(*) FROM crm_conversations) AS conversas,
           (SELECT COUNT(*) FROM crm_messages) AS mensagens,
           (SELECT COUNT(*) FROM crm_email_campaigns) AS campanhas_email,
-          (SELECT COUNT(*) FROM crm_whatsapp_campaigns) AS campanhas_whatsapp
+          (SELECT COUNT(*) FROM crm_whatsapp_campaigns) AS campanhas_whatsapp,
+          (SELECT COUNT(*) FROM crm_companies) AS empresas,
+          (SELECT COUNT(*) FROM crm_opportunities) AS oportunidades,
+          (SELECT COUNT(*) FROM crm_opportunities WHERE status='open') AS oportunidades_abertas,
+          (SELECT COUNT(*) FROM crm_sales_tasks WHERE status='open') AS tarefas_comerciais_abertas
     """)).mappings().one()
     return dict(row)
 
