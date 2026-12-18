@@ -1,0 +1,55 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from agents import pesquisador
+
+
+class ResearchBriefingRecoveryTests(unittest.TestCase):
+    def test_extrator_json_ignora_chaves_dentro_de_strings(self):
+        bruto = 'prefixo {"angulo":"uso de { } e \\"aspas\\" no exemplo","pontos_chave":["um"]} sufixo'
+        extraido = pesquisador._extrair_json(bruto)
+        self.assertIsNotNone(extraido)
+        dados = json.loads(extraido)
+        self.assertEqual(dados["pontos_chave"], ["um"])
+        self.assertIn("{ }", dados["angulo"])
+
+    def test_campos_alternativos_sao_normalizados_para_o_schema_canonico(self):
+        briefing = pesquisador._preencher_briefing_do_dict({
+            "main_question": "Como funciona?",
+            "editorial_angle": "Visão prática",
+            "key_points": ["ponto verificável"],
+        })
+        self.assertEqual(briefing.pergunta_principal, "Como funciona?")
+        self.assertEqual(briefing.angulo, "Visão prática")
+        self.assertEqual(briefing.pontos_chave, ["ponto verificável"])
+
+    def test_briefing_incompleto_gera_uma_nova_tentativa_sem_burlar_validacao(self):
+        incompleto = json.dumps({
+            "pergunta_principal": "Como o recurso funciona?",
+            "angulo": "Explicação prática baseada nas fontes",
+            "pontos_chave": [],
+        }, ensure_ascii=False)
+        completo = json.dumps({
+            "pergunta_principal": "Como o recurso funciona?",
+            "angulo": "Explicação prática baseada nas fontes",
+            "pontos_chave": ["A fonte documenta o recurso", "A implementação possui limites"],
+        }, ensure_ascii=False)
+        evidencias = [{
+            "url": "https://example.com/docs",
+            "titulo": "Documentação oficial",
+            "titulo_fonte": "Documentação oficial",
+            "conteudo_fonte": "A documentação descreve o recurso e seus limites.",
+            "fonte_extraida": True,
+        }]
+        with patch.object(pesquisador, "_descobrir_e_extrair_fontes", return_value=(evidencias, [])):
+            with patch.object(pesquisador, "gerar_texto", side_effect=[incompleto, completo]) as gerar:
+                resultado = pesquisador.pesquisar_tema("Recurso técnico", "Tecnologia")
+        self.assertEqual(gerar.call_count, 2)
+        self.assertEqual(resultado["estado_pesquisa"], "ok")
+        self.assertEqual(len(resultado["pontos_chave"]), 2)
+        self.assertEqual(resultado["evidencias"], evidencias)
+
+
+if __name__ == "__main__":
+    unittest.main()
