@@ -21,8 +21,9 @@ def _tokens(texto: str) -> set[str]:
 def similaridade_assunto(a: str, b: str) -> float:
     ta, tb = _tokens(a), _tokens(b)
     jaccard = len(ta & tb) / len(ta | tb) if ta and tb else 0.0
+    cobertura = len(ta & tb) / min(len(ta), len(tb)) if ta and tb else 0.0
     sequencia = SequenceMatcher(None, _normalizar(a), _normalizar(b)).ratio()
-    return max(jaccard, sequencia * 0.85)
+    return max(jaccard, cobertura * 0.90, sequencia * 0.85)
 
 
 def encontrar_pauta_repetida(tema: str, titulos_existentes: list[str], limite: float = 0.72) -> str | None:
