@@ -24,6 +24,7 @@ from security.api_auth import validar_api_key
 from radar.repository import RadarRepository
 from messaging.router import router as messaging_router
 from messaging.omnichannel import router as omnichannel_router
+from crm_sales import router as sales_router
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
@@ -44,6 +45,7 @@ app = FastAPI(
 )
 app.include_router(messaging_router)
 app.include_router(omnichannel_router)
+app.include_router(sales_router)
 
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
