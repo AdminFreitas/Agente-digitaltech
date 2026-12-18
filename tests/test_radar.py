@@ -174,8 +174,8 @@ class RadarTests(unittest.TestCase):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
         generated = {
             "titulo": "Ferramenta Acme ganha atenção",
-            "resumo": "Resumo factual",
-            "descricao": "Descrição factual",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "categoria": "Radar Tech",
             "classificacao": "tendencia_em_crescimento",
@@ -187,7 +187,7 @@ class RadarTests(unittest.TestCase):
         }
         revisado = {
             "titulo": generated["titulo"],
-            "conteudo_markdown": "Descrição factual",
+            "conteudo_markdown": CORPO_RADAR_VALIDO,
             "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
@@ -217,7 +217,7 @@ class RadarTests(unittest.TestCase):
         )
         generated = {
             "titulo": "Acme Tool no Radar",
-            "resumo": "Resumo factual",
+            "resumo": RESUMO_RADAR_VALIDO,
             "descricao": descricao,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "categoria": "Radar Tech",
