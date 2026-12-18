@@ -36,7 +36,11 @@ def auditar_texto(tipo: str, registro: dict) -> dict:
     palavras = _palavras(corpo)
     paragrafos = _paragrafos(corpo)
     secoes = len(re.findall(r"(?m)^##\s+\S", corpo))
-    links = _links(corpo)
+    secao_fontes = re.search(
+        r"(?ims)^##[[:space:]]+fontes consultadas[[:space:]]*\\n(.*?)(?=^##[[:space:]]|\\Z)",
+        corpo,
+    )
+    links = _links(secao_fontes.group(1)) if secao_fontes else []
 
     if len(titulo.strip()) < 12:
         problemas.append("titulo_sem_especificidade")
@@ -83,10 +87,17 @@ def auditar_texto(tipo: str, registro: dict) -> dict:
             problemas.append("imagem_sem_alt")
         if not registro.get("imagem_fonte"):
             problemas.append("imagem_sem_origem_registrada")
-        if not registro.get("imagem_autor"):
+        autor = str(registro.get("imagem_autor") or "").strip().casefold()
+        if autor in {"", "fonte original", "desconhecido", "autor não informado"}:
             problemas.append("imagem_sem_autor_ou_atribuicao")
         if not registro.get("imagem_link"):
             problemas.append("imagem_sem_link_de_credito")
+        fonte = str(registro.get("imagem_fonte") or "")
+        if not re.search(r"licen[cç]a|license|creative commons|cc0|public domain", fonte, re.I):
+            problemas.append("imagem_sem_licenca_registrada")
+        alt = str(registro.get("imagem_alt") or "").strip().casefold()
+        if alt in {"imagem", "imagem de tecnologia", "imagem da notícia original", "photo", "image"}:
+            problemas.append("imagem_alt_generico")
 
     return {
         "tipo": tipo,
