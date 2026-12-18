@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlparse
 
 from radar.models import RadarSignal, TrendEvaluation
 
@@ -26,26 +27,34 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
     if not sinais:
         return TrendEvaluation(topic, "evidencia_insuficiente", 0.0, {}, "Nenhum sinal válido.", False, False, ["sem sinais"], False)
     limitacoes: list[str] = []
-    fontes = {s.source_name for s in sinais if s.source_type != "last30days"}
-    # O discovery do Last30Days fornece a lista agregada de plataformas que
-    # corroboraram cada tópico. Contamos essas fontes sem atribuir uma URL
-    # específica a uma plataforma quando o contrato não faz esse mapeamento.
+    fontes = set()
+    dominios_independentes = set()
+    # Fontes diretas são contadas por domínio, evitando tratar vários itens
+    # do mesmo agregador como confirmações independentes.
     for sinal in sinais:
-        if sinal.source_type != "last30days":
+        if sinal.source_type == "last30days":
+            plataformas = sinal.metrics.get("sources", []) if isinstance(sinal.metrics, dict) else []
+            if isinstance(plataformas, list):
+                plataformas_validas = {
+                    f"last30days:{plataforma.strip().lower()}"
+                    for plataforma in plataformas
+                    if isinstance(plataforma, str) and plataforma.strip()
+                }
+                fontes.update(plataformas_validas)
+                dominios_independentes.update(plataformas_validas)
             continue
-        plataformas = sinal.metrics.get("sources", []) if isinstance(sinal.metrics, dict) else []
-        if isinstance(plataformas, list):
-            fontes.update(
-                f"last30days:{plataforma.strip().lower()}"
-                for plataforma in plataformas
-                if isinstance(plataforma, str) and plataforma.strip()
-            )
+        host = (urlparse(sinal.source_url).hostname or "").lower()
+        if host.startswith("www."):
+            host = host[4:]
+        if host:
+            dominios_independentes.add(host)
+    fontes.update(dominios_independentes)
     qualidade = min(1.0, sum(0.8 if s.source_type == "github" else 0.6 for s in sinais) / len(sinais))
     recencia = min(1.0, len(sinais) / 5.0)
     history_available = bool(historico)
     crescimento = 0.0
     if not history_available:
-        limitacoes.append("sem histórico comparável; crescimento não pode ser afirmado")
+        limitacoes.append("sem histórico comparável; crescimento, popularidade ou consolidação não podem ser afirmados")
     else:
         atual = _media_metric(sinais, "stars")
         anterior = _media_metric(historico, "stars")
@@ -58,7 +67,12 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
     score = round(qualidade * .25 + recencia * .15 + max(crescimento, 0) * .30 + confiabilidade * .15 + relevancia * .15, 3)
     novidade = not atualizacoes_recentes
     if not history_available:
-        classificacao = "evidencia_insuficiente"
+        # Primeira coleta pode produzir somente um sinal emergente, nunca
+        # uma tendência. Exige sinais múltiplos e domínios independentes.
+        if len(sinais) >= 2 and len(dominios_independentes) >= 2 and score >= .40:
+            classificacao = "sinal_emergente"
+        else:
+            classificacao = "evidencia_insuficiente"
     elif crescimento >= .25:
         classificacao = "tendencia_em_crescimento"
     elif len(fontes) >= 3 and score >= .65:
@@ -68,8 +82,11 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
     else:
         classificacao = "hipotese_em_observacao"
     if atualizacoes_recentes:
-        limitacoes.append("atualização recente já registrada")
-    aprovada = history_available and novidade and score >= .55 and classificacao != "hipotese_em_observacao"
+        limitacoes.append("atualização recente já registrada sem novas evidências")
+    aprovada = novidade and (
+        (history_available and score >= .55 and classificacao != "hipotese_em_observacao")
+        or (not history_available and classificacao == "sinal_emergente")
+    )
     rationale = f"{len(sinais)} sinal(is), {len(fontes)} fonte(s), score={score}, crescimento={crescimento:.3f}."
     return TrendEvaluation(topic, classificacao, score, {"qualidade": qualidade, "recencia": recencia, "crescimento": crescimento, "confiabilidade": confiabilidade, "relevancia": relevancia}, rationale, history_available, novidade, limitacoes, aprovada)
 

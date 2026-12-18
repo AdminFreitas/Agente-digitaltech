@@ -1,53 +1,17 @@
 """
-imagem_service.py — Busca (e, em último caso, geração) de imagem de capa gratuita
+imagem_service.py — Busca de capas editoriais com licença verificável.
 
-ESTRATÉGIA DE BUSCA POR CONSULTA (query), da mais específica para a mais genérica:
-    1. Palavras-chave extraídas do TÍTULO do artigo
-    2. TEMA (se informado)
-    3. CATEGORIA (mapeada para uma query em inglês)
-    4. "technology" (fallback final de query)
-
-ORDEM DE PRIORIDADE DAS FONTES:
-
-  PARA ARTIGOS:
-    1. Openverse (licença aberta, gratuito, sem chave)
-    2. Unsplash (requer chave)
-    3. Pexels (requer chave)
-    4. Pixabay (requer chave)
-    5. Pollinations AI (geração — último recurso)
-
-  PARA NOTÍCIAS:
-    1. Imagem do feed RSS (foto real da notícia original)
-    2. Openverse
-    3. Unsplash → Pexels → Pixabay
-    4. Pollinations AI (último recurso)
-
-Assim que uma fonte retornar um resultado, a busca para e o resultado é
-devolvido — não é feita nenhuma chamada desnecessária às fontes seguintes.
-
-Se NENHUMA combinação de (query x fonte) encontrar uma foto, o serviço cai
-para geração de imagem sob demanda via Pollinations AI (não é uma busca,
-é geração — sempre "encontra" algo, então é usada como último recurso).
-
-Nunca lança exceção: em caso de falha total, retorna None e o artigo é
-publicado sem imagem.
-
-Retorno padronizado (dict) em caso de sucesso:
-    {
-        "imagem_url":    str,
-        "imagem_fonte":  str,   # "RSS" | "Openverse" | "Unsplash" | "Pexels" | "Pixabay" | "Pollinations AI (gerada)"
-        "imagem_query":  str,    # a query que efetivamente encontrou/gerou a imagem
-        "imagem_alt":    str,
-        "imagem_autor":  str,
-        "imagem_link":   str,
-    }
+Para artigos e notícias, a imagem é opcional. O serviço usa apenas
+correspondências específicas validadas pelo módulo radar.images
+(Openverse/Wikimedia Commons), com licença e atribuição registradas.
+Se não encontrar uma imagem que corresponda ao assunto, retorna None.
+Não reutiliza automaticamente imagens OG de terceiros, não recorre a
+imagens genéricas e não gera fotografias ilustrativas por IA.
 """
 
 import os
 import re
 import random
-import uuid
-from urllib.parse import quote
 
 import httpx
 
@@ -378,43 +342,6 @@ def _extrair_imagem_do_rss(url_fonte: str) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
-# Geração de imagem (último recurso — não é busca, é criação sob demanda)
-# ---------------------------------------------------------------------------
-def _gerar_no_pollinations(query: str) -> dict | None:
-    """Gera uma imagem via Pollinations AI (image.pollinations.ai) quando
-    nenhuma fonte de busca encontrou nada. Não exige chave. A URL retornada
-    já serve a imagem diretamente (geração acontece na primeira requisição
-    a essa URL)."""
-    try:
-        tema = query.strip() if query else "technology abstract background"
-        prompt = (
-            f"Modern technology illustration, {tema}, dark background, "
-            f"futuristic, professional, high quality, 16:9"
-        )
-        # sufixo aleatório para evitar que o cache do Pollinations devolva
-        # sempre a mesma imagem para o mesmo tema/query.
-        sufixo_anticache = uuid.uuid4().hex[:8]
-        prompt_final = f"{prompt} {sufixo_anticache}"
-
-        prompt_codificado = quote(prompt_final)
-        url = (
-            f"https://image.pollinations.ai/prompt/{prompt_codificado}"
-            f"?width=1200&height=630&nologo=true"
-        )
-        return {
-            "url": url,
-            "autor": "Pollinations AI",
-            "link": "https://pollinations.ai",
-            "fonte": "Pollinations AI (gerada)",
-            "query": tema,
-            "alt": tema,
-        }
-    except Exception as e:
-        print(f"[Imagem] Pollinations falhou para '{query}': {e}")
-        return None
-
-
-# ---------------------------------------------------------------------------
 # Padronização
 # ---------------------------------------------------------------------------
 def _padronizar(resultado: dict) -> dict:
@@ -428,71 +355,73 @@ def _padronizar(resultado: dict) -> dict:
     }
 
 
-def _montar_queries(titulo: str, tema: str | None, categoria: str | None) -> list[str]:
+def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None) -> list[str]:
+    """Monta somente consultas específicas; categoria e 'technology' não são fallbacks."""
     candidatos = []
-
     kw_titulo = _extrair_palavras_chave(titulo)
     if kw_titulo:
         candidatos.append(kw_titulo)
-
-    if tema:
+    if tema and tema.strip():
         candidatos.append(tema.strip())
-
-    if categoria:
-        candidatos.append(_query_para_categoria(categoria))
-
-    candidatos.append("technology")
-
-    # remove duplicatas mantendo a ordem de prioridade
-    vistos = set()
-    queries = []
-    for q in candidatos:
-        chave = q.lower()
-        if q and chave not in vistos:
+    vistos, queries = set(), []
+    for consulta in candidatos:
+        chave = consulta.casefold()
+        if consulta and chave not in vistos:
             vistos.add(chave)
-            queries.append(q)
-
+            queries.append(consulta)
     return queries
 
 
-# ---------------------------------------------------------------------------
-# Função pública — ARTIGOS (sem URL de fonte)
-# ---------------------------------------------------------------------------
 def buscar_imagem_capa(
     titulo: str = "",
     tema: str | None = None,
     categoria: str | None = None,
 ) -> dict | None:
+    """Busca imagem específica com licença e atribuição verificáveis.
+
+    Usa o mesmo validador de Openverse/Wikimedia Commons do Radar Tech.
+    Se não houver correspondência licenciada, retorna None; não inventa
+    imagem, autor, licença nem usa fundo genérico gerado por IA.
     """
-    Busca uma imagem de capa para ARTIGOS evergreen.
-    Ordem: Openverse → Unsplash → Pexels → Pixabay → Pollinations AI.
-    """
-    queries = _montar_queries(titulo, tema, categoria)
-    buscadores = (
-        _buscar_no_openverse,
-        _buscar_no_unsplash,
-        _buscar_no_pexels,
-        _buscar_no_pixabay,
-    )
+    titulo = " ".join(str(titulo or "").split())
+    nome = _extrair_palavras_chave(titulo) or titulo
+    if not nome:
+        return None
 
-    for query in queries:
-        for buscador in buscadores:
-            resultado = buscador(query)
-            if resultado:
-                print(
-                    f'[Imagem] Sucesso: fonte="{resultado["fonte"]}" '
-                    f'query="{resultado["query"]}"'
-                )
-                return _padronizar(resultado)
+    from radar.images import RadarImageError, buscar_imagem_item
 
-    print(f"[Imagem] Nenhuma imagem encontrada em nenhuma fonte para {queries}. Gerando via Pollinations AI.")
-
-    query_final = queries[0] if queries else "technology"
-    resultado = _gerar_no_pollinations(query_final)
-    if resultado:
-        return _padronizar(resultado)
-
-    print("[Imagem] Falha completa: nem busca nem geração funcionaram.")
+    for consulta in _montar_queries(titulo, tema, categoria):
+        try:
+            imagem = buscar_imagem_item(nome=nome, consulta=consulta)
+        except RadarImageError as erro:
+            print(f"[Imagem] Sem correspondência licenciada para '{consulta}': {erro}")
+            continue
+        licenca = imagem.get("imagem_licenca") or "licença aberta não identificada"
+        licenca_url = imagem.get("imagem_licenca_url") or ""
+        autor = str(imagem.get("imagem_autor") or "").strip()
+        credito = str(imagem.get("imagem_credito_url") or "").strip()
+        licenca_normalizada = str(licenca).casefold()
+        sem_atribuicao_obrigatoria = any(
+            marcador in licenca_normalizada for marcador in ("cc0", "pdm", "public domain", "domínio público")
+        )
+        if not credito or (not autor and not sem_atribuicao_obrigatoria):
+            print(f"[Imagem] Resultado sem atribuição verificável para '{consulta}'; descartado.")
+            continue
+        if not licenca_url:
+            print(f"[Imagem] Resultado sem URL da licença para '{consulta}'; descartado.")
+            continue
+        return {
+            "imagem_url": imagem["imagem_url"],
+            "imagem_fonte": (
+                f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
+                f"licença {licenca} ({licenca_url})"
+            ),
+            "imagem_query": consulta,
+            "imagem_alt": imagem.get("imagem_alt") or titulo,
+            "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
+            "imagem_link": credito,
+        }
+    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'. Publicação seguirá sem imagem.")
     return None
 
 
@@ -505,16 +434,9 @@ def buscar_imagem_noticia(
     categoria: str | None = None,
     url_fonte: str | None = None,
 ) -> dict | None:
-    """
-    Busca uma imagem de capa para NOTÍCIAS.
-    Ordem: RSS (og:image) → Openverse → Unsplash → Pexels → Pixabay → Pollinations AI.
-    """
-    # PRIORIDADE 1: extrair imagem da fonte original (foto real da notícia)
-    if url_fonte:
-        resultado = _extrair_imagem_do_rss(url_fonte)
-        if resultado:
-            print(f'[Imagem] Sucesso: fonte="{resultado["fonte"]}" url={url_fonte}')
-            return _padronizar(resultado)
+    """Busca imagem com licença aberta verificável; não reutiliza OG de terceiros.
 
-    # PRIORIDADE 2+: mesma ordem dos artigos, começando pelo Openverse
+    A URL da notícia não comprova direitos de republicação. Se não houver
+    imagem específica licenciada, a notícia deve seguir sem imagem.
+    """
     return buscar_imagem_capa(titulo=titulo, tema=tema, categoria=categoria)

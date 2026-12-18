@@ -8,6 +8,19 @@ from pipeline import gerar_radar
 from radar.images import RadarImageError
 
 
+
+CORPO_RADAR_VALIDO = (
+    "Este sinal reúne evidências recentes sobre uma ferramenta de desenvolvimento e explica por que merece acompanhamento. "
+    "As fontes identificam uma alteração concreta no projeto, mas não demonstram adoção ampla, popularidade ou crescimento contínuo. "
+    "A informação descreve o que foi observado e limita as conclusões possíveis."
+    "\n\n"
+    "Para avaliar a evolução, é necessário acompanhar novas versões, contribuições e documentação em coletas posteriores. "
+    "Uma única observação não permite concluir que existe uma tendência consolidada. "
+    "A equipe deve comparar dados equivalentes, verificar fontes independentes e atualizar esta página somente quando houver evidências novas."
+)
+RESUMO_RADAR_VALIDO = "Acompanhamento de evidências recentes, contexto técnico e limitações de interpretação."
+
+
 class FakeRepository:
     def __init__(self):
         self.saved_update = None
@@ -58,12 +71,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         source_evidence = [{
             "url": "https://example.org/fonte",
             "titulo": "Fonte técnica",
-            "conteudo_fonte": "Evidência verificável.",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Evidência verificável sobre a alteração técnica observada.",
         }]
         generated = {
             "titulo": "Atualização do Radar",
-            "resumo": "Resumo baseado em fontes.",
-            "descricao": "Conteúdo editorial com evidências.",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
             "categoria": "Radar Tech",
             "classificacao": "tendencia_identificada",
@@ -94,7 +108,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
-        self.assertEqual(result["atualizacoes_rejeitadas"], 0)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 0, result)
         self.assertEqual(result["ids"], [42])
         self.assertIsNotNone(repository.saved_update)
         self.assertEqual(repository.saved_update.categoria, "Radar Tech")
@@ -110,6 +124,53 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         ))
 
 
+    def test_editorial_quality_failure_is_persisted_as_rejected_with_reason(self):
+        now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        signal = SimpleNamespace(topic="ferramentas de desenvolvimento", period_start=now, period_end=now)
+        collector = SimpleNamespace(collect=lambda _now: SimpleNamespace(signals=[signal], errors=[]))
+        repository = FakeRepository()
+        evaluation = SimpleNamespace(
+            approved_for_editorial=True, score=0.9, classification="sinal_emergente",
+            rationale="Sinal observado em fonte verificável.", limitations=[],
+            dimensions={"recencia": 0.9},
+        )
+        evidence = [{
+            "url": "https://example.org/fonte",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Documentação técnica extraída e verificada.",
+        }]
+        generated = {
+            "titulo": "Atualização técnica em ferramenta de desenvolvimento",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": "Texto curto sem desenvolvimento suficiente.",
+            "itens_visuais": [],
+            "categoria": "Radar Tech",
+            "classificacao": "sinal_emergente",
+            "justificativa_editorial": evaluation.rationale,
+            "fontes": ["https://example.org/fonte"],
+            "periodo_analisado": {},
+            "indicadores": {},
+            "limitacoes": [],
+        }
+        with (
+            patch.object(gerar_radar, "avaliar_tendencia", return_value=evaluation),
+            patch.object(gerar_radar, "_extrair_evidencias", return_value=evidence),
+            patch.object(gerar_radar, "_gerar_atualizacao", return_value=generated),
+            patch.object(gerar_radar.revisor, "revisar_artigo", return_value={
+                "conteudo_markdown": generated["descricao"],
+                "verificacao_factual": {"estado": "ok", "aprovada": True},
+            }),
+        ):
+            result = gerar_radar.executar_radar(
+                repository=repository, collector=collector, now=now, max_updates=1
+            )
+
+        self.assertEqual(result["atualizacoes_aprovadas"], 0)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
+        self.assertEqual(repository.saved_update.status, "rejeitado")
+        self.assertEqual(repository.saved_update.verificacao_factual["estado_editorial"], "reprovado")
+        self.assertIn("qualidade_editorial_reprovada", repository.saved_update.verificacao_factual["erro_editorial"])
+
     def test_item_visual_inconsistente_nao_invalida_conteudo_editorial(self):
         now = datetime(2026, 12, 15, tzinfo=timezone.utc)
         evaluation = SimpleNamespace(
@@ -119,11 +180,23 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             dimensions={"recencia": 0.9},
         )
         signal = SimpleNamespace(period_start=now, period_end=now)
-        evidence = [{"url": "https://example.org/fonte"}]
+        evidence = [{
+            "url": "https://example.org/fonte",
+            "fonte_extraida": True,
+            "conteudo_fonte": "A documentação técnica descreve o funcionamento e as alterações do projeto.",
+        }]
         response = {
-            "titulo": "Atualização do Radar",
-            "resumo": "Resumo baseado em fontes.",
-            "corpo_markdown": "O projeto Ferramenta X apresentou uma atualização técnica.",
+            "titulo": "Atualização do Radar sobre ferramenta técnica",
+            "resumo": "Acompanhamento de evidências técnicas recentes e suas limitações.",
+            "corpo_markdown": (
+                "O projeto Ferramenta X apresentou uma atualização técnica que merece acompanhamento. "
+                "A documentação disponível descreve mudanças no funcionamento, mas ainda não demonstra "
+                "adoção ampla nem crescimento contínuo.\n\n"
+                "O sinal deve ser interpretado com cautela. Novas coletas precisam verificar se outras "
+                "fontes independentes confirmam a evolução e se surgem métricas comparáveis ao longo do tempo. "
+                "Até que exista essa confirmação, a publicação deve descrever apenas o que foi observado, "
+                "explicar as limitações e evitar conclusões sobre popularidade ou adoção pelo mercado."
+            ),
             "itens_visuais": [{"nome": "Modelo Y inexistente no texto", "consulta": "Modelo Y"}],
         }
 
@@ -139,9 +212,9 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 evidence,
             )
 
-        self.assertEqual(article["titulo"], "Atualização do Radar")
+        self.assertEqual(article["titulo"], "Atualização do Radar sobre ferramenta técnica")
         self.assertEqual(article["itens_visuais"], [])
-        self.assertEqual(article["aviso_visual"], "item_visual_nao_mencionado_no_corpo")
+        self.assertEqual(article["aviso_visual"], "item_visual_invalido_ignorado")
 
 
     def test_item_visual_inconsistente_rejeita_apenas_a_pauta_e_continua_lote(self):
@@ -162,18 +235,22 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             limitations=[],
             dimensions={"recencia": 0.9},
         )
-        evidence = [{"url": "https://example.org/fonte", "conteudo_fonte": "Evidência verificável."}]
+        evidence = [{
+            "url": "https://example.org/fonte",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Evidência verificável sobre a alteração técnica observada.",
+        }]
         pauta_inconsistente = {
             "titulo": "Pauta inconsistente",
-            "resumo": "Resumo",
-            "descricao": "O corpo não menciona o Modelo Y.",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [],
-            "aviso_visual": "item_visual_nao_mencionado_no_corpo",
+            "aviso_visual": "item_visual_invalido_ignorado",
         }
         pauta_valida = {
             "titulo": "Pauta válida",
-            "resumo": "Resumo",
-            "descricao": "Conteúdo editorial válido.",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
             "categoria": "Radar Tech",
             "classificacao": "tendencia_identificada",
@@ -203,14 +280,18 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 max_updates=2,
             )
 
-        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
-        self.assertEqual(result["ids"], [42])
-        self.assertEqual(len(repository.saved_updates), 1)
-        self.assertEqual(repository.saved_update.topic, "pauta-valida")
+        self.assertEqual(result["atualizacoes_rejeitadas"], 0)
+        self.assertEqual(result["atualizacoes_aprovadas"], 2, result)
+        self.assertEqual(result["ids"], [42, 43])
+        self.assertEqual(len(repository.saved_updates), 2)
         self.assertEqual(
-            result["avisos_editoriais"],
-            [{"topico": "pauta-inconsistente", "motivo": "item_visual_nao_mencionado_no_corpo"}],
+            [update.topic for update in repository.saved_updates],
+            ["pauta-inconsistente", "pauta-valida"],
+        )
+        self.assertEqual(
+            result["avisos_imagens"],
+            [{"topico": "pauta-inconsistente", "motivo": "item_visual_invalido_ignorado"},
+             {"topico": "pauta-valida", "motivo": "quantidade_de_imagens_incompleta"}],
         )
 
 

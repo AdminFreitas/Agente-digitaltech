@@ -235,6 +235,25 @@ class ArtigoRepository:
             text("SELECT * FROM artigos WHERE slug = :slug"), {"slug": slug}
         ).fetchone()
 
+    def imagem_ja_utilizada(self, imagem_url: str) -> bool:
+        """Evita repetir a mesma capa entre artigos e notícias já armazenados."""
+        if not imagem_url:
+            return False
+        return bool(self.db.execute(text("""
+            SELECT 1 FROM artigos WHERE imagem_url = :url
+            UNION ALL
+            SELECT 1 FROM noticias WHERE imagem_url = :url
+            LIMIT 1
+        """), {"url": imagem_url}).first())
+
+    def listar_titulos_recentes(self, limite: int = 100) -> list[str]:
+        """Retorna títulos recentes para deduplicação editorial antes da geração."""
+        linhas = self.db.execute(
+            text("SELECT titulo FROM artigos ORDER BY criado_em DESC LIMIT :limite"),
+            {"limite": limite},
+        ).fetchall()
+        return [linha.titulo for linha in linhas]
+
     def listar_todos(self, limite: int = 50):
         return self.db.execute(
             text("""

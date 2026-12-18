@@ -1,9 +1,9 @@
 """
 pipeline/gerar_noticias.py — Orquestra o fluxo de NOTÍCIAS
 
-pesquisador (RSS) → EditorChefe (dedup + score, sem LLM) → editor
-(reescreve) → revisor → seo → extração de og:image → NoticiaRepository
-(tabela `noticias` + tabela `imagens`)
+pesquisador (RSS) → EditorChefe (dedup + score, sem LLM) → pesquisa de
+fontes → editor → revisão factual/editorial → validação de qualidade →
+registro de fontes → NoticiaRepository.
 
 Reaproveitado tanto pela API (app.py, endpoint POST /noticias/gerar)
 quanto por um script de linha de comando (bloco __main__ abaixo).
@@ -16,13 +16,8 @@ nesta máquina) nem durante o download da matéria original para extrair
 a imagem. Isso evita o erro "SSL connection has been closed
 unexpectedly" que o Neon dispara em conexões ociosas por tempo demais.
 
-Imagem: extraída da og:image da matéria original (nunca Unsplash/
-Pexels/IA genérica para notícias) e gravada em dois lugares pelo
-NoticiaRepository — tabela `imagens` (o que o site consulta pra
-renderizar) e colunas `imagem_*` de `noticias` (metadados de
-atribuição/auditoria). Se a extração falhar por qualquer motivo, a
-notícia é salva mesmo assim, só sem imagem — isso nunca bloqueia a
-publicação.
+Imagem: opcional. Não reutiliza fotografia de terceiros sem licença
+verificável; a notícia é salva e publicada sem imagem quando necessário.
 """
 
 import os
@@ -34,9 +29,10 @@ from agents import pesquisador, editor, revisor, seo
 from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
-from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
+from services.source_extractor import extrair_conteudo_fonte
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
+from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial
 
 
 class SemNoticiaNova(ValueError):
@@ -103,17 +99,14 @@ def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
 
 
 def _extrair_imagem_og(url_materia: str) -> dict | None:
+    """Não reutiliza imagens editoriais de terceiros sem licença verificável.
+
+    Notícias continuam publicáveis sem imagem. A URL da matéria original
+    não constitui, por si só, autorização para republicar sua fotografia.
     """
-    Baixa o HTML da matéria original e extrai a imagem de capa via meta
-    tag Open Graph (og:image). Retorna um dict pronto pra passar como
-    **kwargs pro NoticiaRepository.criar(), ou None se falhar/não
-    encontrar — NUNCA levanta exceção, pra não travar a geração da
-    notícia inteira por causa de uma imagem que não carregou.
-    """
-    resultado = extrair_og_image_segura(url_materia)
-    if not resultado:
-        print(f"[Pipeline] Nenhuma og:image segura encontrada em '{url_materia}'.")
-    return resultado or None
+    if url_materia:
+        print("[Imagem] Imagem da fonte jornalística não reutilizada: licença não verificável.")
+    return None
 
 
 def gerar_e_processar_noticia(
@@ -185,6 +178,25 @@ def gerar_e_processar_noticia(
             "fonte": item.fonte,
             **evidencia,
         }
+        evidencias = [evidencia]
+
+        # Quando o EditorChefe agrupou cobertura independente da mesma história,
+        # extrai essas URLs antes da redação para permitir confirmação cruzada.
+        for url_relacionada in getattr(item, "links_relacionados", [])[:3]:
+            url_relacionada = str(url_relacionada or "").strip()
+            if not url_relacionada or url_relacionada == item.link:
+                continue
+            extra = extrair_conteudo_fonte(url_relacionada)
+            if extra.get("fonte_extraida") and extra.get("conteudo_fonte"):
+                evidencias.append({
+                    "url": url_relacionada,
+                    "titulo": item.titulo,
+                    "resumo": item.resumo,
+                    "fonte": "Fonte relacionada",
+                    **extra,
+                })
+            else:
+                print(f"[Noticias] Fonte relacionada sem extração suficiente: {url_relacionada}")
 
         # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
         candidato_artigo = editor.gerar_noticia_base(
@@ -193,7 +205,7 @@ def gerar_e_processar_noticia(
                 "resumo": item.resumo,
                 "fonte": item.fonte,
                 "link": item.link,
-                "evidencias": [evidencia],
+                "evidencias": evidencias,
             },
             categoria=categoria,
         )
@@ -222,6 +234,19 @@ def gerar_e_processar_noticia(
         )
     if not verificacao.get("aprovada", False):
         raise RuntimeError("Notícia reprovada na verificação factual; armazenamento bloqueado")
+    qualidade = exigir_qualidade_editorial(
+        "noticia",
+        artigo.get("titulo", ""),
+        artigo.get("excerpt", ""),
+        artigo.get("conteudo_markdown", ""),
+        artigo.get("evidencias", []),
+    )
+    artigo["validacao_editorial"] = qualidade
+    print(f"[Editorial] Notícia aprovada: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    artigo["conteudo_markdown"] = anexar_fontes_consultadas(
+        artigo.get("conteudo_markdown", ""),
+        artigo.get("evidencias", []),
+    )
     artigo = seo.otimizar_seo(artigo)
 
     # Se o SEO devolver metadados em inglês, usa os campos editoriais

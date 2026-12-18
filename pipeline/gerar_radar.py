@@ -16,6 +16,7 @@ from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
+from editorial.quality_gate import exigir_qualidade_editorial
 
 
 def executar_radar(
@@ -55,12 +56,31 @@ def executar_radar(
         candidatos = []
         for topic, sinais in por_topico.items():
             historico = historicos.get(topic, [])
-            recente = repo.possui_atualizacao_recente(topic, agora - timedelta(days=1))
-            avaliacao = avaliar_tendencia(topic, sinais, historico, recente)
+            chaves_historicas = {
+                (item.get("source_type"), item.get("external_id") or item.get("source_url"))
+                for item in historico
+            }
+            sinais_novos = [
+                sinal for sinal in sinais
+                if (
+                    getattr(sinal, "source_type", "unknown"),
+                    getattr(sinal, "external_id", "") or getattr(sinal, "source_url", ""),
+                ) not in chaves_historicas
+            ]
+            if not sinais_novos:
+                resultado["topicos_sem_evidencia"] += 1
+                resultado.setdefault("avisos_editoriais", []).append({
+                    "topico": topic,
+                    "motivo": "nenhuma_evidencia_nova_desde_a_ultima_coleta",
+                })
+                continue
+            # A presença de evidências novas permite atualizar o registro
+            # vigente no mesmo dia; sem sinais novos, o tópico já foi bloqueado acima.
+            avaliacao = avaliar_tendencia(topic, sinais_novos, historico, False)
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
-            candidatos.append((avaliacao.score, topic, sinais, avaliacao))
+            candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
             evidencias = _extrair_evidencias(sinais)
@@ -77,24 +97,32 @@ def executar_radar(
                 })
                 continue
             if artigo.get("aviso_visual"):
-                resultado["atualizacoes_rejeitadas"] += 1
-                resultado.setdefault("avisos_editoriais", []).append({
+                resultado.setdefault("avisos_imagens", []).append({
                     "topico": topic,
                     "motivo": artigo["aviso_visual"],
                 })
-                continue
 
-            try:
-                imagens = buscar_imagens_radar(artigo["itens_visuais"])
-                if len(imagens) != len(artigo["itens_visuais"]):
-                    raise RadarImageError("quantidade_de_imagens_incompleta")
-            except RadarImageError as exc:
+            itens_visuais = artigo.get("itens_visuais") or []
+            if not itens_visuais:
                 imagens = []
                 resultado["atualizacoes_sem_imagem"] += 1
-                resultado.setdefault("avisos_imagens", []).append({
-                    "topico": topic,
-                    "motivo": str(exc),
-                })
+                if not artigo.get("aviso_visual"):
+                    resultado.setdefault("avisos_imagens", []).append({
+                        "topico": topic,
+                        "motivo": "nenhum_item_visual_especifico_disponivel",
+                    })
+            else:
+                try:
+                    imagens = buscar_imagens_radar(itens_visuais)
+                    if len(imagens) != len(itens_visuais):
+                        raise RadarImageError("quantidade_de_imagens_incompleta")
+                except RadarImageError as exc:
+                    imagens = []
+                    resultado["atualizacoes_sem_imagem"] += 1
+                    resultado.setdefault("avisos_imagens", []).append({
+                        "topico": topic,
+                        "motivo": str(exc),
+                    })
 
             imagem_pronta = (
                 bool(artigo.get("itens_visuais"))
@@ -118,23 +146,62 @@ def executar_radar(
 
             revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
             verificacao = revisado.get("verificacao_factual", {})
+            # O conteúdo efetivamente revisado é o que será validado e persistido.
+            artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
+            artigo["conteudo_markdown"] = (
+                revisado.get("conteudo_markdown")
+                or artigo.get("conteudo_markdown")
+                or artigo.get("descricao", "")
+            )
+            artigo["descricao"] = artigo["conteudo_markdown"]
+            artigo["evidencias"] = revisado.get("evidencias") or artigo.get("evidencias", [])
             artigo["verificacao_factual"] = verificacao
+
             if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
                 resultado["atualizacoes_rejeitadas"] += 1
                 artigo["status"] = "erro_verificacao" if verificacao.get("estado") != "ok" else "rejeitado"
-            else:
-                # Aprovação editorial e prontidão visual são estados distintos.
-                # O registro permanece aprovado editorialmente, mas o site
-                # filtra estado_visual=pendente_imagem e a fila social exige
-                # imagem específica antes de reservar uma publicação.
-                resultado["atualizacoes_aprovadas"] += 1
-                resultado["atualizacoes_editorialmente_aprovadas"] += 1
-                artigo["status"] = "aprovado"
                 artigo["verificacao_factual"] = {
                     **verificacao,
-                    "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
-                    "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
+                    "estado_editorial": "nao_avaliado",
                 }
+            else:
+                try:
+                    qualidade = exigir_qualidade_editorial(
+                        "radar",
+                        artigo.get("titulo", ""),
+                        artigo.get("resumo", ""),
+                        artigo.get("conteudo_markdown", ""),
+                        artigo.get("evidencias", []),
+                    )
+                except ValueError as erro_editorial:
+                    motivo = str(erro_editorial)
+                    resultado["atualizacoes_rejeitadas"] += 1
+                    resultado.setdefault("avisos_editoriais", []).append({
+                        "topico": topic,
+                        "motivo": motivo,
+                    })
+                    artigo["status"] = "rejeitado"
+                    artigo["justificativa_editorial"] = (
+                        f"Reprovado na validação editorial após revisão: {motivo}"
+                    )
+                    artigo["limitacoes"] = list(artigo.get("limitacoes") or []) + [motivo]
+                    artigo["verificacao_factual"] = {
+                        **verificacao,
+                        "estado_editorial": "reprovado",
+                        "erro_editorial": motivo,
+                    }
+                else:
+                    # Aprovação editorial e prontidão visual são estados distintos.
+                    resultado["atualizacoes_aprovadas"] += 1
+                    resultado["atualizacoes_editorialmente_aprovadas"] += 1
+                    artigo["status"] = "aprovado"
+                    artigo["verificacao_factual"] = {
+                        **verificacao,
+                        "estado_editorial": "aprovado",
+                        "qualidade_editorial": qualidade,
+                        "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
+                        "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
+                    }
 
             update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
             resultado["ids"].append(update_id)
@@ -195,12 +262,11 @@ Responda somente JSON válido com exatamente estas chaves:
   "corpo_markdown": "texto completo em Markdown",
   "itens_visuais": [{{"nome": "nome exato do produto ou assunto", "consulta": "consulta específica para localizar a imagem correspondente"}}]
 }}
-REGRA VISUAL OBRIGATÓRIA E EXCLUSIVA DO RADAR TECH:
-- Identifique todos os produtos, dispositivos ou modelos diferentes mencionados no corpo.
-- Inclua exatamente um item_visual para cada produto/modelo distinto. Se citar quatro modelos de celular, retorne quatro itens, um por modelo, com nome completo.
-- Se tratar de um único assunto sem listar produtos diferentes, retorne um único item visual representativo.
-- Não agrupe modelos diferentes, não repita produtos e não inclua item não citado no corpo.
-- O campo nome deve aparecer literalmente no corpo_markdown; a consulta deve buscar aquele produto específico, nunca uma imagem genérica da categoria.
+IMAGENS SÃO OPCIONAIS PARA A PUBLICAÇÃO NO SITE:
+- Quando houver produto, dispositivo ou modelo específico citado, pode sugerir um item visual correspondente.
+- Se não houver imagem específica adequada, retorne itens_visuais como lista vazia.
+- Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas para substituir uma imagem específica ausente.
+- A ausência de item visual nunca deve reduzir a qualidade textual nem impedir uma atualização aprovada editorialmente.
 Tema: {topic}
 Classificação: {avaliacao.classification}
 Justificativa: {avaliacao.rationale}
@@ -214,16 +280,18 @@ Evidências: {evidencias}
     corpo = str(dados.get("corpo_markdown") or "").strip()
     itens = dados.get("itens_visuais")
     aviso_visual = None
-    if not isinstance(itens, list) or not itens:
-        itens = []
+    itens_validos = []
+    if not isinstance(itens, list):
         aviso_visual = "itens_visuais_ausentes_ou_invalidos"
     else:
         for item in itens:
             nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
-            if not nome or nome.casefold() not in corpo.casefold():
-                itens = []
-                aviso_visual = "item_visual_nao_mencionado_no_corpo"
-                break
+            consulta = str(item.get("consulta") or "").strip() if isinstance(item, dict) else ""
+            if nome and consulta and nome.casefold() in corpo.casefold():
+                itens_validos.append({"nome": nome, "consulta": consulta})
+            else:
+                aviso_visual = "item_visual_invalido_ignorado"
+    itens = itens_validos
     if not titulo or not resumo or not corpo:
         raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
     return {

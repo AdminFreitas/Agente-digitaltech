@@ -32,8 +32,6 @@ class FakeDB:
         params = params or {}
         self.calls.append((query, dict(params)))
         if "SELECT ru.id" in query:
-            if not self.imagem_url:
-                return FakeResult(rows=[])
             return FakeResult(rows=[{
                 "id": 7,
                 "topic": "developer tools",
@@ -77,7 +75,7 @@ class RadarDistributionTests(unittest.TestCase):
         result = distribuir_radar(db=db, publishers=publishers)
 
         query = next(query for query, _ in db.calls if "SELECT ru.id" in query)
-        self.assertIn("estado_visual", query)
+        self.assertIn("verificacao_factual", query)
         self.assertIn("imagem_item_visual", query)
 
         for platform in publishers:
@@ -107,6 +105,8 @@ class RadarDistributionTests(unittest.TestCase):
         self.assertEqual(result["linkedin"], [])
         self.assertEqual(result["instagram"], [])
         self.assertEqual(result["facebook"], [])
+        self.assertEqual(len(result["ignorados_sem_imagem"]), 1)
+        self.assertIn("imagem_especifica_ausente", result["ignorados_sem_imagem"][0]["motivo"])
 
     def test_resultado_indeterminado_nao_fica_retentavel_automaticamente(self):
         db = FakeDB()

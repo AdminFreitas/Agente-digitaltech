@@ -36,15 +36,8 @@ def _pendentes(db, limite: int, radar_update_id: int | None = None) -> list[dict
         WHERE (:radar_update_id IS NULL OR ru.id = :radar_update_id)
           AND ru.status = 'aprovado'
           AND COALESCE(ru.verificacao_factual->>'estado', '') = 'ok'
-          AND COALESCE(ru.verificacao_factual->>'estado_visual', 'pronto') = 'pronto'
           AND COALESCE(ru.verificacao_factual->>'aprovada', 'false') = 'true'
           AND jsonb_array_length(COALESCE(ru.evidencias, '[]'::jsonb)) > 0
-          AND EXISTS (
-              SELECT 1
-              FROM jsonb_array_elements(COALESCE(ru.evidencias, '[]'::jsonb)) AS visual(e)
-              WHERE e->>'tipo' = 'imagem_item_visual'
-                AND NULLIF(e->>'imagem_url', '') IS NOT NULL
-          )
           AND EXISTS (
               SELECT 1
               FROM jsonb_array_elements_text(COALESCE(ru.fontes, '[]'::jsonb)) AS f(url)
@@ -82,6 +75,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
         "facebook": publicar_facebook,
     }
     resultado = {platform: [] for platform in PLATAFORMAS}
+    resultado["ignorados_sem_imagem"] = []
     try:
         for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
             correlation_id = uuid.uuid4().hex
@@ -89,6 +83,14 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
             for key in ("evidencias", "fontes", "indicadores"):
                 if isinstance(update.get(key), str):
                     update[key] = json.loads(update[key])
+
+            if not update.get("imagem_url"):
+                resultado["ignorados_sem_imagem"].append({
+                    "update_id": row["id"],
+                    "motivo": "imagem_especifica_ausente; distribuição social bloqueada",
+                })
+                print(f"[Radar Social] Atualização {row['id']} ignorada: imagem específica ausente.")
+                continue
 
             for platform in plataformas:
                 reserved = db.execute(text("""

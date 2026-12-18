@@ -1,0 +1,34 @@
+name: Auditoria histórica de conteúdo DigitalTech
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AUDIT_OUTPUT: auditoria-conteudo-publicado.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Auditar conteúdo publicado (somente leitura)
+        run: python -m scripts.auditar_conteudo_publicado
+      - name: Disponibilizar relatório
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-conteudo-publicado
+          path: auditoria-conteudo-publicado.json
+          if-no-files-found: error
+          retention-days: 14

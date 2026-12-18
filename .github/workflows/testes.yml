@@ -35,9 +35,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validar serviço WhatsApp
+      - name: Validar sintaxe do serviço WhatsApp
         run: |
-          npm install --prefix whatsapp-service
+          # node --check não executa imports; instalar dependências aqui
+          # só introduz falhas externas de registry sem validar mais código.
           node --check whatsapp-service/index.js
           node --check static/crm_omnichannel.js
 

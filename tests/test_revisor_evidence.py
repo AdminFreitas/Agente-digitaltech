@@ -42,10 +42,12 @@ class RevisorEvidenceTests(unittest.TestCase):
              patch.object(gerar_artigos.editor, "gerar_artigo_base", return_value=generated) as editor, \
              patch.object(gerar_artigos, "_sessao_curta", return_value=nullcontext(object())), \
              patch.object(gerar_artigos, "ArtigoRepository") as repo, \
+             patch.object(gerar_artigos, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 400, "fontes": 1}), \
              patch.object(gerar_artigos.revisor, "revisar_artigo", return_value=reviewed) as revisor, \
              patch.object(gerar_artigos, "buscar_imagem_capa", return_value=None), \
              patch.object(gerar_artigos.seo, "otimizar_seo", side_effect=lambda article, imagem: article), \
              patch.object(gerar_artigos.publisher, "salvar_artigo", return_value=7):
+            repo.return_value.listar_titulos_recentes.return_value = []
             repo.return_value.buscar_por_slug.return_value = None
             resultado = gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
 
