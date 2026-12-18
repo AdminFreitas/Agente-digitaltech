@@ -35,11 +35,13 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
         if sinal.source_type == "last30days":
             plataformas = sinal.metrics.get("sources", []) if isinstance(sinal.metrics, dict) else []
             if isinstance(plataformas, list):
-                fontes.update(
+                plataformas_validas = {
                     f"last30days:{plataforma.strip().lower()}"
                     for plataforma in plataformas
                     if isinstance(plataforma, str) and plataforma.strip()
-                )
+                }
+                fontes.update(plataformas_validas)
+                dominios_independentes.update(plataformas_validas)
             continue
         host = (urlparse(sinal.source_url).hostname or "").lower()
         if host.startswith("www."):
