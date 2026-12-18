@@ -330,7 +330,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
                 faltantes.append("pontos_chave")
             prompt = (
                 prompt
-                + "\\n\\nA resposta anterior não cumpriu o contrato JSON. "
+                + "\n\nA resposta anterior não cumpriu o contrato JSON. "
                 + "Gere novamente um único objeto JSON válido, sem Markdown, "
                 + "preenchendo obrigatoriamente os campos: "
                 + ", ".join(faltantes)
