@@ -180,7 +180,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             "resumo": "Resumo",
             "descricao": "O corpo não menciona o Modelo Y.",
             "itens_visuais": [],
-            "aviso_visual": "item_visual_nao_mencionado_no_corpo",
+            "aviso_visual": "item_visual_invalido_ignorado",
         }
         pauta_valida = {
             "titulo": "Pauta válida",
