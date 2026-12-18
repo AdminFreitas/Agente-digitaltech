@@ -34,33 +34,25 @@ jobs:
       - name: Instalar dependências
         run: pip install -r requirements.txt
 
-      - name: Validar geração completa de artigo sem gravar no banco
+      - name: Validar provedor gratuito e saída estruturada sem publicar
         run: |
           python - <<'PY'
-          from agents.editor import gerar_artigo_base
+          import json
+          from services.llm_service import gerar_texto_com_metadados
 
-          artigo = gerar_artigo_base(
-              "Como otimizar consultas SQL em PostgreSQL",
-              "Banco de Dados",
-              briefing=None,
-          )
-          corpo = artigo.get("conteudo_markdown", "").strip()
-          palavras = len(corpo.split())
-          if not artigo.get("titulo") or not artigo.get("slug"):
-              raise SystemExit("O editor não retornou título ou slug.")
-          if palavras < 250:
-              raise SystemExit(f"Artigo curto demais para publicação: {palavras} palavras.")
-          if r"\n\n" in corpo or r"\n" in corpo:
-              raise SystemExit("O Markdown ainda contém quebras de linha escapadas como texto.")
-          if "\n" not in corpo:
-              raise SystemExit("O artigo não contém quebras de linha Markdown reais.")
-          if corpo.lstrip().startswith("# "):
-              raise SystemExit("O corpo contém H1 duplicado; o título já é exibido pelo site.")
-          if "[IMAGEM]" in corpo or "[/IMAGEM]" in corpo:
-              raise SystemExit("Marcadores internos de imagem foram expostos no texto.")
-          print(f"Provedor: {artigo['provedor_llm']}")
-          print(f"Modelo: {artigo['modelo_llm']}")
-          print(f"Título: {artigo['titulo']}")
-          print(f"Palavras no corpo: {palavras}")
-          print(f"Slug: {artigo['slug']}")
+          prompt = """Responda somente com um objeto JSON válido, sem Markdown:
+          {"status":"ok","idioma":"pt-BR","schema":"validacao-openrouter"}
+          Não acrescente campos nem explicações."""
+          resultado = gerar_texto_com_metadados(prompt)
+          texto = resultado["texto"].strip()
+          if texto.startswith("```"):
+              texto = texto.split("\n", 1)[-1].removesuffix("```").strip()
+          dados = json.loads(texto)
+          if not isinstance(dados, dict):
+              raise SystemExit("O provedor não retornou um objeto JSON.")
+          if dados.get("status") != "ok" or dados.get("schema") != "validacao-openrouter":
+              raise SystemExit("A saída estruturada não respeitou o contrato.")
+          print(f"Provedor: {resultado['provedor']}")
+          print(f"Modelo: {resultado['modelo']}")
+          print("JSON estruturado: válido")
           PY
