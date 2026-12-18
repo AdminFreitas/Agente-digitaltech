@@ -50,6 +50,7 @@ jobs:
           node --check static/crm_finance_affiliate.js
           node --check static/crm_messaging.js
           node --check static/crm_google_tools.js
+          node --check static/crm_sales.js
 
       - name: Configurar Python
         uses: actions/setup-python@v5

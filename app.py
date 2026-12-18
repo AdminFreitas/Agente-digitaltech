@@ -24,6 +24,7 @@ from security.api_auth import validar_api_key
 from radar.repository import RadarRepository
 from messaging.router import router as messaging_router
 from messaging.omnichannel import router as omnichannel_router
+from crm_sales import router as sales_router
 
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
@@ -44,6 +45,7 @@ app = FastAPI(
 )
 app.include_router(messaging_router)
 app.include_router(omnichannel_router)
+app.include_router(sales_router)
 
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
@@ -568,7 +570,11 @@ def management_overview(db: Session = Depends(get_db)):
           (SELECT COUNT(*) FROM crm_conversations) AS conversas,
           (SELECT COUNT(*) FROM crm_messages) AS mensagens,
           (SELECT COUNT(*) FROM crm_email_campaigns) AS campanhas_email,
-          (SELECT COUNT(*) FROM crm_whatsapp_campaigns) AS campanhas_whatsapp
+          (SELECT COUNT(*) FROM crm_whatsapp_campaigns) AS campanhas_whatsapp,
+          (SELECT COUNT(*) FROM crm_companies) AS empresas,
+          (SELECT COUNT(*) FROM crm_opportunities) AS oportunidades,
+          (SELECT COUNT(*) FROM crm_opportunities WHERE status='open') AS oportunidades_abertas,
+          (SELECT COUNT(*) FROM crm_sales_tasks WHERE status='open') AS tarefas_comerciais_abertas
     """)).mappings().one()
     return dict(row)
 
