@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      DATABASE_URL: \${{ secrets.DATABASE_URL }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AUDIT_OUTPUT: auditoria-conteudo-publicado.json
     steps:
       - uses: actions/checkout@v4
