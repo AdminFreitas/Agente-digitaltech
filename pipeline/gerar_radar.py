@@ -74,9 +74,9 @@ def executar_radar(
                     "motivo": "nenhuma_evidencia_nova_desde_a_ultima_coleta",
                 })
                 continue
-            recente = repo.possui_atualizacao_recente(topic, agora - timedelta(days=1))
-            # Uma nova evidência relevante permite atualizar o registro no mesmo dia.
-            avaliacao = avaliar_tendencia(topic, sinais_novos, historico, recente and not sinais_novos)
+            # A presença de evidências novas permite atualizar o registro
+            # vigente no mesmo dia; sem sinais novos, o tópico já foi bloqueado acima.
+            avaliacao = avaliar_tendencia(topic, sinais_novos, historico, False)
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
