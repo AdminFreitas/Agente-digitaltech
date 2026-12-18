@@ -119,11 +119,21 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             dimensions={"recencia": 0.9},
         )
         signal = SimpleNamespace(period_start=now, period_end=now)
-        evidence = [{"url": "https://example.org/fonte"}]
+        evidence = [{
+            "url": "https://example.org/fonte",
+            "fonte_extraida": True,
+            "conteudo_fonte": "A documentação técnica descreve o funcionamento e as alterações do projeto.",
+        }]
         response = {
-            "titulo": "Atualização do Radar",
-            "resumo": "Resumo baseado em fontes.",
-            "corpo_markdown": "O projeto Ferramenta X apresentou uma atualização técnica.",
+            "titulo": "Atualização do Radar sobre ferramenta técnica",
+            "resumo": "Acompanhamento de evidências técnicas recentes e suas limitações.",
+            "corpo_markdown": (
+                "O projeto Ferramenta X apresentou uma atualização técnica que merece acompanhamento. "
+                "A documentação disponível descreve mudanças no funcionamento, mas ainda não demonstra "
+                "adoção ampla nem crescimento contínuo.\n\n"
+                "O sinal deve ser interpretado com cautela. Novas coletas precisam verificar se outras "
+                "fontes independentes confirmam a evolução e se surgem métricas comparáveis ao longo do tempo."
+            ),
             "itens_visuais": [{"nome": "Modelo Y inexistente no texto", "consulta": "Modelo Y"}],
         }
 
@@ -141,7 +151,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
 
         self.assertEqual(article["titulo"], "Atualização do Radar")
         self.assertEqual(article["itens_visuais"], [])
-        self.assertEqual(article["aviso_visual"], "item_visual_nao_mencionado_no_corpo")
+        self.assertEqual(article["aviso_visual"], "item_visual_invalido_ignorado")
 
 
     def test_item_visual_inconsistente_rejeita_apenas_a_pauta_e_continua_lote(self):
