@@ -108,7 +108,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
-        self.assertEqual(result["atualizacoes_rejeitadas"], 0)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 0, result)
         self.assertEqual(result["ids"], [42])
         self.assertIsNotNone(repository.saved_update)
         self.assertEqual(repository.saved_update.categoria, "Radar Tech")
@@ -281,7 +281,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             )
 
         self.assertEqual(result["atualizacoes_rejeitadas"], 0)
-        self.assertEqual(result["atualizacoes_aprovadas"], 2)
+        self.assertEqual(result["atualizacoes_aprovadas"], 2, result)
         self.assertEqual(result["ids"], [42, 43])
         self.assertEqual(len(repository.saved_updates), 2)
         self.assertEqual(
