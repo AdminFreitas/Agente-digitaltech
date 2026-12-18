@@ -130,7 +130,7 @@ class RadarTests(unittest.TestCase):
         ):
             result = executar_radar(repository=repo, collector=FakeCollector([signal_a, signal_b]))
 
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
         self.assertIn("sem histórico comparável", repo.updates[0].limitacoes)
         self.assertEqual(repo.updates[0].status, "aprovado")
@@ -167,7 +167,7 @@ class RadarTests(unittest.TestCase):
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
 
     def test_missing_specific_image_does_not_block_approved_blog_update(self):
@@ -199,7 +199,7 @@ class RadarTests(unittest.TestCase):
         ):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
 
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
         self.assertEqual(repo.updates[0].status, "aprovado")
         self.assertFalse(any(e.get("tipo") == "imagem_item_visual" for e in repo.updates[0].evidencias))
@@ -253,7 +253,7 @@ class RadarTests(unittest.TestCase):
         ):
             result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
 
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
         self.assertIn(descricao, prompts[0])
         self.assertEqual(repo.updates[0].descricao, descricao)
