@@ -397,7 +397,19 @@ def buscar_imagem_capa(
             print(f"[Imagem] Sem correspondência licenciada para '{consulta}': {erro}")
             continue
         licenca = imagem.get("imagem_licenca") or "licença aberta não identificada"
-        licenca_url = imagem.get("imagem_licenca_url") or "https://creativecommons.org/licenses/"
+        licenca_url = imagem.get("imagem_licenca_url") or ""
+        autor = str(imagem.get("imagem_autor") or "").strip()
+        credito = str(imagem.get("imagem_credito_url") or "").strip()
+        licenca_normalizada = str(licenca).casefold()
+        sem_atribuicao_obrigatoria = any(
+            marcador in licenca_normalizada for marcador in ("cc0", "pdm", "public domain", "domínio público")
+        )
+        if not credito or (not autor and not sem_atribuicao_obrigatoria):
+            print(f"[Imagem] Resultado sem atribuição verificável para '{consulta}'; descartado.")
+            continue
+        if not licenca_url:
+            print(f"[Imagem] Resultado sem URL da licença para '{consulta}'; descartado.")
+            continue
         return {
             "imagem_url": imagem["imagem_url"],
             "imagem_fonte": (
@@ -406,8 +418,8 @@ def buscar_imagem_capa(
             ),
             "imagem_query": consulta,
             "imagem_alt": imagem.get("imagem_alt") or titulo,
-            "imagem_autor": imagem.get("imagem_autor") or "Autor não informado",
-            "imagem_link": imagem.get("imagem_credito_url") or "https://openverse.org/",
+            "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
+            "imagem_link": credito,
         }
     print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'. Publicação seguirá sem imagem.")
     return None
