@@ -151,7 +151,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 evidence,
             )
 
-        self.assertEqual(article["titulo"], "Atualização do Radar")
+        self.assertEqual(article["titulo"], "Atualização do Radar sobre ferramenta técnica")
         self.assertEqual(article["itens_visuais"], [])
         self.assertEqual(article["aviso_visual"], "item_visual_invalido_ignorado")
 
@@ -215,14 +215,18 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 max_updates=2,
             )
 
-        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
-        self.assertEqual(result["ids"], [42])
-        self.assertEqual(len(repository.saved_updates), 1)
-        self.assertEqual(repository.saved_update.topic, "pauta-valida")
+        self.assertEqual(result["atualizacoes_rejeitadas"], 0)
+        self.assertEqual(result["atualizacoes_aprovadas"], 2)
+        self.assertEqual(result["ids"], [42, 43])
+        self.assertEqual(len(repository.saved_updates), 2)
         self.assertEqual(
-            result["avisos_editoriais"],
-            [{"topico": "pauta-inconsistente", "motivo": "item_visual_nao_mencionado_no_corpo"}],
+            [update.topic for update in repository.saved_updates],
+            ["pauta-inconsistente", "pauta-valida"],
+        )
+        self.assertEqual(
+            result["avisos_imagens"],
+            [{"topico": "pauta-inconsistente", "motivo": "item_visual_invalido_ignorado"},
+             {"topico": "pauta-valida", "motivo": "quantidade_de_imagens_incompleta"}],
         )
 
 
