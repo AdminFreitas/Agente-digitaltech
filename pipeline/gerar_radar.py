@@ -146,23 +146,62 @@ def executar_radar(
 
             revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
             verificacao = revisado.get("verificacao_factual", {})
+            # O conteúdo efetivamente revisado é o que será validado e persistido.
+            artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
+            artigo["conteudo_markdown"] = (
+                revisado.get("conteudo_markdown")
+                or artigo.get("conteudo_markdown")
+                or artigo.get("descricao", "")
+            )
+            artigo["descricao"] = artigo["conteudo_markdown"]
+            artigo["evidencias"] = revisado.get("evidencias") or artigo.get("evidencias", [])
             artigo["verificacao_factual"] = verificacao
+
             if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
                 resultado["atualizacoes_rejeitadas"] += 1
                 artigo["status"] = "erro_verificacao" if verificacao.get("estado") != "ok" else "rejeitado"
-            else:
-                # Aprovação editorial e prontidão visual são estados distintos.
-                # O registro permanece aprovado editorialmente, mas o site
-                # filtra estado_visual=pendente_imagem e a fila social exige
-                # imagem específica antes de reservar uma publicação.
-                resultado["atualizacoes_aprovadas"] += 1
-                resultado["atualizacoes_editorialmente_aprovadas"] += 1
-                artigo["status"] = "aprovado"
                 artigo["verificacao_factual"] = {
                     **verificacao,
-                    "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
-                    "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
+                    "estado_editorial": "nao_avaliado",
                 }
+            else:
+                try:
+                    qualidade = exigir_qualidade_editorial(
+                        "radar",
+                        artigo.get("titulo", ""),
+                        artigo.get("resumo", ""),
+                        artigo.get("conteudo_markdown", ""),
+                        artigo.get("evidencias", []),
+                    )
+                except ValueError as erro_editorial:
+                    motivo = str(erro_editorial)
+                    resultado["atualizacoes_rejeitadas"] += 1
+                    resultado.setdefault("avisos_editoriais", []).append({
+                        "topico": topic,
+                        "motivo": motivo,
+                    })
+                    artigo["status"] = "rejeitado"
+                    artigo["justificativa_editorial"] = (
+                        f"Reprovado na validação editorial após revisão: {motivo}"
+                    )
+                    artigo["limitacoes"] = list(artigo.get("limitacoes") or []) + [motivo]
+                    artigo["verificacao_factual"] = {
+                        **verificacao,
+                        "estado_editorial": "reprovado",
+                        "erro_editorial": motivo,
+                    }
+                else:
+                    # Aprovação editorial e prontidão visual são estados distintos.
+                    resultado["atualizacoes_aprovadas"] += 1
+                    resultado["atualizacoes_editorialmente_aprovadas"] += 1
+                    artigo["status"] = "aprovado"
+                    artigo["verificacao_factual"] = {
+                        **verificacao,
+                        "estado_editorial": "aprovado",
+                        "qualidade_editorial": qualidade,
+                        "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
+                        "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
+                    }
 
             update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
             resultado["ids"].append(update_id)
@@ -255,16 +294,12 @@ Evidências: {evidencias}
     itens = itens_validos
     if not titulo or not resumo or not corpo:
         raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
-    qualidade = exigir_qualidade_editorial(
-        "radar", titulo, resumo, corpo, evidencias
-    )
     return {
         "titulo": titulo,
         "resumo": resumo[:120],
         "descricao": corpo,
         "itens_visuais": itens,
         "aviso_visual": aviso_visual,
-        "validacao_editorial": qualidade,
         "categoria": "Radar Tech",
         "classificacao": avaliacao.classification,
         "justificativa_editorial": avaliacao.rationale,
