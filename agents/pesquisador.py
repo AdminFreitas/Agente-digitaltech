@@ -303,7 +303,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     briefing = BriefingEvergreen(tema=tema, categoria=categoria)
     texto_resposta = ""
     provedores_excluidos: set[str] = set()
-    for tentativa in range(2):
+    for tentativa in range(3):
         try:
             resultado_llm = gerar_texto_com_metadados(
                 prompt,
@@ -325,7 +325,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
         )
         if essenciais_ok:
             break
-        if tentativa == 0:
+        if tentativa < 2:
             provedores_excluidos.add(str(resultado_llm.get("provedor") or "").lower())
             faltantes = []
             if not briefing.pergunta_principal:
