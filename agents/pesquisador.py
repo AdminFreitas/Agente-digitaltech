@@ -545,7 +545,7 @@ def _parsear_briefing(texto: str) -> BriefingEvergreen:
         try:
             dados = json.loads(json_str)
             return _preencher_briefing_do_dict(dados)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
             pass
 
     # Fallback: parser de texto simples (compatibilidade legada)
@@ -569,7 +569,7 @@ def _extrair_json(texto: str) -> str | None:
         if dentro_string:
             if escapado:
                 escapado = False
-            elif caractere == "\\\\":
+            elif caractere == "\\":
                 escapado = True
             elif caractere == '"':
                 dentro_string = False
