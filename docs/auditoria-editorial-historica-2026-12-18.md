@@ -27,6 +27,7 @@
 | Imagens sem origem registrada | 138 |
 | Imagens sem autor ou atribuição | 1 |
 | Imagens sem link de crédito | 1 |
+| Imagens com licença registrada | 0 de 139 |
 
 Foram encontrados dois artigos publicados com o mesmo título: **“Autenticação Multifator em Clusters Kubernetes”**, IDs 75 e 124.
 
@@ -41,11 +42,12 @@ Uma imagem de capa foi reutilizada entre os artigos 8 e 9.
 | Sem URL da fonte original registrada | 1 |
 | Com imagem | 349 |
 | Imagens sem autor/atribuição identificável | 348 |
+| Imagens com licença registrada | 0 de 349 |
 | Com seção explícita "Fontes consultadas" | 0 de 356 |
 
 Foram encontrados dois registros publicados com o mesmo título: **“Airbound capta US$ 37 milhões para drones de entrega”**, IDs 72 e 73.
 
-As 349 imagens estão distribuídas em 297 URLs distintas: **52 ocorrências de reutilização**, em 43 grupos de URLs repetidas. Muitas imagens são og:image de páginas jornalísticas, sem identificação do fotógrafo ou licença de republicação no banco.
+As 349 imagens estão distribuídas em 297 URLs distintas: **52 ocorrências de reutilização**, em 43 grupos de URLs repetidas. Nenhuma das 349 imagens possui licença registrada no banco. Muitas são og:image de páginas jornalísticas, sem identificação do fotógrafo ou licença de republicação.
 
 ## Radar Tech
 
