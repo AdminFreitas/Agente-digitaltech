@@ -38,7 +38,7 @@ def auditar_texto(tipo: str, registro: dict) -> dict:
     paragrafos = _paragrafos(corpo)
     secoes = len(re.findall(r"(?m)^##\s+\S", corpo))
     secao_fontes = re.search(
-        r"(?ims)^##[[:space:]]+fontes consultadas[[:space:]]*\n(.*?)(?=^##[[:space:]]|\Z)",
+        r"(?ims)^##\s+fontes consultadas\s*\n(.*?)(?=^##\s|\Z)",
         corpo,
     )
     links = _links(secao_fontes.group(1)) if secao_fontes else []
