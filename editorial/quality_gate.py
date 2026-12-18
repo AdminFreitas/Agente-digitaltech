@@ -26,7 +26,7 @@ def similaridade_assunto(a: str, b: str) -> float:
     return max(jaccard, cobertura * 0.90, sequencia * 0.85)
 
 
-def encontrar_pauta_repetida(tema: str, titulos_existentes: list[str], limite: float = 0.72) -> str | None:
+def encontrar_pauta_repetida(tema: str, titulos_existentes: list[str], limite: float = 0.68) -> str | None:
     """Retorna o título semelhante mais próximo; não usa LLM nem cria conteúdo."""
     tema_tokens = _tokens(tema)
     if len(tema_tokens) < 3:
@@ -66,11 +66,13 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
     tipo = tipo.lower().strip()
     texto = _texto_sem_codigo(corpo)
     palavras = re.findall(r"\b[\wÀ-ÿ'-]+\b", texto)
-    paragrafos = [
-        p.strip() for p in re.split(r"\n\s*\n", texto)
-        if len(re.findall(r"\b[\wÀ-ÿ'-]+\b", p)) >= 18
-        and not p.strip().startswith("#")
-    ]
+    paragrafos = []
+    for bloco in re.split(r"\n\s*\n", texto):
+        # Remove cabeçalhos sem descartar o texto que eventualmente esteja
+        # no mesmo bloco (Markdown válido não exige linha em branco após H2).
+        paragrafo = re.sub(r"(?m)^\s*#{1,6}\s+.*$", "", bloco).strip()
+        if len(re.findall(r"\b[\wÀ-ÿ'-]+\b", paragrafo)) >= 18:
+            paragrafos.append(paragrafo)
     secoes = len(re.findall(r"(?m)^##?\s+\S", corpo or ""))
     fontes, dominios = _fontes_validas(evidencias)
     normalizados = [_normalizar(p) for p in paragrafos]
