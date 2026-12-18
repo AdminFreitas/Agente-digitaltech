@@ -302,9 +302,14 @@ Evidências: {evidencias}
 """
     dados = None
     erros_formato = []
+    provedores_excluidos: set[str] = set()
     for tentativa in range(2):
-        resultado = gerar_texto_com_metadados(prompt)
+        resultado = None
         try:
+            resultado = gerar_texto_com_metadados(
+                prompt,
+                provedores_excluidos=provedores_excluidos,
+            )
             candidato = _extrair_json_resposta(resultado["texto"])
             titulo_teste = str(candidato.get("titulo") or "").strip()
             resumo_teste = str(candidato.get("resumo") or "").strip()
@@ -315,6 +320,8 @@ Evidências: {evidencias}
             break
         except (ValueError, json.JSONDecodeError) as exc:
             erros_formato.append(str(exc))
+            if resultado and resultado.get("provedor"):
+                provedores_excluidos.add(str(resultado["provedor"]).lower())
             if tentativa == 0:
                 prompt += (
                     "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
