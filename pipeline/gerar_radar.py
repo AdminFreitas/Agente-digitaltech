@@ -106,10 +106,11 @@ def executar_radar(
             if not itens_visuais:
                 imagens = []
                 resultado["atualizacoes_sem_imagem"] += 1
-                resultado.setdefault("avisos_imagens", []).append({
-                    "topico": topic,
-                    "motivo": "nenhum_item_visual_especifico_disponivel",
-                })
+                if not artigo.get("aviso_visual"):
+                    resultado.setdefault("avisos_imagens", []).append({
+                        "topico": topic,
+                        "motivo": "nenhum_item_visual_especifico_disponivel",
+                    })
             else:
                 try:
                     imagens = buscar_imagens_radar(itens_visuais)
