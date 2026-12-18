@@ -2,6 +2,7 @@ import unittest
 
 from editorial.quality_gate import (
     avaliar_qualidade_editorial,
+    anexar_fontes_consultadas,
     encontrar_pauta_repetida,
     exigir_qualidade_editorial,
 )
@@ -58,6 +59,39 @@ Defina critérios objetivos antes de comparar alternativas. Verifique se o proce
             [titulo],
         )
         self.assertEqual(encontrada, titulo)
+
+    def test_registra_apenas_fontes_extraidas_no_conteudo(self):
+        body = "Texto editorial original."
+        evidencias = [
+            {
+                "url": "https://docs.example.test/guide",
+                "titulo_fonte": "Documentação técnica",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Conteúdo efetivamente extraído.",
+            },
+            {
+                "url": "https://docs.example.test/guide",
+                "titulo_fonte": "Documentação duplicada",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Mesmo conteúdo.",
+            },
+            {
+                "url": "https://inventada.example.test",
+                "fonte_extraida": False,
+                "conteudo_fonte": "",
+            },
+        ]
+        result = anexar_fontes_consultadas(body, evidencias)
+        self.assertIn("## Fontes consultadas", result)
+        self.assertIn("[Documentação técnica](https://docs.example.test/guide)", result)
+        self.assertEqual(result.count("https://docs.example.test/guide"), 1)
+        self.assertNotIn("inventada.example.test", result)
+
+    def test_nao_cria_secao_de_fontes_sem_evidencias_validas(self):
+        self.assertEqual(
+            anexar_fontes_consultadas("Texto sem fonte.", []),
+            "Texto sem fonte.",
+        )
 
     def test_pautas_diferentes_nao_sao_bloqueadas(self):
         self.assertIsNone(encontrar_pauta_repetida(
