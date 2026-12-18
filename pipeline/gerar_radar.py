@@ -303,7 +303,7 @@ Evidências: {evidencias}
     dados = None
     erros_formato = []
     provedores_excluidos: set[str] = set()
-    for tentativa in range(2):
+    for tentativa in range(3):
         resultado = None
         try:
             resultado = gerar_texto_com_metadados(
@@ -322,7 +322,7 @@ Evidências: {evidencias}
             erros_formato.append(str(exc))
             if resultado and resultado.get("provedor"):
                 provedores_excluidos.add(str(resultado["provedor"]).lower())
-            if tentativa == 0:
+            if tentativa < 2:
                 prompt += (
                     "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
                     "Retorne novamente um único objeto JSON válido com titulo, resumo, "
