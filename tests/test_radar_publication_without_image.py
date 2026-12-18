@@ -132,7 +132,9 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "A documentação disponível descreve mudanças no funcionamento, mas ainda não demonstra "
                 "adoção ampla nem crescimento contínuo.\n\n"
                 "O sinal deve ser interpretado com cautela. Novas coletas precisam verificar se outras "
-                "fontes independentes confirmam a evolução e se surgem métricas comparáveis ao longo do tempo."
+                "fontes independentes confirmam a evolução e se surgem métricas comparáveis ao longo do tempo. "
+                "Até que exista essa confirmação, a publicação deve descrever apenas o que foi observado, "
+                "explicar as limitações e evitar conclusões sobre popularidade ou adoção pelo mercado."
             ),
             "itens_visuais": [{"nome": "Modelo Y inexistente no texto", "consulta": "Modelo Y"}],
         }
