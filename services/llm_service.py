@@ -696,9 +696,17 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
 
 
-def gerar_texto_com_metadados(prompt: str, tentativas_por_provedor: int = 2) -> dict:
+def gerar_texto_com_metadados(
+    prompt: str,
+    tentativas_por_provedor: int = 2,
+    provedores_excluidos: set[str] | None = None,
+) -> dict:
     erros = []
-    for nome, funcao in PROVEDORES:
+    excluidos = {str(nome).strip().lower() for nome in (provedores_excluidos or set())}
+    cadeia = [(nome, funcao) for nome, funcao in PROVEDORES if nome.lower() not in excluidos]
+    if not cadeia:
+        raise RuntimeError("Nenhum provedor de IA disponível após exclusões de recuperação.")
+    for nome, funcao in cadeia:
         for tentativa in range(1, tentativas_por_provedor + 1):
             try:
                 print(f"[LLM] (gerar_texto_com_metadados) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
