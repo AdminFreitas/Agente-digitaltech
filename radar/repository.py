@@ -59,6 +59,52 @@ class RadarRepository:
         """), {"topic": topic, "desde": desde}).first())
 
     def salvar_atualizacao(self, update: RadarUpdate) -> int:
+        """Insere a primeira atualização do tópico e atualiza o mesmo registro nas coletas seguintes.
+
+        O histórico de sinais continua em radar_signals; radar_updates representa
+        a versão editorial vigente de cada tópico, evitando páginas duplicadas.
+        """
+        params = {
+            "topic": update.topic, "title": update.title, "resumo": update.resumo,
+            "descricao": update.descricao, "categoria": update.categoria,
+            "classificacao": update.classificacao,
+            "justificativa_editorial": update.justificativa_editorial,
+            "evidencias": json.dumps(update.evidencias, ensure_ascii=False),
+            "fontes": json.dumps(update.fontes, ensure_ascii=False),
+            "data_atualizacao": update.data_atualizacao,
+            "periodo_analisado": json.dumps(update.periodo_analisado, ensure_ascii=False),
+            "indicadores": json.dumps(update.indicadores, ensure_ascii=False),
+            "limitacoes": json.dumps(update.limitacoes, ensure_ascii=False),
+            "verificacao_factual": json.dumps(update.verificacao_factual, ensure_ascii=False),
+            "status": update.status,
+        }
+        atualizado = self.db.execute(text("""
+            UPDATE radar_updates
+            SET title = :title,
+                resumo = :resumo,
+                descricao = :descricao,
+                categoria = :categoria,
+                classificacao = :classificacao,
+                justificativa_editorial = :justificativa_editorial,
+                evidencias = CAST(:evidencias AS JSONB),
+                fontes = CAST(:fontes AS JSONB),
+                data_atualizacao = :data_atualizacao,
+                periodo_analisado = CAST(:periodo_analisado AS JSONB),
+                indicadores = CAST(:indicadores AS JSONB),
+                limitacoes = CAST(:limitacoes AS JSONB),
+                verificacao_factual = CAST(:verificacao_factual AS JSONB),
+                status = :status
+            WHERE id = (
+                SELECT id FROM radar_updates
+                WHERE topic = :topic
+                ORDER BY data_atualizacao DESC, id DESC
+                LIMIT 1
+            )
+            RETURNING id
+        """), params).first()
+        if atualizado:
+            return int(atualizado[0])
+
         row = self.db.execute(text("""
             INSERT INTO radar_updates
               (topic, title, resumo, descricao, categoria, classificacao,
@@ -72,20 +118,7 @@ class RadarRepository:
                     CAST(:indicadores AS JSONB), CAST(:limitacoes AS JSONB),
                     CAST(:verificacao_factual AS JSONB), :status)
             RETURNING id
-        """), {
-            "topic": update.topic, "title": update.title, "resumo": update.resumo,
-            "descricao": update.descricao, "categoria": update.categoria,
-            "classificacao": update.classificacao,
-            "justificativa_editorial": update.justificativa_editorial,
-            "evidencias": json.dumps(update.evidencias, ensure_ascii=False),
-            "fontes": json.dumps(update.fontes, ensure_ascii=False),
-            "data_atualizacao": update.data_atualizacao,
-            "periodo_analisado": json.dumps(update.periodo_analisado, ensure_ascii=False),
-            "indicadores": json.dumps(update.indicadores, ensure_ascii=False),
-            "limitacoes": json.dumps(update.limitacoes, ensure_ascii=False),
-            "verificacao_factual": json.dumps(update.verificacao_factual, ensure_ascii=False),
-            "status": update.status,
-        })
+        """), params)
         return int(row.scalar_one())
 
     def commit(self) -> None:
