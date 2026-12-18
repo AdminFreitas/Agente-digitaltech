@@ -1,9 +1,9 @@
 """
 pipeline/gerar_noticias.py — Orquestra o fluxo de NOTÍCIAS
 
-pesquisador (RSS) → EditorChefe (dedup + score, sem LLM) → editor
-(reescreve) → revisor → seo → extração de og:image → NoticiaRepository
-(tabela `noticias` + tabela `imagens`)
+pesquisador (RSS) → EditorChefe (dedup + score, sem LLM) → pesquisa de
+fontes → editor → revisão factual/editorial → validação de qualidade →
+registro de fontes → NoticiaRepository.
 
 Reaproveitado tanto pela API (app.py, endpoint POST /noticias/gerar)
 quanto por um script de linha de comando (bloco __main__ abaixo).
@@ -16,13 +16,8 @@ nesta máquina) nem durante o download da matéria original para extrair
 a imagem. Isso evita o erro "SSL connection has been closed
 unexpectedly" que o Neon dispara em conexões ociosas por tempo demais.
 
-Imagem: extraída da og:image da matéria original (nunca Unsplash/
-Pexels/IA genérica para notícias) e gravada em dois lugares pelo
-NoticiaRepository — tabela `imagens` (o que o site consulta pra
-renderizar) e colunas `imagem_*` de `noticias` (metadados de
-atribuição/auditoria). Se a extração falhar por qualquer motivo, a
-notícia é salva mesmo assim, só sem imagem — isso nunca bloqueia a
-publicação.
+Imagem: opcional. Não reutiliza fotografia de terceiros sem licença
+verificável; a notícia é salva e publicada sem imagem quando necessário.
 """
 
 import os
