@@ -1,5 +1,6 @@
 """Smoke tests de integração real com fontes públicas; sem credenciais e sem escrita."""
 
+import os
 import unittest
 
 import feedparser
@@ -8,6 +9,7 @@ import requests
 from agents.pesquisador import FEEDS_NOTICIAS_TECH
 
 
+@unittest.skipUnless(os.getenv("RUN_LIVE_SOURCE_TESTS") == "1", "Integrações externas são executadas em etapa separada.")
 class LiveSourceConnectivityTests(unittest.TestCase):
     def test_google_news_rss_returns_results_for_article_failure_topic(self):
         from urllib.parse import quote_plus
@@ -52,6 +54,7 @@ class LiveSourceConnectivityTests(unittest.TestCase):
         )
         item_response.raise_for_status()
         item = item_response.json()
+        self.assertIsInstance(item, dict, "Hacker News não retornou um objeto de história.")
         self.assertEqual(item.get("type"), "story")
         self.assertTrue(item.get("title"))
 

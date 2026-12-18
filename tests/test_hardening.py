@@ -93,11 +93,11 @@ class HardeningTests(unittest.TestCase):
     def test_openrouter_uses_free_router_and_safe_token_limit(self):
         from services.llm_service import OPENROUTER_MODEL, OPENROUTER_MAX_TOKENS
 
-        self.assertEqual(OPENROUTER_MODEL, "baidu/ernie-5.5-flash-preview:free")
+        self.assertEqual(OPENROUTER_MODEL, "nvidia/nemotron-3.5-lightning:free")
         self.assertGreaterEqual(OPENROUTER_MAX_TOKENS, 256)
         self.assertLessEqual(OPENROUTER_MAX_TOKENS, 2000)
         from services.llm_service import OPENROUTER_FALLBACK_MODELS
-        self.assertIn("nvidia/nemotron-3.5-lightning:free", OPENROUTER_FALLBACK_MODELS)
+        self.assertNotIn("nvidia/nemotron-3.5-lightning:free", OPENROUTER_FALLBACK_MODELS)
         self.assertIn("google/gemma-4-26b-a4b-it:free", OPENROUTER_FALLBACK_MODELS)
 
     def test_openrouter_disables_reasoning_and_extracts_text(self):
@@ -110,7 +110,7 @@ class HardeningTests(unittest.TestCase):
 
             def json(self):
                 return {
-                    "model": "baidu/ernie-5.5-flash-preview:free",
+                    "model": "nvidia/nemotron-3.5-lightning:free",
                     "choices": [{"message": {"content": "Resposta de teste"}}],
                 }
 
@@ -119,7 +119,7 @@ class HardeningTests(unittest.TestCase):
 
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["reasoning"], {"effort": "none", "exclude": True})
-        self.assertEqual(payload["model"], "baidu/ernie-5.5-flash-preview:free")
+        self.assertEqual(payload["model"], "nvidia/nemotron-3.5-lightning:free")
 
     def test_openrouter_falls_back_after_upstream_429(self):
         from unittest.mock import patch
@@ -132,7 +132,7 @@ class HardeningTests(unittest.TestCase):
 
             def json(self):
                 return {
-                    "model": "nvidia/nemotron-3.5-lightning:free",
+                    "model": "google/gemma-4-26b-a4b-it:free",
                     "choices": [{"message": {"content": "Resposta do segundo modelo"}}],
                 }
 
@@ -142,18 +142,18 @@ class HardeningTests(unittest.TestCase):
             json={"error": {"message": "temporarily rate-limited upstream"}},
         )
         with patch("services.llm_service.OPENROUTER_KEY", "test-key"), \
-             patch("services.llm_service.OPENROUTER_FALLBACK_MODELS", ["nvidia/nemotron-3.5-lightning:free"]), \
+             patch("services.llm_service.OPENROUTER_FALLBACK_MODELS", ["google/gemma-4-26b-a4b-it:free"]), \
              patch("httpx.post", side_effect=[throttled, FakeResponse()]) as post:
             self.assertEqual(_tentar_openrouter("prompt"), "Resposta do segundo modelo")
 
         self.assertEqual(post.call_count, 2)
         self.assertEqual(
             post.call_args_list[0].kwargs["json"]["model"],
-            "baidu/ernie-5.5-flash-preview:free",
+            "nvidia/nemotron-3.5-lightning:free",
         )
         self.assertEqual(
             post.call_args_list[1].kwargs["json"]["model"],
-            "nvidia/nemotron-3.5-lightning:free",
+            "google/gemma-4-26b-a4b-it:free",
         )
 
     def test_openrouter_rejects_empty_content_with_diagnostics(self):
