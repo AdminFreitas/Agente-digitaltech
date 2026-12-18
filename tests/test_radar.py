@@ -9,6 +9,17 @@ from radar.models import RadarSignal
 from radar.sources import SourceCollection
 
 
+CORPO_RADAR_VALIDO = (
+    "Este sinal reúne evidências recentes sobre uma ferramenta de desenvolvimento e explica por que merece acompanhamento. "
+    "As fontes identificam uma alteração concreta no projeto, mas não demonstram adoção ampla, popularidade ou crescimento contínuo. "
+    "A informação descreve o que foi observado e limita as conclusões possíveis."
+    "\n\n"
+    "Para avaliar a evolução, é necessário acompanhar novas versões, contribuições e documentação em coletas posteriores. "
+    "Uma única observação não permite concluir que existe uma tendência consolidada. "
+    "A equipe deve comparar dados equivalentes, verificar fontes independentes e atualizar esta página somente quando houver evidências novas."
+)
+RESUMO_RADAR_VALIDO = "Acompanhamento de evidências recentes, contexto técnico e limitações de interpretação."
+
 class FakeRepository:
     def __init__(self, history=None):
         self.history = history or []
@@ -89,8 +100,8 @@ class RadarTests(unittest.TestCase):
         )
         generated = {
             "titulo": "Sinal emergente em ferramentas de desenvolvimento",
-            "resumo": "Duas fontes independentes registraram sinais relacionados.",
-            "descricao": "O conjunto de evidências indica um sinal emergente que merece acompanhamento.\n\nAs fontes disponíveis ainda não permitem afirmar crescimento contínuo, popularidade ampla ou consolidação. Uma nova coleta deverá verificar se o assunto evolui e se surgem métricas comparáveis.",
+            "resumo": RESUMO_RADAR_VALIDO,
+            "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [],
             "categoria": "Radar Tech",
             "classificacao": "sinal_emergente",
@@ -128,9 +139,9 @@ class RadarTests(unittest.TestCase):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
         generated = {
             "titulo": "Ferramentas de desenvolvimento em crescimento",
-            "resumo": "Resumo factual",
+            "resumo": RESUMO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
-            "descricao": "Descrição factual",
+            "descricao": CORPO_RADAR_VALIDO,
             "categoria": "Radar Tech",
             "classificacao": "tendencia_em_crescimento",
             "justificativa_editorial": "Histórico comparável.",
@@ -145,7 +156,7 @@ class RadarTests(unittest.TestCase):
                     "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/"}]
         revisado = {
             "titulo": generated["titulo"],
-            "conteudo_markdown": "Descrição factual",
+            "conteudo_markdown": CORPO_RADAR_VALIDO,
             "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
@@ -197,8 +208,12 @@ class RadarTests(unittest.TestCase):
     def test_radar_description_reaches_real_factual_verifier(self):
         repo = FakeRepository([{"metrics": {"stars": 100}}])
         descricao = (
-            "Acme Tool é um projeto público de desenvolvimento. "
-            "O repositório disponibiliza código e documentação para consulta."
+            "Acme Tool é um projeto público de desenvolvimento. O repositório disponibiliza código e documentação para consulta. "
+            "Esses elementos confirmam a existência do projeto, mas não demonstram adoção ampla, popularidade ou crescimento contínuo. "
+            "A observação descreve somente o que foi verificado nas fontes disponíveis.\n\n"
+            "Para avaliar sua evolução, é necessário acompanhar novas versões, contribuições e documentação em coletas posteriores. "
+            "Uma única observação não permite concluir que existe uma tendência consolidada. "
+            "A equipe deve comparar dados equivalentes e verificar fontes independentes antes de afirmar mudanças de adoção."
         )
         generated = {
             "titulo": "Acme Tool no Radar",
