@@ -49,7 +49,12 @@ app.include_router(omnichannel_router)
 async def proteger_operacoes_administrativas(request: Request, call_next):
     path = request.url.path
     publico = path in {"/health", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status", "/api/auth/logout", "/login"}
-    administrativo = path.startswith("/api/") or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    administrativo = (
+        path.startswith("/api/")
+        or path == "/artigos" or path.startswith("/artigos/")
+        or path == "/produtos" or path.startswith("/produtos/")
+        or request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    )
     if path in {"/", "/painel"} and not request.session.get("admin_authenticated"):
         from fastapi.responses import RedirectResponse
         return RedirectResponse(url="/login", status_code=303)
@@ -543,6 +548,7 @@ def social_publicar_linkedin(artigo_id: int):
 
 @app.get("/api/management/overview", tags=["Módulos de gestão"])
 def management_overview(db: Session = Depends(get_db)):
+    """Resumo consolidado usando somente tabelas existentes no Neon de produção."""
     row = db.execute(text("""
         SELECT
           (SELECT COUNT(*) FROM assinantes) AS assinantes,
@@ -550,10 +556,19 @@ def management_overview(db: Session = Depends(get_db)):
           (SELECT COUNT(*) FROM analytics) AS eventos_analytics,
           (SELECT COUNT(*) FROM logs) AS logs,
           (SELECT COUNT(*) FROM usuarios) AS usuarios,
-          (SELECT COUNT(*) FROM produtos) AS produtos,
           (SELECT COUNT(*) FROM configuracoes) AS configuracoes,
           (SELECT COUNT(*) FROM crm_finance_transactions) AS lancamentos_financeiros,
-          (SELECT COUNT(*) FROM crm_affiliate_offers) AS ofertas_afiliados
+          (SELECT COUNT(*) FROM crm_affiliate_offers) AS ofertas_afiliados,
+          (SELECT COUNT(*) FROM crm_affiliate_events) AS eventos_afiliados,
+          (SELECT COUNT(*) FROM radar_signals) AS sinais_radar,
+          (SELECT COUNT(*) FROM radar_updates) AS atualizacoes_radar,
+          (SELECT COUNT(*) FROM social_publicacoes) AS publicacoes_sociais,
+          (SELECT COUNT(*) FROM radar_social_publications) AS publicacoes_radar_sociais,
+          (SELECT COUNT(*) FROM crm_contacts) AS contatos,
+          (SELECT COUNT(*) FROM crm_conversations) AS conversas,
+          (SELECT COUNT(*) FROM crm_messages) AS mensagens,
+          (SELECT COUNT(*) FROM crm_email_campaigns) AS campanhas_email,
+          (SELECT COUNT(*) FROM crm_whatsapp_campaigns) AS campanhas_whatsapp
     """)).mappings().one()
     return dict(row)
 
@@ -595,8 +610,27 @@ def admin_login_page():
 
 
 @app.get("/health", tags=["Sistema"])
-def health_check():
-    return {"status": "ok", "versao": "2.2.0", "projeto": "DigitalTech ADS"}
+def health_check(db: Session = Depends(get_db)):
+    """Health check do Render: só responde 200 quando o PostgreSQL aceita SELECT 1."""
+    try:
+        db.execute(text("SELECT 1"))
+        return {
+            "status": "ok",
+            "database": "ok",
+            "versao": "2.2.0",
+            "projeto": "DigitalTech ADS",
+        }
+    except Exception:
+        logger.exception("Health check: falha na conexão com o Neon")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "error",
+                "database": "unavailable",
+                "versao": "2.2.0",
+                "projeto": "DigitalTech ADS",
+            },
+        )
 
 @app.get("/produtos", tags=["Produtos"])
 def listar_produtos(db: Session = Depends(get_db)):
@@ -843,12 +877,16 @@ def painel_listar_conteudos(
     search: str | None = Query(None),
     sort: str = Query("recent"),
     limite: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0, le=10000),
     db: Session = Depends(get_db),
 ):
-    items = [_painel_row(r, "artigo") for r in _painel_query_artigos(db, limite=limite)]
+    # Busca até o fim da página solicitada em cada origem, combina e ordena
+    # antes de aplicar o offset global para não perder artigos/notícias intercalados.
+    fetch_limit = limite + offset
+    items = [_painel_row(r, "artigo") for r in _painel_query_artigos(db, limite=fetch_limit)]
     if tipo != "artigo":
         noticia_repo = NoticiaRepository(db)
-        items += [_painel_row(r, "noticia") for r in noticia_repo.listar_todos(limite=limite)]
+        items += [_painel_row(r, "noticia") for r in noticia_repo.listar_todos(limite=fetch_limit)]
     if tipo:
         items = [x for x in items if x["tipo"] == tipo]
     if status:
@@ -864,7 +902,7 @@ def painel_listar_conteudos(
         items.sort(key=lambda x: x["titulo"].lower())
     else:
         items.sort(key=lambda x: x["created_at"] or "", reverse=True)
-    return items[:limite]
+    return items[offset:offset + limite]
 
 
 @app.get("/api/conteudos/{id}")
@@ -1082,16 +1120,18 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
 @app.get("/api/dashboard")
 def painel_dashboard(db: Session = Depends(get_db)):
     row = db.execute(text("""
-        SELECT COUNT(*) FILTER (WHERE TRUE) AS total,
+        SELECT COUNT(*) AS total,
                COUNT(*) FILTER (WHERE status = 'rascunho') AS revisao,
-               COUNT(*) FILTER (WHERE status = 'publicado') AS publicados
+               COUNT(*) FILTER (WHERE status = 'publicado') AS publicados,
+               COUNT(*) FILTER (WHERE status = 'arquivado') AS arquivados
         FROM artigos
     """)).mappings().one()
 
     noticias_row = db.execute(text("""
         SELECT COUNT(*) AS total,
                COUNT(*) FILTER (WHERE status = 'rascunho') AS revisao,
-               COUNT(*) FILTER (WHERE status = 'publicado') AS publicados
+               COUNT(*) FILTER (WHERE status = 'publicado') AS publicados,
+               COUNT(*) FILTER (WHERE status = 'arquivado') AS arquivados
         FROM noticias
     """)).mappings().one()
 
@@ -1100,6 +1140,11 @@ def painel_dashboard(db: Session = Depends(get_db)):
         "noticias": noticias_row["total"],
         "revisao": row["revisao"] + noticias_row["revisao"],
         "publicados": row["publicados"] + noticias_row["publicados"],
+        "artigos_publicados": row["publicados"],
+        "artigos_rascunho": row["revisao"],
+        "noticias_publicadas": noticias_row["publicados"],
+        "noticias_rascunho": noticias_row["revisao"],
+        "arquivados": row["arquivados"] + noticias_row["arquivados"],
     }
 
 
