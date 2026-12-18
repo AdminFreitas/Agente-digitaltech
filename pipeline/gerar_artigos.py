@@ -16,6 +16,7 @@ from agents import pesquisador, editor, revisor, seo, publisher
 from repositories.artigo_repository import ArtigoRepository
 from services.imagem_service import buscar_imagem_capa
 from agents.idioma import validar_texto_pt_br
+from editorial.quality_gate import exigir_qualidade_editorial, encontrar_pauta_repetida
 
 
 @contextmanager
@@ -52,6 +53,15 @@ def gerar_e_processar_artigo(
     sessões curtas internamente, seguindo o mesmo padrão de
     gerar_noticias.py.
     """
+    # 0. Deduplicação semântica antes de pesquisar ou chamar qualquer LLM.
+    with _sessao_curta() as db:
+        titulos_recentes = ArtigoRepository(db).listar_titulos_recentes(limite=100)
+    pauta_repetida = encontrar_pauta_repetida(tema, titulos_recentes)
+    if pauta_repetida:
+        raise ValueError(
+            f"pauta_repetida_antes_da_geracao: tema semelhante ao artigo existente '{pauta_repetida}'"
+        )
+
     # 1. Pesquisa real e briefing estruturado — sem geração quando faltam fontes.
     briefing = pesquisador.pesquisar_tema(tema, categoria)
     if briefing.get("estado_pesquisa") != "ok":
@@ -73,6 +83,15 @@ def gerar_e_processar_artigo(
             f"verificacao_factual_falhou: "
             f"{artigo.get('verificacao_factual', {}).get('erro')}"
         )
+    qualidade = exigir_qualidade_editorial(
+        "artigo",
+        artigo.get("titulo", ""),
+        artigo.get("excerpt", ""),
+        artigo.get("conteudo_markdown", ""),
+        artigo.get("evidencias") or briefing.get("evidencias", []),
+    )
+    artigo["validacao_editorial"] = qualidade
+    print(f"[Editorial] Artigo aprovado: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
 
