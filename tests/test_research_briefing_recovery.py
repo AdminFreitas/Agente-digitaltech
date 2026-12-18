@@ -43,9 +43,17 @@ class ResearchBriefingRecoveryTests(unittest.TestCase):
             "fonte_extraida": True,
         }]
         with patch.object(pesquisador, "_descobrir_e_extrair_fontes", return_value=(evidencias, [])):
-            with patch.object(pesquisador, "gerar_texto", side_effect=[incompleto, completo]) as gerar:
+            with patch.object(
+                pesquisador,
+                "gerar_texto_com_metadados",
+                side_effect=[
+                    {"texto": incompleto, "provedor": "groq"},
+                    {"texto": completo, "provedor": "openrouter"},
+                ],
+            ) as gerar:
                 resultado = pesquisador.pesquisar_tema("Recurso técnico", "Tecnologia")
         self.assertEqual(gerar.call_count, 2)
+        self.assertEqual(gerar.call_args_list[1].kwargs["provedores_excluidos"], {"groq"})
         self.assertEqual(resultado["estado_pesquisa"], "ok")
         self.assertEqual(len(resultado["pontos_chave"]), 2)
         self.assertEqual(resultado["evidencias"], evidencias)
