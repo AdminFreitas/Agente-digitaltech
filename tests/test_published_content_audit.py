@@ -37,10 +37,10 @@ class PublishedContentAuditTests(unittest.TestCase):
             "conteudo_md": (
                 "A empresa anunciou uma mudança importante no serviço e explicou "
                 "o contexto técnico da decisão. A alteração afeta clientes que "
-                "utilizam a plataforma diariamente.\\n\\n"
+                "utilizam a plataforma diariamente.\n\n"
                 "O impacto depende da configuração de cada conta e das medidas "
-                "adotadas pela equipe responsável.\\n\\n"
-                "## Fontes consultadas\\n\\n"
+                "adotadas pela equipe responsável.\n\n"
+                "## Fontes consultadas\n\n"
                 "- [Documentação oficial](https://docs.example.test/change)"
             ),
             "url_fonte": "https://news.example.test/story",
