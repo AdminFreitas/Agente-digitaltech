@@ -46,7 +46,7 @@ jobs:
           resultado = gerar_texto_com_metadados(prompt)
           texto = resultado["texto"].strip()
           if texto.startswith("```"):
-              texto = texto.split("\\n", 1)[-1].removesuffix("```").strip()
+              texto = texto.split("\n", 1)[-1].removesuffix("```").strip()
           dados = json.loads(texto)
           if not isinstance(dados, dict):
               raise SystemExit("O provedor não retornou um objeto JSON.")
