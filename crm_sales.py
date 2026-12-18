@@ -136,7 +136,11 @@ def _insert_activity(db: Session, *, activity_type: str, subject: str, descripti
           (activity_type, subject, description, contact_id, company_id, opportunity_id, task_id, created_by)
         VALUES
           (:activity_type, :subject, :description, :contact_id, :company_id, :opportunity_id, :task_id, :created_by)
-    """), locals() | {})
+    """), {
+        "activity_type": activity_type, "subject": subject, "description": description,
+        "contact_id": contact_id, "company_id": company_id, "opportunity_id": opportunity_id,
+        "task_id": task_id, "created_by": created_by,
+    })
 
 
 @router.get("/api/sales/overview")
