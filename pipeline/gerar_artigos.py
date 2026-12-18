@@ -93,6 +93,11 @@ def gerar_e_processar_artigo(
     artigo["validacao_editorial"] = qualidade
     print(f"[Editorial] Artigo aprovado: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
+    if imagem and imagem.get("imagem_url"):
+        with _sessao_curta() as db:
+            if ArtigoRepository(db).imagem_ja_utilizada(imagem["imagem_url"]):
+                print("[Imagem] Capa já utilizada em outro conteúdo; artigo seguirá sem imagem.")
+                imagem = None
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
 
     # Se o SEO devolver metadados em inglês, mantém os campos editoriais
