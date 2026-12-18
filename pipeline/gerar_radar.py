@@ -16,6 +16,7 @@ from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
+from editorial.quality_gate import exigir_qualidade_editorial
 
 
 def executar_radar(
@@ -55,8 +56,24 @@ def executar_radar(
         candidatos = []
         for topic, sinais in por_topico.items():
             historico = historicos.get(topic, [])
+            chaves_historicas = {
+                (item.get("source_type"), item.get("external_id") or item.get("source_url"))
+                for item in historico
+            }
+            sinais_novos = [
+                sinal for sinal in sinais
+                if (sinal.source_type, sinal.external_id or sinal.source_url) not in chaves_historicas
+            ]
+            if not sinais_novos:
+                resultado["topicos_sem_evidencia"] += 1
+                resultado.setdefault("avisos_editoriais", []).append({
+                    "topico": topic,
+                    "motivo": "nenhuma_evidencia_nova_desde_a_ultima_coleta",
+                })
+                continue
             recente = repo.possui_atualizacao_recente(topic, agora - timedelta(days=1))
-            avaliacao = avaliar_tendencia(topic, sinais, historico, recente)
+            # Uma nova evidência relevante permite atualizar o registro no mesmo dia.
+            avaliacao = avaliar_tendencia(topic, sinais_novos, historico, recente and not sinais_novos)
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
@@ -77,16 +94,15 @@ def executar_radar(
                 })
                 continue
             if artigo.get("aviso_visual"):
-                resultado["atualizacoes_rejeitadas"] += 1
-                resultado.setdefault("avisos_editoriais", []).append({
+                resultado.setdefault("avisos_imagens", []).append({
                     "topico": topic,
                     "motivo": artigo["aviso_visual"],
                 })
-                continue
 
             try:
-                imagens = buscar_imagens_radar(artigo["itens_visuais"])
-                if len(imagens) != len(artigo["itens_visuais"]):
+                itens_visuais = artigo.get("itens_visuais") or []
+                imagens = buscar_imagens_radar(itens_visuais) if itens_visuais else []
+                if itens_visuais and len(imagens) != len(itens_visuais):
                     raise RadarImageError("quantidade_de_imagens_incompleta")
             except RadarImageError as exc:
                 imagens = []
@@ -195,12 +211,11 @@ Responda somente JSON válido com exatamente estas chaves:
   "corpo_markdown": "texto completo em Markdown",
   "itens_visuais": [{{"nome": "nome exato do produto ou assunto", "consulta": "consulta específica para localizar a imagem correspondente"}}]
 }}
-REGRA VISUAL OBRIGATÓRIA E EXCLUSIVA DO RADAR TECH:
-- Identifique todos os produtos, dispositivos ou modelos diferentes mencionados no corpo.
-- Inclua exatamente um item_visual para cada produto/modelo distinto. Se citar quatro modelos de celular, retorne quatro itens, um por modelo, com nome completo.
-- Se tratar de um único assunto sem listar produtos diferentes, retorne um único item visual representativo.
-- Não agrupe modelos diferentes, não repita produtos e não inclua item não citado no corpo.
-- O campo nome deve aparecer literalmente no corpo_markdown; a consulta deve buscar aquele produto específico, nunca uma imagem genérica da categoria.
+IMAGENS SÃO OPCIONAIS PARA A PUBLICAÇÃO NO SITE:
+- Quando houver produto, dispositivo ou modelo específico citado, pode sugerir um item visual correspondente.
+- Se não houver imagem específica adequada, retorne itens_visuais como lista vazia.
+- Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas para substituir uma imagem específica ausente.
+- A ausência de item visual nunca deve reduzir a qualidade textual nem impedir uma atualização aprovada editorialmente.
 Tema: {topic}
 Classificação: {avaliacao.classification}
 Justificativa: {avaliacao.rationale}
@@ -214,24 +229,30 @@ Evidências: {evidencias}
     corpo = str(dados.get("corpo_markdown") or "").strip()
     itens = dados.get("itens_visuais")
     aviso_visual = None
-    if not isinstance(itens, list) or not itens:
-        itens = []
+    itens_validos = []
+    if not isinstance(itens, list):
         aviso_visual = "itens_visuais_ausentes_ou_invalidos"
     else:
         for item in itens:
             nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
-            if not nome or nome.casefold() not in corpo.casefold():
-                itens = []
-                aviso_visual = "item_visual_nao_mencionado_no_corpo"
-                break
+            consulta = str(item.get("consulta") or "").strip() if isinstance(item, dict) else ""
+            if nome and consulta and nome.casefold() in corpo.casefold():
+                itens_validos.append({"nome": nome, "consulta": consulta})
+            else:
+                aviso_visual = "item_visual_invalido_ignorado"
+    itens = itens_validos
     if not titulo or not resumo or not corpo:
         raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
+    qualidade = exigir_qualidade_editorial(
+        "radar", titulo, resumo, corpo, evidencias
+    )
     return {
         "titulo": titulo,
         "resumo": resumo[:120],
         "descricao": corpo,
         "itens_visuais": itens,
         "aviso_visual": aviso_visual,
+        "validacao_editorial": qualidade,
         "categoria": "Radar Tech",
         "classificacao": avaliacao.classification,
         "justificativa_editorial": avaliacao.rationale,
