@@ -58,6 +58,11 @@ def gerar_e_processar_artigo(
         titulos_recentes = ArtigoRepository(db).listar_titulos_recentes(limite=100)
     pauta_repetida = encontrar_pauta_repetida(tema, titulos_recentes)
     if pauta_repetida:
+        print(
+            f"[Editorial] PAUTA BLOQUEADA antes da geração | tema={tema[:160]} | "
+            f"artigo_semelhante={pauta_repetida[:160]}",
+            flush=True,
+        )
         raise ValueError(
             f"pauta_repetida_antes_da_geracao: tema semelhante ao artigo existente '{pauta_repetida}'"
         )
