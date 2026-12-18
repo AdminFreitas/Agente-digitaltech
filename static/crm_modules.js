@@ -86,11 +86,24 @@
     catch(e){window.showToast?.("Falha ao publicar: "+e.message,"error");}
   };
   async function hub() {
-    const root=frame("hub-atalhos","Módulos de gestão","Acesso rápido e indicadores reais do Neon");
+    const root=frame("hub-atalhos","Hub de Atalhos","Visão consolidada dos módulos e integrações");
     try {
       const d=await get("/api/management/overview");
-      const items=[["Radar Tech","Sinais e tendências","radar-tech",null],["Redes sociais","Histórico de publicações","social",null],["Leitores cadastrados","Assinantes registrados","cadastros-leitores",d.assinantes],["Comentários","Comentários recebidos","comentarios",d.comentarios],["Ferramentas Google","Eventos locais registrados","google-tools",d.eventos_analytics],["Financeiro & Agente","Lançamentos financeiros","financeiro-agente",d.lancamentos_financeiros],["Vendas & Afiliados","Ofertas cadastradas","afiliados",d.ofertas_afiliados],["Logs","Eventos de auditoria","logs",d.logs],["Cadastros","Usuários registrados","usuarios",d.usuarios]];
-      root.innerHTML='<div class="cards-grid">'+items.map(c=>'<div class="card"><div class="card-title">'+esc(c[0])+'</div><div class="card-value">'+(c[3]===null?'<span style="font-size:16px">A estruturar</span>':num(c[3]))+'</div><div class="card-meta">'+esc(c[1])+'</div><button class="btn btn-primary" style="margin-top:14px" onclick="navigateTo(\''+esc(c[2])+'\')">Abrir módulo →</button></div>').join("")+'</div><div class="section"><div class="section-body"><p style="color:var(--text-secondary)">Os números exibidos são contagens reais do banco. Financeiro e Vendas/Afiliados ainda não têm tabelas próprias; não exibimos saldos, ROI ou vendas fictícias.</p></div></div>';
+      const items=[
+        ["Radar Tech",num(d.sinais_radar)+" sinais · "+num(d.atualizacoes_radar)+" atualizações","radar-tech","Dados reais do Neon"],
+        ["Redes sociais",num(d.publicacoes_sociais)+" publicações","redes-sociais","Registros; métricas de alcance não conectadas"],
+        ["Leitores",num(d.assinantes)+" assinantes","cadastros-leitores","Cadastros persistidos"],
+        ["Comentários",num(d.comentarios)+" comentários","comentarios","Registros persistidos"],
+        ["Ferramentas Google",d.eventos_analytics?num(d.eventos_analytics)+" eventos locais":"Não conectado","google-tools","GA4 e Search Console sem integração confirmada"],
+        ["Financeiro",num(d.lancamentos_financeiros)+" lançamentos","financeiro-agente",d.lancamentos_financeiros?"Dados financeiros cadastrados":"Estrutura ativa; sem lançamentos"],
+        ["Vendas & Afiliados",num(d.ofertas_afiliados)+" ofertas · "+num(d.eventos_afiliados)+" eventos","afiliados","Sem importação automática de vendas"],
+        ["Atendimento",num(d.contatos)+" contatos · "+num(d.conversas)+" conversas","omnichannel","Base operacional persistida"],
+        ["E-mail",num(d.campanhas_email)+" campanhas","email","Envio depende de conector e credenciais"],
+        ["WhatsApp",num(d.campanhas_whatsapp)+" campanhas","whatsapp","Canal depende de conector configurado"],
+        ["Logs",num(d.logs)+" eventos","logs","Auditoria registrada no banco"],
+        ["Cadastros",num(d.usuarios)+" usuários","usuarios","Usuários administrativos do portal"]
+      ];
+      root.innerHTML='<div class="cards-grid">'+items.map(c=>'<div class="card"><div class="card-title">'+esc(c[0])+'</div><div class="card-value" style="font-size:19px">'+esc(c[1])+'</div><div class="card-meta">'+esc(c[3])+'</div><button class="btn btn-primary" style="margin-top:14px" onclick="navigateTo(\''+esc(c[2])+'\')">Abrir módulo →</button></div>').join("")+'</div><div class="section"><div class="section-body"><p style="color:var(--text-secondary)">Os números representam registros consultados no Neon. Métricas externas, como sessões, impressões, alcance, CTR e receita de anúncios, só serão exibidas após integração e sincronização reais. Zero em uma tabela conectada significa ausência de registros cadastrados.</p></div></div>';
     } catch(e){fail(root,e);}
   }
   async function google() {
