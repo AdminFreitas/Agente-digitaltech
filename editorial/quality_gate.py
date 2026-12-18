@@ -138,6 +138,35 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
     }
 
 
+
+def anexar_fontes_consultadas(markdown: str, evidencias: list[dict] | None = None) -> str:
+    """Registra no próprio conteúdo as fontes efetivamente extraídas e usadas."""
+    texto = str(markdown or "").strip()
+    if not texto or re.search(r"(?im)^#{1,3}\\s+fontes consultadas\\s*$", texto):
+        return texto
+    fontes = []
+    vistos = set()
+    for item in evidencias or []:
+        if not isinstance(item, dict) or not item.get("fonte_extraida") or not item.get("conteudo_fonte"):
+            continue
+        url = item.get("url") or item.get("url_canonica_fonte")
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")) or url in vistos:
+            continue
+        vistos.add(url)
+        rotulo = (
+            item.get("titulo_fonte")
+            or item.get("site_fonte")
+            or (urlparse(url).hostname or "Fonte consultada")
+        )
+        rotulo = re.sub(r"[\\r\\n\\[\\]]+", " ", str(rotulo)).strip()[:140] or "Fonte consultada"
+        data = item.get("data_fonte")
+        sufixo = f" — {data}" if data else ""
+        fontes.append(f"- [{rotulo}]({url}){sufixo}")
+    if not fontes:
+        return texto
+    return texto + "\\n\\n## Fontes consultadas\\n\\n" + "\\n".join(fontes)
+
+
 def exigir_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str, evidencias: list[dict] | None = None) -> dict:
     resultado = avaliar_qualidade_editorial(tipo, titulo, resumo, corpo, evidencias)
     if not resultado["aprovada"]:
