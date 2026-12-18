@@ -62,7 +62,10 @@ def executar_radar(
             }
             sinais_novos = [
                 sinal for sinal in sinais
-                if (sinal.source_type, sinal.external_id or sinal.source_url) not in chaves_historicas
+                if (
+                    getattr(sinal, "source_type", "unknown"),
+                    getattr(sinal, "external_id", "") or getattr(sinal, "source_url", ""),
+                ) not in chaves_historicas
             ]
             if not sinais_novos:
                 resultado["topicos_sem_evidencia"] += 1
