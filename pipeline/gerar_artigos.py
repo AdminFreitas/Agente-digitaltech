@@ -16,7 +16,7 @@ from agents import pesquisador, editor, revisor, seo, publisher
 from repositories.artigo_repository import ArtigoRepository
 from services.imagem_service import buscar_imagem_capa
 from agents.idioma import validar_texto_pt_br
-from editorial.quality_gate import exigir_qualidade_editorial, encontrar_pauta_repetida
+from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial, encontrar_pauta_repetida
 
 
 @contextmanager
@@ -92,6 +92,10 @@ def gerar_e_processar_artigo(
     )
     artigo["validacao_editorial"] = qualidade
     print(f"[Editorial] Artigo aprovado: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    artigo["conteudo_markdown"] = anexar_fontes_consultadas(
+        artigo.get("conteudo_markdown", ""),
+        artigo.get("evidencias") or briefing.get("evidencias", []),
+    )
     imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
     if imagem and imagem.get("imagem_url"):
         with _sessao_curta() as db:
