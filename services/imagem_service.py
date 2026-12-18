@@ -26,8 +26,7 @@ Assim que uma fonte retornar um resultado, a busca para e o resultado é
 devolvido — não é feita nenhuma chamada desnecessária às fontes seguintes.
 
 Se NENHUMA combinação de (query x fonte) encontrar uma foto, o serviço cai
-para geração de imagem sob demanda via Pollinations AI (não é uma busca,
-é geração — sempre "encontra" algo, então é usada como último recurso).
+para imagem gerada automaticamente. Sem correspondência licenciada e específica, o conteúdo segue sem imagem.
 
 Nunca lança exceção: em caso de falha total, retorna None e o artigo é
 publicado sem imagem.
@@ -46,8 +45,6 @@ Retorno padronizado (dict) em caso de sucesso:
 import os
 import re
 import random
-import uuid
-from urllib.parse import quote
 
 import httpx
 
@@ -378,43 +375,6 @@ def _extrair_imagem_do_rss(url_fonte: str) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
-# Geração de imagem (último recurso — não é busca, é criação sob demanda)
-# ---------------------------------------------------------------------------
-def _gerar_no_pollinations(query: str) -> dict | None:
-    """Gera uma imagem via Pollinations AI (image.pollinations.ai) quando
-    nenhuma fonte de busca encontrou nada. Não exige chave. A URL retornada
-    já serve a imagem diretamente (geração acontece na primeira requisição
-    a essa URL)."""
-    try:
-        tema = query.strip() if query else "technology abstract background"
-        prompt = (
-            f"Modern technology illustration, {tema}, dark background, "
-            f"futuristic, professional, high quality, 16:9"
-        )
-        # sufixo aleatório para evitar que o cache do Pollinations devolva
-        # sempre a mesma imagem para o mesmo tema/query.
-        sufixo_anticache = uuid.uuid4().hex[:8]
-        prompt_final = f"{prompt} {sufixo_anticache}"
-
-        prompt_codificado = quote(prompt_final)
-        url = (
-            f"https://image.pollinations.ai/prompt/{prompt_codificado}"
-            f"?width=1200&height=630&nologo=true"
-        )
-        return {
-            "url": url,
-            "autor": "Pollinations AI",
-            "link": "https://pollinations.ai",
-            "fonte": "Pollinations AI (gerada)",
-            "query": tema,
-            "alt": tema,
-        }
-    except Exception as e:
-        print(f"[Imagem] Pollinations falhou para '{query}': {e}")
-        return None
-
-
-# ---------------------------------------------------------------------------
 # Padronização
 # ---------------------------------------------------------------------------
 def _padronizar(resultado: dict) -> dict:
@@ -495,16 +455,9 @@ def buscar_imagem_noticia(
     categoria: str | None = None,
     url_fonte: str | None = None,
 ) -> dict | None:
-    """
-    Busca uma imagem de capa para NOTÍCIAS.
-    Ordem: RSS (og:image) → Openverse → Unsplash → Pexels → Pixabay → Pollinations AI.
-    """
-    # PRIORIDADE 1: extrair imagem da fonte original (foto real da notícia)
-    if url_fonte:
-        resultado = _extrair_imagem_do_rss(url_fonte)
-        if resultado:
-            print(f'[Imagem] Sucesso: fonte="{resultado["fonte"]}" url={url_fonte}')
-            return _padronizar(resultado)
+    """Busca imagem com licença aberta verificável; não reutiliza OG de terceiros.
 
-    # PRIORIDADE 2+: mesma ordem dos artigos, começando pelo Openverse
+    A URL da notícia não comprova direitos de republicação. Se não houver
+    imagem específica licenciada, a notícia deve seguir sem imagem.
+    """
     return buscar_imagem_capa(titulo=titulo, tema=tema, categoria=categoria)
