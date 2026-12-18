@@ -297,39 +297,68 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     # 2. O briefing só é solicitado depois de as evidências estarem prontas.
     prompt = _montar_prompt_briefing_com_evidencias(tema, categoria, evidencias)
 
-    # 3. Chamar LLM com tratamento de erro
-    try:
-        texto_resposta = gerar_texto(prompt)
-    except Exception:
-        texto_resposta = ""
-        erros.append("servico_llm_indisponivel")
+    # 3. Geração estruturada com uma recuperação orientada por schema.
+    # Uma resposta malformada não é aceita nem publicada; o agente solicita
+    # uma correção explícita usando somente as evidências já extraídas.
+    briefing = BriefingEvergreen(tema=tema, categoria=categoria)
+    texto_resposta = ""
+    for tentativa in range(2):
+        try:
+            texto_resposta = gerar_texto(prompt)
+        except Exception as exc:
+            erros.append(f"servico_llm_indisponivel:{type(exc).__name__}")
+            break
 
-    # 3. Parsing
-    briefing = _parsear_briefing(texto_resposta)
+        briefing = _parsear_briefing(texto_resposta)
+        briefing.tema = tema
+        briefing.categoria = categoria
+        briefing = _validar_e_fallback_briefing(briefing)
+        essenciais_ok = bool(
+            briefing.pergunta_principal
+            and briefing.angulo
+            and briefing.pontos_chave
+        )
+        if essenciais_ok:
+            break
+        if tentativa == 0:
+            faltantes = []
+            if not briefing.pergunta_principal:
+                faltantes.append("pergunta_principal")
+            if not briefing.angulo:
+                faltantes.append("angulo")
+            if not briefing.pontos_chave:
+                faltantes.append("pontos_chave")
+            prompt = (
+                prompt
+                + "\\n\\nA resposta anterior não cumpriu o contrato JSON. "
+                + "Gere novamente um único objeto JSON válido, sem Markdown, "
+                + "preenchendo obrigatoriamente os campos: "
+                + ", ".join(faltantes)
+                + ". Preserve todos os fatos e URLs exclusivamente das evidências fornecidas. "
+                + "Não invente fontes, números ou afirmações. "
+                + "A resposta anterior foi: "
+                + texto_resposta[:3000]
+            )
 
-    # 4. Preencher campos fixos
+    # 4. Fallbacks e validação final: campos ausentes continuam bloqueando.
     briefing.tema = tema
     briefing.categoria = categoria
-
-    # 5. Fallbacks e validação
     briefing = _validar_e_fallback_briefing(briefing)
-
     briefing.evidencias = evidencias
     campos_essenciais_ausentes = not all((
         briefing.pergunta_principal,
         briefing.angulo,
         briefing.pontos_chave,
     ))
-    if "servico_llm_indisponivel" in erros:
+    if any(erro.startswith("servico_llm_indisponivel") for erro in erros):
         briefing.estado_pesquisa = "erro_servico"
     elif campos_essenciais_ausentes:
         briefing.estado_pesquisa = "pesquisa_insuficiente"
-        briefing.problemas.append("briefing_incompleto: campos editoriais essenciais ausentes")
+        briefing.problemas.append("briefing_incompleto: campos editoriais essenciais ausentes após recuperação")
     else:
         briefing.estado_pesquisa = "ok"
     if erros:
         briefing.problemas.extend(erros)
-
     return briefing.to_dict()
 
 
@@ -524,30 +553,35 @@ def _parsear_briefing(texto: str) -> BriefingEvergreen:
 
 
 def _extrair_json(texto: str) -> str | None:
-    """Extrai bloco JSON da resposta, tolerante a markdown."""
-    match = re.search(r"```json\s*(\{.*?\})\s*```", texto, re.DOTALL)
-    if match:
-        return match.group(1)
-    match = re.search(r"```\s*(\{.*?\})\s*```", texto, re.DOTALL)
-    if match:
-        return match.group(1)
-    inicio = texto.find("{")
-    if inicio == -1:
+    """Extrai o primeiro objeto JSON completo sem contar chaves dentro de strings."""
+    bruto = str(texto or "").strip()
+    bruto = re.sub(r"^\s*```(?:json)?\s*", "", bruto, flags=re.IGNORECASE)
+    bruto = re.sub(r"\s*```\s*$", "", bruto)
+    inicio = bruto.find("{")
+    if inicio < 0:
         return None
+
     profundidade = 0
-    fim = -1
-    for i, ch in enumerate(texto[inicio:], start=inicio):
-        if ch == "{":
+    dentro_string = False
+    escapado = False
+    for indice in range(inicio, len(bruto)):
+        caractere = bruto[indice]
+        if dentro_string:
+            if escapado:
+                escapado = False
+            elif caractere == "\\\\":
+                escapado = True
+            elif caractere == '"':
+                dentro_string = False
+            continue
+        if caractere == '"':
+            dentro_string = True
+        elif caractere == "{":
             profundidade += 1
-        elif ch == "}":
+        elif caractere == "}":
             profundidade -= 1
             if profundidade == 0:
-                fim = i
-                break
-    if fim != -1:
-        candidato = texto[inicio : fim + 1]
-        if candidato.count("{") == candidato.count("}"):
-            return candidato
+                return bruto[inicio:indice + 1]
     return None
 
 
@@ -568,11 +602,15 @@ def _preencher_briefing_do_dict(dados: dict) -> BriefingEvergreen:
 
     return BriefingEvergreen(
         intencao_busca=str(dados.get("intencao_busca", "informacional")).strip().lower(),
-        pergunta_principal=str(dados.get("pergunta_principal", "")).strip(),
-        angulo=str(dados.get("angulo", "")).strip(),
-        publico_alvo=str(dados.get("publico_alvo", "")).strip(),
-        nivel_tecnico=str(dados.get("nivel_tecnico", "nao_especificado")).strip().lower(),
-        pontos_chave=_lista(dados.get("pontos_chave", [])),
+        pergunta_principal=str(
+            dados.get("pergunta_principal") or dados.get("pergunta") or dados.get("main_question") or ""
+        ).strip(),
+        angulo=str(dados.get("angulo") or dados.get("angle") or dados.get("editorial_angle") or "").strip(),
+        publico_alvo=str(dados.get("publico_alvo") or dados.get("audience") or "").strip(),
+        nivel_tecnico=str(dados.get("nivel_tecnico") or dados.get("technical_level") or "nao_especificado").strip().lower(),
+        pontos_chave=_lista(
+            dados.get("pontos_chave") or dados.get("pontos-chave") or dados.get("key_points") or []
+        ),
         perguntas_secundarias=_lista(dados.get("perguntas_secundarias", [])),
         entidades=_lista(dados.get("entidades", [])),
         termos_relacionados=_lista(dados.get("termos_relacionados", [])),
