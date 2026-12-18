@@ -235,7 +235,11 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             limitations=[],
             dimensions={"recencia": 0.9},
         )
-        evidence = [{"url": "https://example.org/fonte", "conteudo_fonte": "Evidência verificável."}]
+        evidence = [{
+            "url": "https://example.org/fonte",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Evidência verificável sobre a alteração técnica observada.",
+        }]
         pauta_inconsistente = {
             "titulo": "Pauta inconsistente",
             "resumo": RESUMO_RADAR_VALIDO,
@@ -245,7 +249,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
         }
         pauta_valida = {
             "titulo": "Pauta válida",
-            "resumo": "Resumo",
+            "resumo": RESUMO_RADAR_VALIDO,
             "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
             "categoria": "Radar Tech",
