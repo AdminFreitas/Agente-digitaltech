@@ -38,7 +38,7 @@ from typing import Any
 
 import requests
 
-from services.llm_service import gerar_texto
+from services.llm_service import gerar_texto, gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte
 
 
@@ -302,9 +302,14 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     # uma correção explícita usando somente as evidências já extraídas.
     briefing = BriefingEvergreen(tema=tema, categoria=categoria)
     texto_resposta = ""
+    provedores_excluidos: set[str] = set()
     for tentativa in range(2):
         try:
-            texto_resposta = gerar_texto(prompt)
+            resultado_llm = gerar_texto_com_metadados(
+                prompt,
+                provedores_excluidos=provedores_excluidos,
+            )
+            texto_resposta = resultado_llm["texto"]
         except Exception as exc:
             erros.append(f"servico_llm_indisponivel:{type(exc).__name__}")
             break
@@ -321,6 +326,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
         if essenciais_ok:
             break
         if tentativa == 0:
+            provedores_excluidos.add(str(resultado_llm.get("provedor") or "").lower())
             faltantes = []
             if not briefing.pergunta_principal:
                 faltantes.append("pergunta_principal")
