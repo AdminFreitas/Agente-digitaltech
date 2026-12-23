@@ -98,6 +98,12 @@ def _fazer_upload_imagem(url_imagem: str) -> str:
             f"Resposta inesperada da Images API do LinkedIn: {response.text}"
         ) from erro
 
+    if not isinstance(image_urn, str) or not image_urn.strip():
+        raise RuntimeError(
+            "Images API do LinkedIn não retornou um Image URN válido; "
+            "a publicação com imagem foi interrompida."
+        )
+
     upload_response = requests.put(
         upload_url, headers={"Content-Type": content_type},
         data=imagem_bytes, timeout=60,
@@ -208,11 +214,14 @@ def publicar_post(
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
 
-    image_urn = (
-        _fazer_upload_imagem(imagem_url)
-        if isinstance(imagem_url, str) and imagem_url.strip()
-        else None
-    )
+    image_urn = None
+    if isinstance(imagem_url, str) and imagem_url.strip():
+        image_urn = _fazer_upload_imagem(imagem_url)
+        if not isinstance(image_urn, str) or not image_urn.strip():
+            raise RuntimeError(
+                "O upload da imagem não retornou Image URN válido; "
+                "a publicação não será convertida silenciosamente em post de texto."
+            )
     payload = montar_payload_post(
         titulo=titulo, url=url, resumo=resumo, image_urn=image_urn,
         image_alt_text=imagem_alt_text, conteudo_md=conteudo_md,
