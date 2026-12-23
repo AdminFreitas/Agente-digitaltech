@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import os
+import time
 from typing import Any
 
 import httpx
@@ -163,6 +164,36 @@ Se a imagem for apenas um fundo genérico de tecnologia ou não representar o te
     return resultado
 
 
+def _verificar_capa_publicada(url: str, tentativas: int = 12, intervalo: int = 5) -> None:
+    """Aguarda o deploy do site e confirma que a URL pública serve uma imagem."""
+    ultimo_status = None
+    ultimo_erro = None
+    for tentativa in range(max(1, tentativas)):
+        try:
+            response = httpx.get(
+                url,
+                timeout=10,
+                follow_redirects=True,
+                headers={"User-Agent": "DigitalTechBot/1.0"},
+            )
+            ultimo_status = response.status_code
+            content_type = response.headers.get("Content-Type", "").lower()
+            if response.status_code == 200 and content_type.startswith("image/"):
+                return
+            ultimo_erro = (
+                f"HTTP {response.status_code}, Content-Type={content_type or 'ausente'}"
+            )
+        except httpx.HTTPError as erro:
+            ultimo_erro = str(erro)
+        if tentativa < tentativas - 1:
+            time.sleep(intervalo)
+    raise RuntimeError(
+        f"A capa foi enviada ao GitHub, mas ainda não está acessível no site: "
+        f"{ultimo_erro or f'HTTP {ultimo_status}'}. "
+        "A publicação do artigo foi bloqueada."
+    )
+
+
 def _baixar_original(url: str) -> tuple[bytes, str]:
     if not url or not url.startswith(("https://", "http://")):
         raise ValueError("URL da imagem licenciada inválida.")
@@ -200,6 +231,7 @@ def criar_capa_artigo(
         )
         registrar_evento_imagem("capa_adequacao_verificada", slug, "sucesso", adequacao)
         url = publicar_imagem_capa(slug, bytes_validos, "jpg")
+        _verificar_capa_publicada(url)
         registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
             "url": url, "fonte": "Gemini — arte original DigitalTech"
         })
@@ -233,6 +265,7 @@ def criar_capa_artigo(
         formato = Image.open(io.BytesIO(original)).format
         extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
         url = publicar_imagem_capa(slug, original, extensao)
+        _verificar_capa_publicada(url)
         resultado = dict(licenciada)
         resultado["imagem_url"] = url
         registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
