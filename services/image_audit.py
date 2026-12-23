@@ -17,12 +17,14 @@ def registrar_evento_imagem(evento: str, slug: str, estado: str, detalhes: dict 
     try:
         db.execute(
             text("""
-                INSERT INTO social_auditoria (evento, detalhe)
-                VALUES (:evento, CAST(:detalhe AS JSONB))
+                INSERT INTO public.imagem_auditoria (etapa, slug, estado, detalhes)
+                VALUES (:etapa, :slug, :estado, CAST(:detalhes AS JSONB))
             """),
             {
-                "evento": str(evento)[:40],
-                "detalhe": json.dumps(payload, ensure_ascii=False, default=str),
+                "etapa": str(evento)[:60],
+                "slug": payload["slug"],
+                "estado": payload["estado"],
+                "detalhes": json.dumps(payload["detalhes"], ensure_ascii=False, default=str),
             },
         )
         db.commit()
