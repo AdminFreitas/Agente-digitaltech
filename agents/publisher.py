@@ -124,6 +124,12 @@ def publicar(db, artigo_id: int) -> dict:
             "Não é possível publicar novamente."
         )
 
+    # A publicação do site também exige capa: não propaga artigos incompletos.
+    if not artigo_db.imagem_url or not str(artigo_db.imagem_url).strip():
+        raise ValueError(
+            f"Artigo {artigo_id} sem capa válida: publicação bloqueada."
+        )
+
     # Validações de campos essenciais
     if not artigo_db.slug or not str(artigo_db.slug).strip():
         raise ValueError(
@@ -165,6 +171,9 @@ def publicar(db, artigo_id: int) -> dict:
         "fonte_original",
         "imagem_alt",
         "imagem_fonte",
+        "imagem_query",
+        "imagem_autor",
+        "imagem_link",
     ]
     for campo in campos_opcionais:
         if hasattr(artigo_db, campo):
@@ -177,7 +186,10 @@ def publicar(db, artigo_id: int) -> dict:
             "imagem_autor": artigo_db.imagem_autor,
             "imagem_link": artigo_db.imagem_link,
             "imagem_fonte": artigo.get("imagem_fonte", ""),
+            "imagem_query": artigo.get("imagem_query", ""),
             "imagem_alt": artigo.get("imagem_alt") or artigo["titulo"],
+            "imagem_autor": artigo.get("imagem_autor", ""),
+            "imagem_link": artigo.get("imagem_link", ""),
         }
 
     resultado_github = publicar_no_github(artigo, imagem)
