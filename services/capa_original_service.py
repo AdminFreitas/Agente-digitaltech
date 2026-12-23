@@ -72,6 +72,12 @@ def _validar_original_licenciada(conteudo: bytes, content_type: str) -> bytes:
 
 
 def _gerar_com_gemini(titulo: str, tema: str, categoria: str) -> bytes:
+    habilitado = os.getenv("GEMINI_IMAGE_ENABLED", "false").strip().lower()
+    if habilitado not in {"1", "true", "yes", "on"}:
+        raise RuntimeError(
+            "Geração de imagem paga desabilitada. Defina GEMINI_IMAGE_ENABLED=true "
+            "somente após autorizar o custo da API."
+        )
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY não configurada para geração de capas.")
