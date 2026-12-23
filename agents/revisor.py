@@ -257,8 +257,8 @@ def _montar_prompt_verificacao(artigo: dict) -> str:
     titulo = str(artigo.get("titulo") or "")
     resumo = str(artigo.get("excerpt") or artigo.get("resumo") or "")
     conteudo = _obter_conteudo_artigo(artigo)
-    return f"""Você é um verificador factual editorial do DigitalTech.
-Verifique o conteúdo FINAL do artigo usando exclusivamente as evidências abaixo.
+    return f"""Verifique o artigo abaixo como verificador factual editorial do DigitalTech.
+Avalie o conteúdo FINAL usando exclusivamente as evidências abaixo.
 
 REGRAS OBRIGATÓRIAS:
 1. Avalie título, resumo e corpo. Não deixe afirmações factuais do título ou resumo sem verificação.
