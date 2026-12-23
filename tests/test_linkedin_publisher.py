@@ -206,12 +206,14 @@ class LinkedInPublisherTests(unittest.TestCase):
             status_code = 201
             text = ""
 
-        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \\
-             patch.object(publisher, "_headers", return_value={"Authorization": "Bearer test"}), \\
-             patch.object(publisher, "_preparar_imagem", return_value=(b"png-bytes", "image/png")), \\
-             patch.object(publisher.requests, "get", return_value=FakeDownload()), \\
-             patch.object(publisher.requests, "post", return_value=FakeInitialize()), \\
-             patch.object(publisher.requests, "put", return_value=FakeUpload()) as put:
+        with (
+            patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"),
+            patch.object(publisher, "_headers", return_value={"Authorization": "Bearer test"}),
+            patch.object(publisher, "_preparar_imagem", return_value=(b"png-bytes", "image/png")),
+            patch.object(publisher.requests, "get", return_value=FakeDownload()),
+            patch.object(publisher.requests, "post", return_value=FakeInitialize()),
+            patch.object(publisher.requests, "put", return_value=FakeUpload()) as put,
+        ):
             image_urn = publisher._fazer_upload_imagem("https://digitaltech.digital/images/covers/artigo.png")
 
         self.assertEqual(image_urn, "urn:li:image:confirmed")
@@ -220,9 +222,11 @@ class LinkedInPublisherTests(unittest.TestCase):
         self.assertEqual(put.call_args.kwargs["headers"]["Content-Type"], "image/png")
 
     def test_failed_binary_upload_does_not_allow_post_creation(self):
-        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \\
-             patch.object(publisher, "_fazer_upload_imagem", side_effect=RuntimeError("upload falhou")), \\
-             patch.object(publisher.requests, "post") as post:
+        with (
+            patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"),
+            patch.object(publisher, "_fazer_upload_imagem", side_effect=RuntimeError("upload falhou")),
+            patch.object(publisher.requests, "post") as post,
+        ):
             with self.assertRaisesRegex(RuntimeError, "upload falhou"):
                 publisher.publicar_post(
                     titulo="Título",
