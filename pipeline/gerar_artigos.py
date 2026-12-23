@@ -14,7 +14,8 @@ from contextlib import contextmanager
 from config.database import SessionLocal
 from agents import pesquisador, editor, revisor, seo, publisher
 from repositories.artigo_repository import ArtigoRepository
-from services.imagem_service import buscar_imagem_capa
+from services.capa_original_service import criar_capa_artigo
+from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial, encontrar_pauta_repetida
 
@@ -105,12 +106,24 @@ def gerar_e_processar_artigo(
         artigo.get("conteudo_markdown", ""),
         artigo.get("evidencias") or briefing.get("evidencias", []),
     )
-    imagem = buscar_imagem_capa(titulo=artigo["titulo"], tema=tema, categoria=categoria)
-    if imagem and imagem.get("imagem_url"):
-        with _sessao_curta() as db:
-            if ArtigoRepository(db).imagem_ja_utilizada(imagem["imagem_url"]):
-                print("[Imagem] Capa já utilizada em outro conteúdo; artigo seguirá sem imagem.")
-                imagem = None
+    imagem = criar_capa_artigo(
+        slug=artigo["slug"],
+        titulo=artigo["titulo"],
+        tema=tema,
+        categoria=categoria,
+    )
+    if not imagem or not imagem.get("imagem_url"):
+        registrar_evento_imagem(
+            "capa_bloqueada_sem_url", artigo["slug"], "erro", {}
+        )
+        raise RuntimeError("Capa obrigatória não foi gerada nem armazenada; artigo bloqueado.")
+    with _sessao_curta() as db:
+        if ArtigoRepository(db).imagem_ja_utilizada(imagem["imagem_url"]):
+            registrar_evento_imagem(
+                "capa_duplicada_bloqueada", artigo["slug"], "erro",
+                {"imagem_url": imagem["imagem_url"]},
+            )
+            raise RuntimeError("A capa já está vinculada a outro conteúdo; artigo bloqueado.")
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
 
     # Revalida o conteúdo final, incluindo os metadados SEO que podem ser
