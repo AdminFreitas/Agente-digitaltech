@@ -94,5 +94,37 @@ class NewsPipelineTests(unittest.TestCase):
                 pipeline.gerar_e_processar_noticia()
 
 
+    def test_news_blocks_storage_when_final_factual_claim_is_unsupported(self):
+        from pipeline import gerar_noticias as pipeline
+
+        item = self._item()
+        evidencia = self._briefing_evidencia()
+        artigo = {
+            "slug": "nova-ferramenta",
+            "titulo": "Nova ferramenta",
+            "conteudo_markdown": "Texto",
+            "evidencias": [evidencia],
+        }
+        revisado = {
+            **artigo,
+            "verificacao_factual": {
+                "estado": "ok",
+                "aprovada": False,
+                "afirmacoes": [{
+                    "texto": "A notícia afirma um dado não confirmado.",
+                    "suportada": False,
+                    "fonte": "",
+                    "motivo": "O conteúdo extraído não confirma o dado.",
+                }],
+            },
+        }
+        patches = self._patch_common(pipeline, item, evidencia, artigo, revisado)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], \
+             patches[7], patches[8], patches[9]:
+            with self.assertRaisesRegex(RuntimeError, "reprovada na verificação factual"):
+                pipeline.gerar_e_processar_noticia()
+
+
+
 if __name__ == "__main__":
     unittest.main()
