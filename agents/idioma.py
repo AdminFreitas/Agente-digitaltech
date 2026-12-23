@@ -1,7 +1,8 @@
 """Validação editorial de idioma para conteúdo público do DigitalTech.
 
-A verificação ignora código, URLs e texto técnico inline. Termos como
-commit, pre-commit, lint e Git Hooks não são tratados como inglês por si só.
+A análise considera somente texto editorial. Código, URLs, citações,
+links de fontes e seções bibliográficas não são classificados como prosa.
+Termos técnicos isolados não caracterizam um parágrafo em inglês.
 """
 from __future__ import annotations
 
@@ -28,25 +29,86 @@ _MARCADORES_INGLES = {
     "failure", "abort", "works", "working", "ensure", "ensures",
 }
 
-_RE_CODIGO_FENCED = re.compile(r"(?s)(?:\x60{3,}|~{3,}).*?(?:\x60{3,}|~{3,})")
-_RE_CODIGO_INLINE = re.compile(r"\x60[^\x60]*\x60")
-_RE_URL = re.compile(r"https?://\S+", re.IGNORECASE)
+_RE_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+_RE_INLINE_CODE = re.compile(r"`[^`]*`")
+_RE_URL = re.compile(r"https?://[^\s)>]+", re.IGNORECASE)
+_RE_MD_LINK = re.compile(r"!?\[([^\]]*)\]\((<[^>]+>|[^)]*)\)")
+_RE_MD_REFERENCE = re.compile(r"^\s{0,3}\[[^]]+\]:\s*\S+")
+_RE_HTML_TAG = re.compile(r"<[^>]+>")
 _RE_TOKEN = re.compile(r"[a-zA-ZÀ-ÿ]+(?:-[a-zA-ZÀ-ÿ]+)*")
+_RE_HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
+_SECOES_REFERENCIAS = {
+    "bibliografia", "bibliografias", "fontes", "fontes consultadas",
+    "referencia", "referencias", "referencias bibliograficas",
+    "referencias e fontes", "sources", "references", "further reading",
+    "works cited",
+}
+
+
+def _normalizar_rotulo_secao(rotulo: str) -> str:
+    texto = unicodedata.normalize("NFKD", rotulo.lower())
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", texto).strip()
+
+
+def _preservar_rotulo_link(match: re.Match[str]) -> str:
+    """Preserva texto de links internos; remove apenas rótulos de links externos."""
+    destino = match.group(2).strip().strip("<>")
+    return " " if destino.lower().startswith(("http://", "https://", "//")) else match.group(1)
+
+
+def _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
+    """Retorna linhas editoriais, preservando a numeração original."""
+    linhas_editoriais: list[tuple[int, str]] = []
+    cerca_ativa: str | None = None
+    nivel_referencias: int | None = None
+
+    for numero, original in enumerate((texto or "").splitlines(), start=1):
+        linha = original
+        marcador = _RE_FENCE.match(linha)
+
+        if cerca_ativa:
+            if marcador and marcador.group(1)[0] == cerca_ativa[0] and len(marcador.group(1)) >= len(cerca_ativa):
+                cerca_ativa = None
+            continue
+        if marcador:
+            cerca_ativa = marcador.group(1)
+            continue
+
+        heading = _RE_HEADING.match(linha)
+        if nivel_referencias is not None:
+            if heading and len(heading.group(1)) <= nivel_referencias:
+                nivel_referencias = None
+            else:
+                continue
+
+        if heading and _normalizar_rotulo_secao(heading.group(2)) in _SECOES_REFERENCIAS:
+            nivel_referencias = len(heading.group(1))
+            continue
+
+        # Citações em bloco e definições de referências Markdown não são prosa autoral.
+        if re.match(r"^\s{0,3}>", linha) or _RE_MD_REFERENCE.match(linha):
+            continue
+
+        # O rótulo de um link externo pode ser o título original de uma fonte.
+        linha = _RE_MD_LINK.sub(_preservar_rotulo_link, linha)
+        linha = _RE_INLINE_CODE.sub(" ", linha)
+        linha = _RE_URL.sub(" ", linha)
+        linha = _RE_HTML_TAG.sub(" ", linha)
+        linhas_editoriais.append((numero, linha))
+
+    return linhas_editoriais
 
 
 def _texto_natural(texto: str) -> str:
-    texto = _RE_CODIGO_FENCED.sub(" ", texto or "")
-    texto = _RE_CODIGO_INLINE.sub(" ", texto)
-    texto = _RE_URL.sub(" ", texto)
-    texto = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", texto)
-    texto = re.sub(r"<[^>]+>", " ", texto)
-    return texto
+    """Compatibilidade: texto editorial sem código, links ou referências."""
+    return "\n".join(linha for _, linha in _linhas_editoriais(texto))
 
 
 def trechos_suspeitos_de_ingles(texto: str) -> list[str]:
-    """Retorna linhas com sinais lexicais fortes de inglês."""
+    """Retorna linhas editoriais com sinais lexicais fortes de inglês."""
     suspeitos = []
-    for linha in _texto_natural(texto).splitlines():
+    for numero, linha in _linhas_editoriais(texto):
         tokens = [
             unicodedata.normalize("NFKD", token).encode("ascii", "ignore")
             .decode("ascii").lower()
@@ -57,15 +119,19 @@ def trechos_suspeitos_de_ingles(texto: str) -> list[str]:
         marcadores = sum(token in _MARCADORES_INGLES for token in tokens)
         proporcao = marcadores / len(tokens)
         if marcadores >= 2 and (proporcao >= 0.18 or marcadores >= 3):
-            suspeitos.append(linha.strip())
+            suspeitos.append(f"linha {numero}: {linha.strip()}")
     return suspeitos
 
 
 def validar_texto_pt_br(texto: str, campo: str = "conteúdo") -> None:
-    """Interrompe a publicação se encontrar uma linha provavelmente em inglês."""
+    """Interrompe a publicação e registra os trechos editoriais suspeitos."""
     suspeitos = trechos_suspeitos_de_ingles(texto)
     if suspeitos:
         amostra = " | ".join(suspeitos[:3])
+        print(
+            f"[Idioma] REPROVADO | campo={campo} | trechos={amostra}",
+            flush=True,
+        )
         raise ValueError(
             f"{campo} contém trecho(s) possivelmente em inglês: {amostra}. "
             "Revise ou traduza para português do Brasil antes de publicar."

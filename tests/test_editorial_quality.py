@@ -156,5 +156,88 @@ class EditorialQualityTests(unittest.TestCase):
         self.assertFalse(any("dado numérico" in p for p in validado.problemas))
 
 
+    def test_artigo_integralmente_em_portugues_e_aprovado(self):
+        validar_texto_pt_br(
+            "A equipe documenta as decisões técnicas e verifica cada alteração. "
+            "O processo mantém rastreabilidade e reduz falhas durante a implantação."
+        )
+
+    def test_paragrafo_integralmente_em_ingles_e_reprovado(self):
+        with self.assertRaisesRegex(ValueError, "possivelmente em inglês"):
+            validar_texto_pt_br(
+                "This paragraph explains how developers can build reliable systems "
+                "and improve their software through careful testing."
+            )
+
+    def test_titulo_original_de_fonte_em_ingles_nao_reprova(self):
+        validar_texto_pt_br(
+            "A documentação apresenta a abordagem adotada pela equipe. "
+            "[Building for the next era of artificial intelligence](https://example.com/source)."
+        )
+
+    def test_url_com_caminho_em_ingles_nao_reprova(self):
+        validar_texto_pt_br(
+            "Consulte a documentação oficial: "
+            "https://example.com/how-to-build-and-deploy-secure-applications"
+        )
+
+    def test_codigo_python_com_comentarios_em_ingles_nao_reprova(self):
+        fence = chr(96) * 3
+        texto = (
+            "O exemplo abaixo demonstra a validação dos dados.\n\n"
+            + fence + "python\n"
+            "# Check whether the input is valid\n"
+            "def validate_input(value):\n"
+            "    # Return the normalized value\n"
+            "    return value.strip()\n"
+            + fence
+        )
+        validar_texto_pt_br(texto)
+
+    def test_termos_tecnicos_commit_e_deploy_nao_reprovam(self):
+        validar_texto_pt_br(
+            "Antes do deploy, a equipe revisa o commit, executa os testes "
+            "e registra o resultado da implantação."
+        )
+
+    def test_paragrafo_em_ingles_incorporado_e_reprovado(self):
+        texto = (
+            "A documentação descreve os principais cuidados de segurança.\n\n"
+            "This paragraph explains how developers can build reliable systems "
+            "and improve their software through careful testing.\n\n"
+            "A equipe deve validar as permissões antes de liberar a alteração."
+        )
+        with self.assertRaisesRegex(ValueError, "linha 3"):
+            validar_texto_pt_br(texto)
+
+    def test_trechos_da_execucao_235_em_referencias_nao_reprovam(self):
+        texto = (
+            "O artigo apresenta uma análise em português e contextualiza o tema.\n\n"
+            "## Fontes consultadas\n\n"
+            "- Forget the hyperbole and examine the evidence.\n"
+            "- Ask HN: Will \"AI Safety and Guardrails\" change software development?\n"
+            "- Building for the next era of artificial intelligence.\n"
+        )
+        validar_texto_pt_br(texto)
+
+    def test_citacao_em_bloco_nao_e_classificada_como_prosa_autoral(self):
+        validar_texto_pt_br(
+            "O artigo contextualiza a declaração da empresa.\n\n"
+            "> This statement describes the original source material and its findings."
+        )
+
+
+
+    def test_paragrafo_em_ingles_em_link_interno_e_reprovado(self):
+        texto = (
+            "A documentação explica o procedimento adotado. "
+            "[This paragraph explains how developers can build reliable systems "
+            "and improve their software through careful testing](/artigos/guia)."
+        )
+        with self.assertRaisesRegex(ValueError, "possivelmente em inglês"):
+            validar_texto_pt_br(texto)
+
+
+
 if __name__ == "__main__":
     unittest.main()
