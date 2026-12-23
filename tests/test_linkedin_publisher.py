@@ -181,6 +181,58 @@ class LinkedInPublisherTests(unittest.TestCase):
 
         post.assert_not_called()
 
+    def test_image_upload_confirms_binary_put_before_returning_image_urn(self):
+        class FakeDownload:
+            status_code = 200
+            headers = {"Content-Type": "image/png"}
+            content = b"png-bytes"
+
+            @staticmethod
+            def raise_for_status():
+                return None
+
+        class FakeInitialize:
+            status_code = 200
+            text = ""
+
+            @staticmethod
+            def json():
+                return {"value": {
+                    "uploadUrl": "https://upload.example.com/image",
+                    "image": "urn:li:image:confirmed",
+                }}
+
+        class FakeUpload:
+            status_code = 201
+            text = ""
+
+        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \\
+             patch.object(publisher, "_headers", return_value={"Authorization": "Bearer test"}), \\
+             patch.object(publisher, "_preparar_imagem", return_value=(b"png-bytes", "image/png")), \\
+             patch.object(publisher.requests, "get", return_value=FakeDownload()), \\
+             patch.object(publisher.requests, "post", return_value=FakeInitialize()), \\
+             patch.object(publisher.requests, "put", return_value=FakeUpload()) as put:
+            image_urn = publisher._fazer_upload_imagem("https://digitaltech.digital/images/covers/artigo.png")
+
+        self.assertEqual(image_urn, "urn:li:image:confirmed")
+        put.assert_called_once()
+        self.assertEqual(put.call_args.kwargs["data"], b"png-bytes")
+        self.assertEqual(put.call_args.kwargs["headers"]["Content-Type"], "image/png")
+
+    def test_failed_binary_upload_does_not_allow_post_creation(self):
+        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \\
+             patch.object(publisher, "_fazer_upload_imagem", side_effect=RuntimeError("upload falhou")), \\
+             patch.object(publisher.requests, "post") as post:
+            with self.assertRaisesRegex(RuntimeError, "upload falhou"):
+                publisher.publicar_post(
+                    titulo="Título",
+                    url="https://digitaltech.digital/artigos/exemplo",
+                    resumo="Resumo",
+                    imagem_url="https://digitaltech.digital/images/covers/artigo.jpg",
+                )
+
+        post.assert_not_called()
+
     def test_image_upload_rejects_blank_urn_before_sending_image_bytes(self):
         class FakeDownload:
             status_code = 200
