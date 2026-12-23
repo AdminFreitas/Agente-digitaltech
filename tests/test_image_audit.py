@@ -33,10 +33,12 @@ class ImageAuditTests(unittest.TestCase):
                 "guia-python",
                 "sucesso",
                 {"modelo": "gemini-image", "bytes": 1200},
+                artigo_id=42,
             )
 
         statement, params = db.executed
         self.assertIn("public.imagem_auditoria", statement)
+        self.assertEqual(params["artigo_id"], 42)
         self.assertEqual(params["etapa"], "capa_gerada_ia")
         self.assertEqual(params["slug"], "guia-python")
         self.assertEqual(params["estado"], "sucesso")
