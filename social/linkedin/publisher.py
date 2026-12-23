@@ -216,6 +216,7 @@ def publicar_post(
     imagem_alt_text: str | None = None,
     conteudo_md: str = "",
     audit_slug: str | None = None,
+    audit_article_id: int | None = None,
 ) -> dict:
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
@@ -231,6 +232,7 @@ def publicar_post(
             registrar_evento_imagem(
                 "linkedin_upload_confirmado", audit_slug, "sucesso",
                 {"image_urn": image_urn},
+                artigo_id=audit_article_id,
             )
     except Exception as erro:
         if audit_slug:
@@ -238,6 +240,7 @@ def publicar_post(
             registrar_evento_imagem(
                 "linkedin_upload_falhou", audit_slug, "erro",
                 {"erro": str(erro)[:1000]},
+                artigo_id=audit_article_id,
             )
         raise
     payload = montar_payload_post(
