@@ -14,51 +14,39 @@ def png_bytes(width=900, height=500):
 
 
 class CapaOriginalServiceTests(unittest.TestCase):
-    def test_gemini_image_api_is_disabled_without_explicit_opt_in(self):
-        with patch.dict("os.environ", {"GEMINI_IMAGE_ENABLED": "false"}):
-            with self.assertRaisesRegex(RuntimeError, "Geração de imagem paga desabilitada"):
-                capas._gerar_com_gemini("Título", "Tema", "Categoria")
+    def test_gera_capa_original_local_sem_api_externa(self):
+        result = capas._gerar_capa_local(
+            "Monitoramento de logs com Grafana Loki",
+            "Kubernetes e observabilidade",
+            "DevOps",
+        )
+        with Image.open(io.BytesIO(result)) as image:
+            self.assertEqual(image.size, (1200, 630))
+            self.assertEqual(image.format, "JPEG")
+        self.assertLessEqual(len(result), capas.MAX_IMAGE_BYTES)
 
-    def test_gera_valida_e_armazena_capa_original(self):
+    def test_cria_e_armazena_capa_local_sem_chamar_provedor_pago(self):
         with (
-            patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
             patch.object(capas, "publicar_imagem_capa", return_value="https://digitaltech.digital/images/covers/guia-python.jpg") as upload,
             patch.object(capas, "_verificar_capa_publicada"),
             patch.object(capas, "registrar_evento_imagem"),
-            patch.object(capas, "_validar_adequacao_tematica", return_value={"relevante": True, "justificativa": "correspondente"}) as visual,
             patch.object(capas, "buscar_imagem_capa") as licensed,
         ):
             result = capas.criar_capa_artigo(
                 "guia-python", "Guia de Python", "Python backend", "Programação"
             )
 
-        self.assertEqual(
-            result["imagem_url"],
-            "https://digitaltech.digital/images/covers/guia-python.jpg",
-        )
-        self.assertIn("gerada por IA", result["imagem_fonte"])
+        self.assertEqual(result["imagem_url"], "https://digitaltech.digital/images/covers/guia-python.jpg")
+        self.assertIn("localmente", result["imagem_fonte"])
         self.assertIn("Guia de Python", result["imagem_alt"])
         self.assertEqual(upload.call_args.args[0], "guia-python")
         self.assertEqual(upload.call_args.args[2], "jpg")
         with Image.open(io.BytesIO(upload.call_args.args[1])) as saved:
             self.assertEqual(saved.size, (1200, 630))
             self.assertEqual(saved.format, "JPEG")
-        visual.assert_called_once()
         licensed.assert_not_called()
 
-    def test_falha_na_adequacao_tematica_bloqueia_ou_tenta_fallback(self):
-        with (
-            patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
-            patch.object(capas, "_validar_adequacao_tematica", side_effect=ValueError("imagem fora do tema")),
-            patch.object(capas, "buscar_imagem_capa", return_value=None),
-            patch.object(capas, "registrar_evento_imagem"),
-        ):
-            with self.assertRaisesRegex(RuntimeError, "não será salvo nem publicado sem imagem"):
-                capas.criar_capa_artigo(
-                    "guia-python", "Guia de Python", "Python backend", "Programação"
-                )
-
-    def test_falha_na_ia_usa_imagem_licenciada_e_preserva_arquivo(self):
+    def test_falha_na_geracao_local_usa_imagem_licenciada_e_preserva_arquivo(self):
         original = png_bytes()
         licensed = {
             "imagem_url": "https://commons.wikimedia.org/image.png",
@@ -69,7 +57,7 @@ class CapaOriginalServiceTests(unittest.TestCase):
             "imagem_alt": "Código Python em um monitor",
         }
         with (
-            patch.object(capas, "_gerar_com_gemini", side_effect=RuntimeError("limite do provedor")),
+            patch.object(capas, "_gerar_capa_local", side_effect=RuntimeError("falha local")),
             patch.object(capas, "buscar_imagem_capa", return_value=licensed),
             patch.object(capas, "_baixar_original", return_value=(original, "image/png")),
             patch.object(capas, "publicar_imagem_capa", return_value="https://digitaltech.digital/images/covers/guia-python.png") as upload,
@@ -108,10 +96,12 @@ class CapaOriginalServiceTests(unittest.TestCase):
         sleep.assert_called_once_with(1)
 
     def test_bloqueia_artigo_se_capa_nao_ficar_publica(self):
+        response = type(
+            "Response", (),
+            {"status_code": 404, "headers": {"Content-Type": "text/html"}},
+        )()
         with (
-            patch.object(capas.httpx, "get", return_value=type(
-                "Response", (), {"status_code": 404, "headers": {"Content-Type": "text/html"}}
-            )()),
+            patch.object(capas.httpx, "get", return_value=response),
             patch.object(capas.time, "sleep"),
         ):
             with self.assertRaisesRegex(RuntimeError, "ainda não está acessível"):
@@ -121,9 +111,9 @@ class CapaOriginalServiceTests(unittest.TestCase):
                     intervalo=1,
                 )
 
-    def test_falha_de_ia_e_busca_bloqueia_artigo_sem_capa(self):
+    def test_bloqueia_artigo_quando_geracao_e_busca_licenciada_falham(self):
         with (
-            patch.object(capas, "_gerar_com_gemini", side_effect=RuntimeError("sem acesso")),
+            patch.object(capas, "_gerar_capa_local", side_effect=RuntimeError("falha local")),
             patch.object(capas, "buscar_imagem_capa", return_value=None),
             patch.object(capas, "registrar_evento_imagem"),
         ):
