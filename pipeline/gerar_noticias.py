@@ -182,6 +182,7 @@ def gerar_e_processar_noticia(
 
         # Quando o EditorChefe agrupou cobertura independente da mesma história,
         # extrai essas URLs antes da redação para permitir confirmação cruzada.
+        falhas_fontes_relacionadas = 0
         for url_relacionada in getattr(item, "links_relacionados", [])[:3]:
             url_relacionada = str(url_relacionada or "").strip()
             if not url_relacionada or url_relacionada == item.link:
@@ -196,7 +197,25 @@ def gerar_e_processar_noticia(
                     **extra,
                 })
             else:
-                print(f"[Noticias] Fonte relacionada sem extração suficiente: {url_relacionada}")
+                falhas_fontes_relacionadas += 1
+                print(
+                    "[Noticias] Fonte relacionada sem extração suficiente: "
+                    f"erro={e.get('erro_extracao', 'desconhecida')}"
+                )
+
+        nomes_fontes = [
+            str(e.get("site_fonte") or e.get("titulo_fonte") or e.get("fonte") or "fonte")
+            .replace("\\n", " ")[:80]
+            for e in evidencias
+        ]
+        print(
+            f"[Noticias] pauta selecionada | título={item.titulo[:140]} | "
+            f"fonte_principal={str(item.fonte)[:80]} | "
+            f"evidencias_extraidas={len(evidencias)} | "
+            f"fontes_relacionadas_com_falha={falhas_fontes_relacionadas} | "
+            f"fontes={'; '.join(nomes_fontes)}",
+            flush=True,
+        )
 
         # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
         candidato_artigo = editor.gerar_noticia_base(
