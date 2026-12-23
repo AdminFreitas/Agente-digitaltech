@@ -268,6 +268,32 @@ def gerar_e_processar_noticia(
     )
     artigo = seo.otimizar_seo(artigo)
 
+    # Revalida o conteúdo final, incluindo os metadados SEO que podem ser
+    # priorizados pelo site ao persistir título e descrição.
+    artigo_para_verificacao_final = dict(artigo)
+    artigo_para_verificacao_final["titulo"] = "\n".join(
+        valor for valor in (
+            artigo.get("titulo", ""),
+            artigo.get("titulo_seo", ""),
+        ) if valor
+    )
+    artigo_para_verificacao_final["excerpt"] = "\n".join(
+        valor for valor in (
+            artigo.get("excerpt", ""),
+            artigo.get("meta_description", ""),
+        ) if valor
+    )
+    verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
+    if verificacao_final.get("estado") != "ok":
+        raise RuntimeError(
+            f"verificacao_factual_final_falhou: {verificacao_final.get('erro')}"
+        )
+    if not verificacao_final.get("aprovada", False):
+        raise RuntimeError(
+            "verificacao_factual_final_reprovada: conteúdo ou metadados SEO sem suporte"
+        )
+    artigo["verificacao_factual"] = verificacao_final
+
     # Se o SEO devolver metadados em inglês, usa os campos editoriais
     # já validados em português para manter a publicação no idioma correto.
     for campo_seo, campo_base, rotulo in (
