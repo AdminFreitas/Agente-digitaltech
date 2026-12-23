@@ -83,10 +83,14 @@ def gerar_e_processar_artigo(
 
     # 3. Verificação factual automática e revisão editorial — fontes seguem no artigo.
     artigo = revisor.revisar_artigo(artigo, briefing=briefing)
-    if artigo.get("verificacao_factual", {}).get("estado") != "ok":
+    verificacao = artigo.get("verificacao_factual", {})
+    if verificacao.get("estado") != "ok":
         raise RuntimeError(
-            f"verificacao_factual_falhou: "
-            f"{artigo.get('verificacao_factual', {}).get('erro')}"
+            f"verificacao_factual_falhou: {verificacao.get('erro')}"
+        )
+    if not verificacao.get("aprovada", False):
+        raise RuntimeError(
+            "verificacao_factual_reprovada: artigo contém afirmação(ões) sem suporte"
         )
     qualidade = exigir_qualidade_editorial(
         "artigo",
