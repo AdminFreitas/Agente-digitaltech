@@ -33,16 +33,16 @@ class LinkedInPublisherTests(unittest.TestCase):
             payload["commentary"],
         )
 
-    def test_payload_requires_title_and_url_but_image_is_optional(self):
+    def test_payload_requires_title_url_and_image(self):
         with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"):
             with self.assertRaises(ValueError):
-                publisher.montar_payload_post("", "https://example.com", "")
+                publisher.montar_payload_post("", "https://example.com", "", image_urn="urn:li:image:1")
             with self.assertRaises(ValueError):
-                publisher.montar_payload_post("Título", "", "")
-            payload = publisher.montar_payload_post(
-                "Título", "https://example.com", "Resumo", image_urn=None
-            )
-            self.assertNotIn("content", payload)
+                publisher.montar_payload_post("Título", "", "", image_urn="urn:li:image:1")
+            with self.assertRaisesRegex(ValueError, "Imagem obrigatória"):
+                publisher.montar_payload_post(
+                    "Título", "https://example.com", "Resumo", image_urn=None
+                )
 
     def test_publish_sends_image_post_and_returns_external_id(self):
         class FakeResponse:
@@ -140,48 +140,30 @@ class LinkedInPublisherTests(unittest.TestCase):
         self.assertIn(url, payload["commentary"])
 
 
-    def test_text_only_payload_omits_content_and_keeps_article_link(self):
-        url = "https://digitaltech.digital/artigos/sem-imagem"
+    def test_payload_blocks_text_only_publication(self):
         with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"):
-            payload = publisher.montar_payload_post(
-                titulo="Artigo sem imagem",
-                url=url,
-                resumo="Resumo editorial.",
-                image_urn=None,
-            )
+            with self.assertRaisesRegex(ValueError, "Imagem obrigatória"):
+                publisher.montar_payload_post(
+                    titulo="Artigo sem imagem",
+                    url="https://digitaltech.digital/artigos/sem-imagem",
+                    resumo="Resumo editorial.",
+                    image_urn=None,
+                )
 
-        self.assertNotIn("content", payload)
-        self.assertIn("Artigo sem imagem", payload["commentary"])
-        self.assertIn("Resumo editorial.", payload["commentary"])
-        self.assertIn(url, payload["commentary"])
-
-    def test_publish_without_image_creates_text_only_post(self):
-        class FakeResponse:
-            status_code = 201
-            headers = {"x-restli-id": "urn:li:share:987"}
-            text = ""
-
-            @staticmethod
-            def json():
-                return {}
-
+    def test_publish_without_image_is_blocked_before_upload_or_post(self):
         with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \
              patch.object(publisher, "_fazer_upload_imagem") as upload, \
-             patch.object(publisher, "_headers", return_value={"LinkedIn-Version": "202611"}), \
-             patch.object(publisher.requests, "post", return_value=FakeResponse()) as post:
-            resultado = publisher.publicar_post(
-                titulo="Artigo sem imagem",
-                url="https://digitaltech.digital/artigos/sem-imagem",
-                resumo="Resumo editorial.",
-                imagem_url=None,
-            )
+             patch.object(publisher.requests, "post") as post:
+            with self.assertRaisesRegex(ValueError, "Imagem obrigatória"):
+                publisher.publicar_post(
+                    titulo="Artigo sem imagem",
+                    url="https://digitaltech.digital/artigos/sem-imagem",
+                    resumo="Resumo editorial.",
+                    imagem_url=None,
+                )
 
         upload.assert_not_called()
-        self.assertTrue(resultado["ok"])
-        self.assertIsNone(resultado["image_urn"])
-        payload = post.call_args.kwargs["json"]
-        self.assertNotIn("content", payload)
-        self.assertIn("Leia o artigo completo:", payload["commentary"])
+        post.assert_not_called()
 
 
 
@@ -189,7 +171,7 @@ class LinkedInPublisherTests(unittest.TestCase):
         with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \
              patch.object(publisher, "_fazer_upload_imagem", return_value="   "), \
              patch.object(publisher.requests, "post") as post:
-            with self.assertRaisesRegex(RuntimeError, "não será convertida silenciosamente"):
+            with self.assertRaisesRegex(RuntimeError, "Upload não retornou Image URN válido"):
                 publisher.publicar_post(
                     titulo="Título",
                     url="https://digitaltech.digital/artigos/exemplo",
