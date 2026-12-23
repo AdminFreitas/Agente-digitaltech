@@ -200,12 +200,12 @@ def gerar_e_processar_noticia(
                 falhas_fontes_relacionadas += 1
                 print(
                     "[Noticias] Fonte relacionada sem extração suficiente: "
-                    f"erro={e.get('erro_extracao', 'desconhecida')}"
+                    f"erro={extra.get('erro_extracao', 'desconhecida')}"
                 )
 
         nomes_fontes = [
             str(e.get("site_fonte") or e.get("titulo_fonte") or e.get("fonte") or "fonte")
-            .replace("\\n", " ")[:80]
+            .replace("\n", " ")[:80]
             for e in evidencias
         ]
         print(
