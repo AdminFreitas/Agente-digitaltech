@@ -56,7 +56,8 @@ class RevisorEvidenceTests(unittest.TestCase):
                  "imagem_link": None,
              }), \
              patch.object(gerar_artigos.seo, "otimizar_seo", side_effect=lambda article, imagem: article), \
-             patch.object(gerar_artigos.publisher, "salvar_artigo", return_value=7):
+             patch.object(gerar_artigos.publisher, "salvar_artigo", return_value=7), \
+             patch.object(gerar_artigos, "registrar_evento_imagem"):
             repo.return_value.listar_titulos_recentes.return_value = []
             repo.return_value.buscar_por_slug.return_value = None
             repo.return_value.imagem_ja_utilizada.return_value = False
