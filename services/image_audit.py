@@ -1,4 +1,4 @@
-"""Auditoria persistente do pipeline de capas usando social_auditoria já existente."""
+"""Auditoria persistente do pipeline de capas na tabela imagem_auditoria."""
 import json
 from sqlalchemy import text
 from config.database import SessionLocal
