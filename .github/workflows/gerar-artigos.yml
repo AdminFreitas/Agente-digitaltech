@@ -34,6 +34,7 @@ env:
   GROQ_MODEL: "openai/gpt-oss-120b"
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
+  GEMINI_IMAGE_MODEL: "gemini-3.1-flash-image"
   FALLBACK_ORDER: "groq,openrouter,gemini,huggingface,mistral,deepseek,openai,claude,grok,perplexity,cohere,together,kimi"
 
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
