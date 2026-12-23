@@ -38,15 +38,17 @@ class LinkedInManualPublishTests(unittest.TestCase):
             "titulo": "Guia de segurança de aplicações",
             "slug": "guia-seguranca-aplicacoes",
             "resumo": "Resumo editorial sobre segurança de aplicações.",
-            "conteudo_md": "## Introdução\\n\\nConteúdo do artigo.",
+            "conteudo_md": "## Introdução\n\nConteúdo do artigo.",
             "imagem_url": None,
             "imagem_alt": None,
         }
         repo = FakeRepository(db, artigo)
-        with patch.object(manual_publish, "SessionLocal", return_value=db), \\
-             patch.object(manual_publish, "SocialPublicationRepository", return_value=repo), \\
-             patch.object(manual_publish, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \\
-             patch.object(manual_publish, "registrar_evento_imagem") as audit:
+        with (
+            patch.object(manual_publish, "SessionLocal", return_value=db),
+            patch.object(manual_publish, "SocialPublicationRepository", return_value=repo),
+            patch.object(manual_publish, "LINKEDIN_PERSON_URN", "urn:li:person:123"),
+            patch.object(manual_publish, "registrar_evento_imagem") as audit,
+        ):
             with self.assertRaisesRegex(ValueError, "Artigo sem capa"):
                 manual_publish.publicar_artigo_no_linkedin(42)
 
@@ -73,10 +75,12 @@ class LinkedInManualPublishTests(unittest.TestCase):
             "image_urn": "urn:li:image:987",
         }
 
-        with patch.object(manual_publish, "SessionLocal", return_value=db), \\
-             patch.object(manual_publish, "SocialPublicationRepository", return_value=repo), \\
-             patch.object(manual_publish, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \\
-             patch.object(manual_publish, "publicar_post", return_value=resposta) as publicar:
+        with (
+            patch.object(manual_publish, "SessionLocal", return_value=db),
+            patch.object(manual_publish, "SocialPublicationRepository", return_value=repo),
+            patch.object(manual_publish, "LINKEDIN_PERSON_URN", "urn:li:person:123"),
+            patch.object(manual_publish, "publicar_post", return_value=resposta) as publicar,
+        ):
             resultado = manual_publish.publicar_artigo_no_linkedin(42)
 
         self.assertTrue(resultado["ok"])
@@ -100,9 +104,11 @@ class LinkedInManualPublishTests(unittest.TestCase):
             "imagem_alt": None,
         }
         repo = FakeRepository(db, artigo)
-        with patch.object(manual_publish, "SessionLocal", return_value=db), \
-             patch.object(manual_publish, "SocialPublicationRepository", return_value=repo), \
-             patch.object(manual_publish, "LINKEDIN_PERSON_URN", "urn:li:person:123"):
+        with (
+            patch.object(manual_publish, "SessionLocal", return_value=db),
+            patch.object(manual_publish, "SocialPublicationRepository", return_value=repo),
+            patch.object(manual_publish, "LINKEDIN_PERSON_URN", "urn:li:person:123"),
+        ):
             with self.assertRaisesRegex(ValueError, "slug"):
                 manual_publish.publicar_artigo_no_linkedin(42)
         self.assertIsNone(repo.reserva)
