@@ -54,7 +54,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             "utm_source": "linkedin",
             "utm_medium": "organic_social",
             "utm_campaign": f"artigo_{artigo_id}",
-            "utm_content": "post_imagem",
+            "utm_content": "post_imagem" if artigo["imagem_url"] else "post_texto",
         })
         url_artigo = f"{url_base}?{parametros}"
 
