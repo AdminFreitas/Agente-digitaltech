@@ -185,5 +185,48 @@ class LinkedInPublisherTests(unittest.TestCase):
 
 
 
+    def test_publish_rejects_blank_image_urn_instead_of_downgrading_to_text(self):
+        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \
+             patch.object(publisher, "_fazer_upload_imagem", return_value="   "), \
+             patch.object(publisher.requests, "post") as post:
+            with self.assertRaisesRegex(RuntimeError, "não será convertida silenciosamente"):
+                publisher.publicar_post(
+                    titulo="Título",
+                    url="https://digitaltech.digital/artigos/exemplo",
+                    resumo="Resumo",
+                    imagem_url="https://cdn.example.com/capa.png",
+                )
+
+        post.assert_not_called()
+
+    def test_image_upload_rejects_blank_urn_before_sending_image_bytes(self):
+        class FakeDownload:
+            status_code = 200
+            headers = {"Content-Type": "image/png"}
+            content = b"image-bytes"
+
+            @staticmethod
+            def raise_for_status():
+                return None
+
+        class FakeInitialize:
+            status_code = 200
+            text = ""
+
+            @staticmethod
+            def json():
+                return {"value": {"uploadUrl": "https://upload.example.com", "image": ""}}
+
+        with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \
+             patch.object(publisher, "_preparar_imagem", return_value=(b"image-bytes", "image/png")), \
+             patch.object(publisher.requests, "get", return_value=FakeDownload()), \
+             patch.object(publisher.requests, "post", return_value=FakeInitialize()), \
+             patch.object(publisher.requests, "put") as put:
+            with self.assertRaisesRegex(RuntimeError, "não retornou um Image URN válido"):
+                publisher._fazer_upload_imagem("https://cdn.example.com/capa.png")
+
+        put.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
