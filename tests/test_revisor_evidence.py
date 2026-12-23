@@ -145,7 +145,7 @@ class RevisorEvidenceTests(unittest.TestCase):
         with patch("agents.revisor.gerar_texto", side_effect=llm):
             resultado = revisar_artigo(original)
         self.assertEqual(len(chamadas), 3)
-        self.assertIn("Verifique o artigo", chamadas[0])
+        self.assertIn("verificador factual editorial", chamadas[0].lower())
         self.assertIn("RESULTADO DA VERIFICAÇÃO FACTUAL", chamadas[1])
         self.assertIn("verificador factual editorial", chamadas[2].lower())
         self.assertEqual(resultado["metadado_extra"], original["metadado_extra"])
