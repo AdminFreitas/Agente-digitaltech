@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 from typing import Any
 
@@ -109,6 +110,52 @@ Formato horizontal 16:9, adequada para capa de artigo em portal de tecnologia.
     raise RuntimeError("Gemini não retornou conteúdo de imagem.")
 
 
+def _validar_adequacao_tematica(
+    conteudo: bytes, titulo: str, tema: str, categoria: str
+) -> dict[str, Any]:
+    """Usa visão multimodal para reprovar capas visualmente fora do tema."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY ausente para validar a adequação temática.")
+    from google import genai
+    from google.genai import types
+
+    prompt = f"""
+Avalie se a imagem enviada é adequada como capa editorial para este artigo.
+Título: {titulo}
+Tema: {tema or titulo}
+Categoria: {categoria}
+Considere: correspondência visual específica com o assunto, ausência de marcas/logotipos,
+ausência de texto falso ou ilegível, aparência profissional e ausência de conteúdo enganoso.
+Responda somente JSON válido neste formato:
+{{"relevante": true ou false, "justificativa": "motivo curto"}}
+Se a imagem for apenas um fundo genérico de tecnologia ou não representar o tema, relevante=false.
+"""
+    modelo = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
+    with genai.Client(api_key=api_key) as client:
+        response = client.models.generate_content(
+            model=modelo,
+            contents=[
+                types.Part.from_bytes(data=conteudo, mime_type="image/jpeg"),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0,
+            ),
+        )
+    try:
+        resultado = json.loads(response.text or "")
+    except (TypeError, json.JSONDecodeError) as erro:
+        raise RuntimeError("Validador visual não retornou JSON válido.") from erro
+    if resultado.get("relevante") is not True:
+        raise ValueError(
+            "Capa reprovada na adequação temática: "
+            + str(resultado.get("justificativa") or "imagem não corresponde ao tema")
+        )
+    return resultado
+
+
 def _baixar_original(url: str) -> tuple[bytes, str]:
     if not url or not url.startswith(("https://", "http://")):
         raise ValueError("URL da imagem licenciada inválida.")
@@ -141,6 +188,10 @@ def criar_capa_artigo(
             "formato": "JPEG", "largura": COVER_SIZE[0], "altura": COVER_SIZE[1],
             "bytes": len(bytes_validos)
         })
+        adequacao = _validar_adequacao_tematica(
+            bytes_validos, titulo, tema, categoria
+        )
+        registrar_evento_imagem("capa_adequacao_verificada", slug, "sucesso", adequacao)
         url = publicar_imagem_capa(slug, bytes_validos, "jpg")
         registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
             "url": url, "fonte": "Gemini — arte original DigitalTech"
