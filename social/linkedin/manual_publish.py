@@ -46,8 +46,8 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             raise ValueError(
                 f"Artigo {artigo_id} não encontrado ou ainda não está publicado."
             )
-        if not artigo["slug"] or not artigo["imagem_url"]:
-            raise ValueError("O artigo precisa ter slug e imagem de destaque.")
+        if not artigo["slug"]:
+            raise ValueError("O artigo precisa ter slug para publicação no LinkedIn.")
 
         url_base = f"https://digitaltech.digital/artigos/{artigo['slug']}"
         parametros = urlencode({
@@ -70,7 +70,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         publicacao_id = repo.reservar_linkedin(
             artigo_id=artigo_id,
             conta_destino=LINKEDIN_PERSON_URN,
-            imagem_url=artigo["imagem_url"],
+            imagem_url=artigo["imagem_url"] or None,
             url_com_utm=url_artigo,
         )
 
@@ -79,7 +79,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             url=url_artigo,
             resumo=artigo["resumo"] or "",
             conteudo_md=_texto_social(artigo),
-            imagem_url=artigo["imagem_url"],
+            imagem_url=artigo["imagem_url"] or None,
             imagem_alt_text=imagem_alt,
         )
         post_url = (
