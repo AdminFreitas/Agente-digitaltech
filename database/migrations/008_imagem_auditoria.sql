@@ -16,3 +16,7 @@ CREATE INDEX IF NOT EXISTS idx_imagem_auditoria_slug_data
 
 CREATE INDEX IF NOT EXISTS idx_imagem_auditoria_estado_data
     ON public.imagem_auditoria (estado, criado_em DESC);
+
+-- O agente usa dt_agent_rw: somente leitura e inserção, sem UPDATE/DELETE.
+GRANT SELECT, INSERT ON TABLE public.imagem_auditoria TO dt_agent_rw;
+GRANT USAGE, SELECT ON SEQUENCE public.imagem_auditoria_id_seq TO dt_agent_rw;
