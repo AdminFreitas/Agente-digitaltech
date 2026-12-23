@@ -23,6 +23,7 @@ class CapaOriginalServiceTests(unittest.TestCase):
         with (
             patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
             patch.object(capas, "publicar_imagem_capa", return_value="https://digitaltech.digital/images/covers/guia-python.jpg") as upload,
+            patch.object(capas, "_verificar_capa_publicada"),
             patch.object(capas, "registrar_evento_imagem"),
             patch.object(capas, "_validar_adequacao_tematica", return_value={"relevante": True, "justificativa": "correspondente"}) as visual,
             patch.object(capas, "buscar_imagem_capa") as licensed,
@@ -72,6 +73,7 @@ class CapaOriginalServiceTests(unittest.TestCase):
             patch.object(capas, "buscar_imagem_capa", return_value=licensed),
             patch.object(capas, "_baixar_original", return_value=(original, "image/png")),
             patch.object(capas, "publicar_imagem_capa", return_value="https://digitaltech.digital/images/covers/guia-python.png") as upload,
+            patch.object(capas, "_verificar_capa_publicada"),
             patch.object(capas, "registrar_evento_imagem"),
         ):
             result = capas.criar_capa_artigo(
@@ -82,6 +84,42 @@ class CapaOriginalServiceTests(unittest.TestCase):
         self.assertEqual(result["imagem_fonte"], licensed["imagem_fonte"])
         self.assertEqual(upload.call_args.args[1], original)
         self.assertEqual(upload.call_args.args[2], "png")
+
+    def test_verifica_disponibilidade_publica_antes_de_continuar(self):
+        class Response:
+            def __init__(self, status, content_type):
+                self.status_code = status
+                self.headers = {"Content-Type": content_type}
+
+        with (
+            patch.object(capas.httpx, "get", side_effect=[
+                Response(404, "text/html"),
+                Response(200, "image/jpeg"),
+            ]) as get,
+            patch.object(capas.time, "sleep") as sleep,
+        ):
+            capas._verificar_capa_publicada(
+                "https://digitaltech.digital/images/covers/guia-python.jpg",
+                tentativas=2,
+                intervalo=1,
+            )
+
+        self.assertEqual(get.call_count, 2)
+        sleep.assert_called_once_with(1)
+
+    def test_bloqueia_artigo_se_capa_nao_ficar_publica(self):
+        with (
+            patch.object(capas.httpx, "get", return_value=type(
+                "Response", (), {"status_code": 404, "headers": {"Content-Type": "text/html"}}
+            )()),
+            patch.object(capas.time, "sleep"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "ainda não está acessível"):
+                capas._verificar_capa_publicada(
+                    "https://digitaltech.digital/images/covers/guia-python.jpg",
+                    tentativas=2,
+                    intervalo=1,
+                )
 
     def test_falha_de_ia_e_busca_bloqueia_artigo_sem_capa(self):
         with (
