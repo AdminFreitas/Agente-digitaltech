@@ -148,7 +148,7 @@ def montar_payload_post(
     titulo: str,
     url: str,
     resumo: str,
-    image_urn: str,
+    image_urn: str | None = None,
     image_alt_text: str | None = None,
     conteudo_md: str = "",
 ) -> dict:
@@ -156,9 +156,6 @@ def montar_payload_post(
         raise ValueError("O título não pode estar vazio.")
     if not url or not url.strip():
         raise ValueError("A URL do artigo não pode estar vazia.")
-    if not image_urn or not image_urn.strip():
-        raise ValueError("O Image URN não pode estar vazio.")
-
     link = f"Leia o artigo completo: {url.strip()}"
     blocos = [titulo.strip()]
     if resumo and resumo.strip():
@@ -176,11 +173,7 @@ def montar_payload_post(
         cabecalho = cabecalho[:limite_corpo - 1].rstrip() + "…"
     commentary = cabecalho + rodape
 
-    media = {"id": image_urn.strip()}
-    if image_alt_text and image_alt_text.strip():
-        media["altText"] = image_alt_text.strip()
-
-    return {
+    payload = {
         "author": LINKEDIN_PERSON_URN,
         "commentary": commentary,
         "visibility": "PUBLIC",
@@ -189,10 +182,19 @@ def montar_payload_post(
             "targetEntities": [],
             "thirdPartyDistributionChannels": [],
         },
-        "content": {"media": media},
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": False,
     }
+
+    # A Posts API aceita posts orgânicos somente com commentary.
+    # Quando há imagem licenciada, mantém o formato de imagem nativa.
+    if image_urn and image_urn.strip():
+        media = {"id": image_urn.strip()}
+        if image_alt_text and image_alt_text.strip():
+            media["altText"] = image_alt_text.strip()
+        payload["content"] = {"media": media}
+
+    return payload
 
 
 def publicar_post(
@@ -206,7 +208,11 @@ def publicar_post(
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
 
-    image_urn = _fazer_upload_imagem(imagem_url or "")
+    image_urn = (
+        _fazer_upload_imagem(imagem_url)
+        if isinstance(imagem_url, str) and imagem_url.strip()
+        else None
+    )
     payload = montar_payload_post(
         titulo=titulo, url=url, resumo=resumo, image_urn=image_urn,
         image_alt_text=imagem_alt_text, conteudo_md=conteudo_md,
