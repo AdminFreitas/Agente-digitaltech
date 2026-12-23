@@ -36,6 +36,24 @@ Payload de referência:
 }
 ```
 
+
+Payload de referência para artigo sem imagem licenciada:
+
+```json
+{
+  "author": "urn:li:person:XXXX",
+  "commentary": "Título\\nResumo\\nLeia o artigo completo: https://digitaltech.digital/artigos/slug",
+  "visibility": "PUBLIC",
+  "distribution": {
+    "feedDistribution": "MAIN_FEED",
+    "targetEntities": [],
+    "thirdPartyDistributionChannels": []
+  },
+  "lifecycleState": "PUBLISHED",
+  "isReshareDisabledByAuthor": false
+}
+```
+
 O campo `altText` é opcional. O campo `content` também é opcional para posts somente de texto, conforme o schema oficial do LinkedIn. O payload é montado por `montar_payload_post()`, que pode ser testado sem chamadas externas.
 
 ## Versão da API
