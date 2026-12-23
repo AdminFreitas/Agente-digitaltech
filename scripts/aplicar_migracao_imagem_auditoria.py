@@ -1,8 +1,6 @@
 """Aplica a migration da auditoria de capas no banco configurado."""
 from pathlib import Path
 
-from sqlalchemy import text
-
 from config.database import engine
 
 if engine is None:
@@ -17,6 +15,9 @@ migration = (
 sql = migration.read_text(encoding="utf-8")
 
 with engine.begin() as connection:
-    connection.execute(text(sql))
+    for statement in sql.split(";"):
+        statement = statement.strip()
+        if statement:
+            connection.exec_driver_sql(statement)
 
 print("Migration 008_imagem_auditoria.sql aplicada.")
