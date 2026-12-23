@@ -4,7 +4,13 @@ from sqlalchemy import text
 from config.database import SessionLocal
 
 
-def registrar_evento_imagem(evento: str, slug: str, estado: str, detalhes: dict | None = None) -> None:
+def registrar_evento_imagem(
+    evento: str,
+    slug: str,
+    estado: str,
+    detalhes: dict | None = None,
+    artigo_id: int | None = None,
+) -> None:
     if not SessionLocal:
         raise RuntimeError("DATABASE_URL não configurado; auditoria de imagem indisponível.")
     payload = {
@@ -17,10 +23,11 @@ def registrar_evento_imagem(evento: str, slug: str, estado: str, detalhes: dict 
     try:
         db.execute(
             text("""
-                INSERT INTO public.imagem_auditoria (etapa, slug, estado, detalhes)
-                VALUES (:etapa, :slug, :estado, CAST(:detalhes AS JSONB))
+                INSERT INTO public.imagem_auditoria (artigo_id, etapa, slug, estado, detalhes)
+                VALUES (:artigo_id, :etapa, :slug, :estado, CAST(:detalhes AS JSONB))
             """),
             {
+                "artigo_id": artigo_id,
                 "etapa": str(evento)[:60],
                 "slug": payload["slug"],
                 "estado": payload["estado"],
