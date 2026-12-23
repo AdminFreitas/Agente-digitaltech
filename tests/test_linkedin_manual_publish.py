@@ -89,6 +89,7 @@ class LinkedInManualPublishTests(unittest.TestCase):
         self.assertIn("utm_content=post_imagem", repo.reserva["url_com_utm"])
         self.assertEqual(publicar.call_args.kwargs["imagem_url"], artigo["imagem_url"])
         self.assertEqual(publicar.call_args.kwargs["audit_slug"], artigo["slug"])
+        self.assertEqual(publicar.call_args.kwargs["audit_article_id"], artigo["id"])
         self.assertIsNotNone(repo.publicado)
         self.assertTrue(db.closed)
 
