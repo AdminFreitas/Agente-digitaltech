@@ -1,0 +1,1 @@
+Registro operacional: commit criado para acionar uma execução controlada dos workflows de geração de notícia e artigo em produção e verificar o auto-deploy do Render. Não altera código nem configuração do agente.
