@@ -19,6 +19,7 @@ class CapaOriginalServiceTests(unittest.TestCase):
             patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
             patch.object(capas, "publicar_imagem_capa", return_value="https://digitaltech.digital/images/covers/guia-python.jpg") as upload,
             patch.object(capas, "registrar_evento_imagem"),
+            patch.object(capas, "_validar_adequacao_tematica", return_value={"relevante": True, "justificativa": "correspondente"}) as visual,
             patch.object(capas, "buscar_imagem_capa") as licensed,
         ):
             result = capas.criar_capa_artigo(
@@ -36,7 +37,20 @@ class CapaOriginalServiceTests(unittest.TestCase):
         with Image.open(io.BytesIO(upload.call_args.args[1])) as saved:
             self.assertEqual(saved.size, (1200, 630))
             self.assertEqual(saved.format, "JPEG")
+        visual.assert_called_once()
         licensed.assert_not_called()
+
+    def test_falha_na_adequacao_tematicа_bloqueia_ou_tenta_fallback(self):
+        with (
+            patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
+            patch.object(capas, "_validar_adequacao_tematica", side_effect=ValueError("imagem fora do tema")),
+            patch.object(capas, "buscar_imagem_capa", return_value=None),
+            patch.object(capas, "registrar_evento_imagem"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "não será salvo nem publicado sem imagem"):
+                capas.criar_capa_artigo(
+                    "guia-python", "Guia de Python", "Python backend", "Programação"
+                )
 
     def test_falha_na_ia_usa_imagem_licenciada_e_preserva_arquivo(self):
         original = png_bytes()
