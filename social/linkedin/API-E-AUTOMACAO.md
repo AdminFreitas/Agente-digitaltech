@@ -2,16 +2,16 @@
 
 ## Formato de publicação adotado
 
-O agente publica artigos como **posts de imagem nativa**, não como cartões de artigo.
+O agente prioriza **posts com imagem nativa licenciada**. Quando o artigo não possui imagem de destaque com licença verificável, publica como **post somente de texto**. Não cria imagem genérica nem reutiliza fotografia de terceiros sem autorização.
 
 Fluxo implementado em `social/linkedin/publisher.py`:
 
-1. Baixa a imagem de destaque do artigo.
-2. Converte formatos não suportados para PNG quando possível.
-3. Inicializa o upload pela Images API.
-4. Envia os bytes da imagem e recebe um `urn:li:image:{id}`.
-5. Cria o post pela Posts API usando `content.media.id`.
-6. Inclui título, resumo e URL completa do artigo em `commentary`.
+1. Se houver imagem licenciada, baixa e prepara o arquivo.
+2. Inicializa o upload pela Images API e recebe um `urn:li:image:{id}`.
+3. Cria o post pela Posts API com `content.media.id`.
+4. Se não houver imagem, omite o campo `content` e cria um post somente com `commentary`.
+5. Em ambos os formatos, inclui título, resumo e URL completa do artigo em `commentary`.
+6. Registra a publicação e o identificador externo no Neon.
 
 Payload de referência:
 
@@ -36,7 +36,7 @@ Payload de referência:
 }
 ```
 
-O campo `altText` é opcional. O payload é montado por `montar_payload_post()`, que pode ser testado sem chamadas externas.
+O campo `altText` é opcional. O campo `content` também é opcional para posts somente de texto, conforme o schema oficial do LinkedIn. O payload é montado por `montar_payload_post()`, que pode ser testado sem chamadas externas.
 
 ## Versão da API
 
@@ -80,7 +80,8 @@ O publisher usa `requests` para HTTP e `Pillow` para conversão de imagens não 
 `tests/test_linkedin_publisher.py` cobre:
 
 - Estrutura de post de imagem nativa (`content.media`).
-- Presença do link do artigo no texto.
+- Estrutura de post somente de texto, sem o campo `content`.
+- Presença do link do artigo nos dois formatos.
 - Validação de título, URL e Image URN.
 - Resposta da API com `x-restli-id`.
 - Resposta 2xx sem identificador externo.
