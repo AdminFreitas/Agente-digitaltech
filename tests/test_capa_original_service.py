@@ -14,6 +14,11 @@ def png_bytes(width=900, height=500):
 
 
 class CapaOriginalServiceTests(unittest.TestCase):
+    def test_gemini_image_api_is_disabled_without_explicit_opt_in(self):
+        with patch.dict("os.environ", {"GEMINI_IMAGE_ENABLED": "false"}):
+            with self.assertRaisesRegex(RuntimeError, "Geração de imagem paga desabilitada"):
+                capas._gerar_com_gemini("Título", "Tema", "Categoria")
+
     def test_gera_valida_e_armazena_capa_original(self):
         with (
             patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
