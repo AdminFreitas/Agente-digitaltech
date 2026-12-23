@@ -21,7 +21,7 @@ class SocialPublicationRepository:
         self,
         artigo_id: int,
         conta_destino: str,
-        imagem_url: str,
+        imagem_url: str | None,
         url_com_utm: str | None = None,
     ) -> int:
         # O lock na rede serializa reservas, evitando duas publicações
