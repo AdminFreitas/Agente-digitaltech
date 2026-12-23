@@ -73,6 +73,11 @@ def salvar_artigo(db, artigo: dict, imagem: dict | None) -> int:
     Salva o artigo no Neon como rascunho (status='rascunho'). Retorna
     o ID gerado. Não publica no GitHub ainda — isso é publicar().
     """
+    if not imagem or not imagem.get("imagem_url"):
+        raise ValueError(
+            "Artigo sem capa validada: não será salvo como novo conteúdo."
+        )
+
     repo = ArtigoRepository(db)
 
     categoria_id = repo.buscar_categoria_id(artigo["categoria"])
@@ -183,8 +188,6 @@ def publicar(db, artigo_id: int) -> dict:
     if artigo_db.imagem_url:
         imagem = {
             "imagem_url": artigo_db.imagem_url,
-            "imagem_autor": artigo_db.imagem_autor,
-            "imagem_link": artigo_db.imagem_link,
             "imagem_fonte": artigo.get("imagem_fonte", ""),
             "imagem_query": artigo.get("imagem_query", ""),
             "imagem_alt": artigo.get("imagem_alt") or artigo["titulo"],
@@ -287,6 +290,8 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
             linhas.append(f'image: "{_escapar_yaml(imagem["imagem_url"])}"')
         if imagem.get("imagem_alt"):
             linhas.append(f'imageAlt: "{_escapar_yaml(imagem["imagem_alt"])}"')
+        if imagem.get("imagem_query"):
+            linhas.append(f'imageQuery: "{_escapar_yaml(imagem["imagem_query"])}"')
         if imagem.get("imagem_autor"):
             linhas.append(f'imageAuthor: "{_escapar_yaml(imagem["imagem_autor"])}"')
         if imagem.get("imagem_fonte"):
