@@ -14,6 +14,8 @@ class ImageAuditMigrationTests(unittest.TestCase):
         self.assertIn("detalhes jsonb", sql)
         self.assertIn("idx_imagem_auditoria_slug_data", sql)
         self.assertIn("idx_imagem_auditoria_estado_data", sql)
+        self.assertIn("grant select, insert on table public.imagem_auditoria to dt_agent_rw", sql)
+        self.assertIn("grant usage, select on sequence public.imagem_auditoria_id_seq to dt_agent_rw", sql)
         self.assertNotIn("drop table", sql)
         self.assertNotIn("truncate", sql)
 
