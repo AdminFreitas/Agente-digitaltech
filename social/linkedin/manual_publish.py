@@ -9,6 +9,7 @@ from repositories.social_publication_repository import SocialPublicationReposito
 from social.linkedin.config import LINKEDIN_PERSON_URN
 from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
 from agents.idioma import validar_texto_pt_br
+from services.image_audit import registrar_evento_imagem
 
 
 def _titulo_publicacao(artigo: dict) -> str:
@@ -48,13 +49,20 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             )
         if not artigo["slug"]:
             raise ValueError("O artigo precisa ter slug para publicação no LinkedIn.")
+        if not artigo["imagem_url"] or not str(artigo["imagem_url"]).strip():
+            registrar_evento_imagem(
+                "linkedin_bloqueado_sem_imagem", artigo["slug"], "bloqueado", {}
+            )
+            raise ValueError(
+                "Artigo sem capa: publicação no LinkedIn bloqueada antes da reserva."
+            )
 
         url_base = f"https://digitaltech.digital/artigos/{artigo['slug']}"
         parametros = urlencode({
             "utm_source": "linkedin",
             "utm_medium": "organic_social",
             "utm_campaign": f"artigo_{artigo_id}",
-            "utm_content": "post_imagem" if artigo["imagem_url"] else "post_texto",
+            "utm_content": "post_imagem",
         })
         url_artigo = f"{url_base}?{parametros}"
 
@@ -81,7 +89,10 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             conteudo_md=_texto_social(artigo),
             imagem_url=artigo["imagem_url"] or None,
             imagem_alt_text=imagem_alt,
+            audit_slug=artigo["slug"],
         )
+        if not resultado.get("image_urn"):
+            raise RuntimeError("LinkedIn não confirmou a imagem; publicação bloqueada.")
         post_url = (
             "https://www.linkedin.com/feed/update/"
             + quote(resultado["post_id"], safe=":")
