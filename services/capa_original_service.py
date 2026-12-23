@@ -1,15 +1,14 @@
 """Geração, validação e persistência permanente de capas editoriais."""
 from __future__ import annotations
 
-import base64
 import io
-import json
 import os
 import time
+import textwrap
 from typing import Any
 
 import httpx
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
 from services.github_service import publicar_imagem_capa
 from services.image_audit import registrar_evento_imagem
@@ -72,96 +71,106 @@ def _validar_original_licenciada(conteudo: bytes, content_type: str) -> bytes:
     return conteudo
 
 
-def _gerar_com_gemini(titulo: str, tema: str, categoria: str) -> bytes:
-    habilitado = os.getenv("GEMINI_IMAGE_ENABLED", "false").strip().lower()
-    if habilitado not in {"1", "true", "yes", "on"}:
-        raise RuntimeError(
-            "Geração de imagem paga desabilitada. Defina GEMINI_IMAGE_ENABLED=true "
-            "somente após autorizar o custo da API."
+def _carregar_fonte(tamanho: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """Carrega uma fonte comum do sistema, com fallback portátil do Pillow."""
+    for caminho in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+    ):
+        try:
+            return ImageFont.truetype(caminho, tamanho)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _gerar_capa_local(titulo: str, tema: str, categoria: str) -> bytes:
+    """Cria arte editorial original localmente, sem IA, API externa ou cobrança."""
+    largura, altura = COVER_SIZE
+    imagem = Image.new("RGB", COVER_SIZE)
+    pixels = imagem.load()
+    for y in range(altura):
+        progresso = y / max(1, altura - 1)
+        cor = (
+            int(8 + 9 * progresso),
+            int(16 + 15 * progresso),
+            int(35 + 24 * progresso),
         )
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY não configurada para geração de capas.")
-    from google import genai
+        for x in range(largura):
+            pixels[x, y] = cor
 
-    modelo = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
-    prompt = f"""
-Crie uma imagem editorial ORIGINAL para a capa de um artigo do portal brasileiro DigitalTech.
-Tema: {tema or titulo}
-Título: {titulo}
-Categoria: {categoria}
-Direção de arte: imagem tecnológica profissional, contemporânea, composição cinematográfica,
-visual editorial premium, iluminação realista, contraste equilibrado, profundidade e foco claro.
-A imagem deve representar visualmente o assunto técnico específico, sem ser genérica.
-Não inclua palavras, letras, números, logotipos, marcas d'água, interfaces com texto legível,
-marcas comerciais ou elementos que pareçam capturas de tela. Não reproduza obras ou personagens.
-Formato horizontal 16:9, adequada para capa de artigo em portal de tecnologia.
-"""
-    client = genai.Client(api_key=api_key)
-    response = client.interactions.create(
-        model=modelo,
-        input=prompt,
-        response_format={
-            "type": "image",
-            "mime_type": "image/jpeg",
-            "aspect_ratio": "16:9",
-            "image_size": "1K",
-        },
-    )
-    imagem = getattr(response, "output_image", None)
-    dados = getattr(imagem, "data", None) if imagem else None
-    if not dados:
-        raise RuntimeError("Gemini não retornou conteúdo de imagem.")
-    try:
-        return base64.b64decode(dados, validate=True)
-    except Exception as erro:
-        raise RuntimeError("Gemini retornou dados de imagem em base64 inválidos.") from erro
+    desenho = ImageDraw.Draw(imagem, "RGBA")
+    # Grade técnica discreta e formas abstratas, desenhadas localmente.
+    for x in range(0, largura, 48):
+        desenho.line((x, 0, x, altura), fill=(85, 150, 190, 24), width=1)
+    for y in range(0, altura, 48):
+        desenho.line((0, y, largura, y), fill=(85, 150, 190, 24), width=1)
+
+    assunto = f"{categoria} {tema} {titulo}".lower()
+    if any(p in assunto for p in ("banco", "dados", "sql", "database")):
+        simbolo = "DATABASE"
+        for nivel in range(3):
+            top = 185 + nivel * 70
+            desenho.ellipse((790, top, 1080, top + 58), outline=(42, 211, 190, 210), width=5)
+            desenho.arc((790, top, 1080, top + 105), 0, 180, fill=(42, 211, 190, 190), width=5)
+            desenho.line((790, top + 29, 790, top + 78), fill=(42, 211, 190, 180), width=5)
+            desenho.line((1080, top + 29, 1080, top + 78), fill=(42, 211, 190, 180), width=5)
+    elif any(p in assunto for p in ("segurança", "ciber", "cyber", "proteção", "vulnerabilidade")):
+        simbolo = "SECURITY"
+        desenho.polygon([(935, 125), (1080, 185), (1060, 370), (935, 465), (810, 370), (790, 185)], outline=(42, 211, 190, 220), fill=(20, 100, 125, 55))
+        desenho.line([(865, 290), (920, 345), (1015, 235)], fill=(105, 235, 200, 240), width=18)
+    elif any(p in assunto for p in ("rede", "network", "internet", "tcp", "dns")):
+        simbolo = "NETWORK"
+        pontos = [(935, 155), (810, 260), (1060, 260), (850, 420), (1020, 420), (935, 315)]
+        for i, p in enumerate(pontos):
+            for q in pontos[i + 1:]:
+                desenho.line((*p, *q), fill=(42, 211, 190, 90), width=4)
+        for x, y in pontos:
+            desenho.ellipse((x - 18, y - 18, x + 18, y + 18), fill=(42, 211, 190, 220))
+    elif any(p in assunto for p in ("cloud", "nuvem", "kubernetes", "docker", "devops")):
+        simbolo = "CLOUD"
+        desenho.ellipse((805, 230, 970, 390), fill=(28, 150, 175, 85), outline=(42, 211, 190, 220), width=5)
+        desenho.ellipse((900, 175, 1065, 390), fill=(28, 150, 175, 85), outline=(42, 211, 190, 220), width=5)
+        desenho.rounded_rectangle((780, 300, 1090, 410), radius=55, fill=(28, 150, 175, 85), outline=(42, 211, 190, 220), width=5)
+    else:
+        simbolo = "TECH"
+        desenho.ellipse((800, 145, 1080, 425), outline=(42, 211, 190, 170), width=5)
+        desenho.ellipse((850, 195, 1030, 375), outline=(85, 160, 230, 160), width=4)
+        desenho.arc((820, 165, 1060, 405), 20, 300, fill=(42, 211, 190, 220), width=8)
+        desenho.line((825, 365, 1050, 190), fill=(42, 211, 190, 140), width=4)
+
+    destaque = _carregar_fonte(22)
+    titulo_fonte = _carregar_fonte(48)
+    categoria_fonte = _carregar_fonte(20)
+    desenho.rounded_rectangle((72, 74, 390, 118), radius=18, fill=(42, 211, 190, 32), outline=(42, 211, 190, 125), width=2)
+    desenho.text((91, 84), "DIGITALTECH  /  " + simbolo, font=destaque, fill=(112, 232, 215, 255))
+
+    texto = " ".join((titulo or tema or "Tecnologia").split())
+    linhas = textwrap.wrap(texto, width=27)[:4]
+    y = 190
+    for linha in linhas:
+        desenho.text((75, y), linha, font=titulo_fonte, fill=(245, 249, 255, 255), stroke_width=1, stroke_fill=(7, 15, 30, 180))
+        y += 62
+
+    rotulo = " ".join((categoria or "Tecnologia").upper().split())[:48]
+    desenho.rounded_rectangle((75, 500, 380, 548), radius=16, fill=(20, 175, 160, 42), outline=(42, 211, 190, 120), width=2)
+    desenho.text((94, 512), rotulo, font=categoria_fonte, fill=(130, 240, 220, 255))
+    desenho.text((75, 580), "TECNOLOGIA EM UM MINUTO", font=_carregar_fonte(15), fill=(155, 180, 205, 220))
+
+    output = io.BytesIO()
+    imagem.save(output, format="JPEG", quality=90, optimize=True, progressive=True)
+    return output.getvalue()
 
 
-def _validar_adequacao_tematica(
-    conteudo: bytes, titulo: str, tema: str, categoria: str
-) -> dict[str, Any]:
-    """Usa visão multimodal para reprovar capas visualmente fora do tema."""
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY ausente para validar a adequação temática.")
-    from google import genai
-    from google.genai import types
-
-    prompt = f"""
-Avalie se a imagem enviada é adequada como capa editorial para este artigo.
-Título: {titulo}
-Tema: {tema or titulo}
-Categoria: {categoria}
-Considere: correspondência visual específica com o assunto, ausência de marcas/logotipos,
-ausência de texto falso ou ilegível, aparência profissional e ausência de conteúdo enganoso.
-Responda somente JSON válido neste formato:
-{{"relevante": true ou false, "justificativa": "motivo curto"}}
-Se a imagem for apenas um fundo genérico de tecnologia ou não representar o tema, relevante=false.
-"""
-    modelo = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=modelo,
-        contents=[
-            types.Part.from_bytes(data=conteudo, mime_type="image/jpeg"),
-            prompt,
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0,
-        ),
-    )
-    try:
-        resultado = json.loads(response.text or "")
-    except (TypeError, json.JSONDecodeError) as erro:
-        raise RuntimeError("Validador visual não retornou JSON válido.") from erro
-    if resultado.get("relevante") is not True:
-        raise ValueError(
-            "Capa reprovada na adequação temática: "
-            + str(resultado.get("justificativa") or "imagem não corresponde ao tema")
-        )
-    return resultado
+def _validar_adequacao_tematica_local(titulo: str, tema: str, categoria: str) -> dict[str, Any]:
+    """Valida localmente os metadados usados para compor a capa."""
+    if not any(str(valor or "").strip() for valor in (titulo, tema, categoria)):
+        raise ValueError("Não há contexto temático suficiente para gerar a capa.")
+    return {
+        "relevante": True,
+        "justificativa": "Composição gráfica construída a partir do título, tema e categoria.",
+        "metodo": "regras_locais_sem_IA",
+    }
 
 
 def _verificar_capa_publicada(url: str, tentativas: int = 12, intervalo: int = 5) -> None:
@@ -209,44 +218,41 @@ def criar_capa_artigo(
     tema: str,
     categoria: str,
 ) -> dict[str, Any]:
-    """Gera capa original; se falhar, usa imagem licenciada validada e persistida."""
+    """Cria capa original sem serviços pagos; usa imagem licenciada como alternativa."""
     if not slug or not titulo:
         raise ValueError("Slug e título são obrigatórios para criar a capa.")
+
     registrar_evento_imagem("capa_geracao_iniciada", slug, "iniciado", {
-        "modelo": os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
+        "metodo": "Pillow local — sem IA generativa ou API paga"
     })
-    erro_geracao = None
     try:
-        bytes_gerados = _gerar_com_gemini(titulo, tema, categoria)
-        registrar_evento_imagem("capa_gerada_ia", slug, "sucesso", {
-            "bytes_recebidos": len(bytes_gerados)
-        })
+        bytes_gerados = _gerar_capa_local(titulo, tema, categoria)
         bytes_validos = _normalizar_gerada(bytes_gerados)
-        registrar_evento_imagem("capa_validada", slug, "sucesso", {
-            "formato": "JPEG", "largura": COVER_SIZE[0], "altura": COVER_SIZE[1],
-            "bytes": len(bytes_validos)
+        adequacao = _validar_adequacao_tematica_local(titulo, tema, categoria)
+        registrar_evento_imagem("capa_gerada_localmente", slug, "sucesso", {
+            **adequacao,
+            "formato": "JPEG",
+            "largura": COVER_SIZE[0],
+            "altura": COVER_SIZE[1],
+            "bytes": len(bytes_validos),
         })
-        adequacao = _validar_adequacao_tematica(
-            bytes_validos, titulo, tema, categoria
-        )
-        registrar_evento_imagem("capa_adequacao_verificada", slug, "sucesso", adequacao)
         url = publicar_imagem_capa(slug, bytes_validos, "jpg")
         _verificar_capa_publicada(url)
         registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
-            "url": url, "fonte": "Gemini — arte original DigitalTech"
+            "url": url,
+            "fonte": "DigitalTech — composição gráfica original local",
         })
         return {
             "imagem_url": url,
-            "imagem_fonte": "Gemini — imagem original gerada por IA para a DigitalTech",
+            "imagem_fonte": "DigitalTech — composição gráfica original gerada localmente com Pillow",
             "imagem_query": f"{categoria}: {tema or titulo}",
-            "imagem_alt": f"Ilustração editorial original sobre {titulo}",
-            "imagem_autor": "DigitalTech — arte original gerada por IA",
+            "imagem_alt": f"Capa editorial sobre {titulo}",
+            "imagem_autor": "DigitalTech",
             "imagem_link": None,
         }
-    except Exception as erro:
-        erro_geracao = erro
-        registrar_evento_imagem("capa_geracao_falhou", slug, "fallback", {
-            "erro": str(erro)[:1000]
+    except Exception as erro_geracao:
+        registrar_evento_imagem("capa_geracao_local_falhou", slug, "fallback", {
+            "erro": str(erro_geracao)[:1000]
         })
 
     registrar_evento_imagem("capa_busca_licenciada_iniciada", slug, "iniciado", {})
@@ -274,10 +280,12 @@ def criar_capa_artigo(
         return resultado
     except Exception as erro:
         registrar_evento_imagem("capa_pipeline_falhou", slug, "erro", {
-            "erro_geracao": str(erro_geracao)[:800] if erro_geracao else None,
+            "erro_geracao_local": str(erro_geracao)[:800],
             "erro_fallback": str(erro)[:1000],
         })
         raise RuntimeError(
-            f"Não foi possível gerar nem localizar uma capa válida para '{slug}'. "
+            f"Não foi possível criar nem localizar uma capa válida para '{slug}'. "
             "O artigo não será salvo nem publicado sem imagem."
         ) from erro
+
+
