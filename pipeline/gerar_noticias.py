@@ -243,7 +243,7 @@ def gerar_e_processar_noticia(
     if artigo is None:
         raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
 
-    # ↓ mais duas chamadas lentas ao LLM — ainda sem sessão de banco aberta
+    # ↓ verificação inicial, revisão editorial e revalidação factual final — sem sessão de banco aberta
     artigo = revisor.revisar_artigo(artigo)
     verificacao = artigo.get("verificacao_factual", {})
     if verificacao.get("estado") != "ok":
