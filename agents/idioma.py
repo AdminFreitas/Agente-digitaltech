@@ -29,14 +29,14 @@ _MARCADORES_INGLES = {
     "failure", "abort", "works", "working", "ensure", "ensures",
 }
 
-_RE_FENCE = re.compile(r"^\\s*(`{3,}|~{3,})")
+_RE_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 _RE_INLINE_CODE = re.compile(r"`[^`]*`")
-_RE_URL = re.compile(r"https?://[^\\s)>]+", re.IGNORECASE)
-_RE_MD_LINK = re.compile(r"!?[([^]]*)]((?:<[^>]+>|[^)]*))")
-_RE_MD_REFERENCE = re.compile(r"^\\s{0,3}\\[[^]]+\\]:\\s*\\S+")
+_RE_URL = re.compile(r"https?://[^\s)>]+", re.IGNORECASE)
+_RE_MD_LINK = re.compile(r"!?\\[([^\\]]*)\\]\\((?:<[^>]+>|[^)]*)\\)")
+_RE_MD_REFERENCE = re.compile(r"^\s{0,3}\\[[^]]+\\]:\s*\\S+")
 _RE_HTML_TAG = re.compile(r"<[^>]+>")
 _RE_TOKEN = re.compile(r"[a-zA-ZÀ-ÿ]+(?:-[a-zA-ZÀ-ÿ]+)*")
-_RE_HEADING = re.compile(r"^\\s{0,3}(#{1,6})\\s+(.+?)\\s*#*\\s*$")
+_RE_HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
 _SECOES_REFERENCIAS = {
     "bibliografia", "bibliografias", "fontes", "fontes consultadas",
     "referencia", "referencias", "referencias bibliograficas",
@@ -81,7 +81,7 @@ def _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
             continue
 
         # Citações em bloco e definições de referências Markdown não são prosa autoral.
-        if re.match(r"^\\s{0,3}>", linha) or _RE_MD_REFERENCE.match(linha):
+        if re.match(r"^\s{0,3}>", linha) or _RE_MD_REFERENCE.match(linha):
             continue
 
         # O rótulo de um link externo pode ser o título original de uma fonte.
