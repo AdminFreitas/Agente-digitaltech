@@ -40,7 +40,7 @@ class CapaOriginalServiceTests(unittest.TestCase):
         visual.assert_called_once()
         licensed.assert_not_called()
 
-    def test_falha_na_adequacao_tematicа_bloqueia_ou_tenta_fallback(self):
+    def test_falha_na_adequacao_tematica_bloqueia_ou_tenta_fallback(self):
         with (
             patch.object(capas, "_gerar_com_gemini", return_value=png_bytes()),
             patch.object(capas, "_validar_adequacao_tematica", side_effect=ValueError("imagem fora do tema")),
