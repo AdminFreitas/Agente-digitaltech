@@ -83,10 +83,14 @@ def gerar_e_processar_artigo(
 
     # 3. Verificação factual automática e revisão editorial — fontes seguem no artigo.
     artigo = revisor.revisar_artigo(artigo, briefing=briefing)
-    if artigo.get("verificacao_factual", {}).get("estado") != "ok":
+    verificacao = artigo.get("verificacao_factual", {})
+    if verificacao.get("estado") != "ok":
         raise RuntimeError(
-            f"verificacao_factual_falhou: "
-            f"{artigo.get('verificacao_factual', {}).get('erro')}"
+            f"verificacao_factual_falhou: {verificacao.get('erro')}"
+        )
+    if not verificacao.get("aprovada", False):
+        raise RuntimeError(
+            "verificacao_factual_reprovada: artigo contém afirmação(ões) sem suporte"
         )
     qualidade = exigir_qualidade_editorial(
         "artigo",
@@ -108,6 +112,32 @@ def gerar_e_processar_artigo(
                 print("[Imagem] Capa já utilizada em outro conteúdo; artigo seguirá sem imagem.")
                 imagem = None
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
+
+    # Revalida o conteúdo final, incluindo os metadados SEO que podem ser
+    # priorizados pelo site ao persistir título e descrição.
+    artigo_para_verificacao_final = dict(artigo)
+    artigo_para_verificacao_final["titulo"] = "\n".join(
+        valor for valor in (
+            artigo.get("titulo", ""),
+            artigo.get("titulo_seo", ""),
+        ) if valor
+    )
+    artigo_para_verificacao_final["excerpt"] = "\n".join(
+        valor for valor in (
+            artigo.get("excerpt", ""),
+            artigo.get("meta_description", ""),
+        ) if valor
+    )
+    verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
+    if verificacao_final.get("estado") != "ok":
+        raise RuntimeError(
+            f"verificacao_factual_final_falhou: {verificacao_final.get('erro')}"
+        )
+    if not verificacao_final.get("aprovada", False):
+        raise RuntimeError(
+            "verificacao_factual_final_reprovada: conteúdo ou metadados SEO sem suporte"
+        )
+    artigo["verificacao_factual"] = verificacao_final
 
     # Se o SEO devolver metadados em inglês, mantém os campos editoriais
     # já validados em português em vez de interromper a geração do artigo.

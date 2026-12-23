@@ -257,7 +257,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].status, "aprovado")
         self.assertIn(descricao, prompts[0])
         self.assertEqual(repo.updates[0].descricao, descricao)
-        self.assertEqual(len(prompts), 2)  # verificação factual e revisão editorial
+        self.assertEqual(len(prompts), 3)  # verificação inicial, revisão editorial e verificação final
 
     def test_empty_factual_claims_are_never_approved(self):
         artigo = {
