@@ -4,9 +4,11 @@
 
 Os workflows `Gerar Notícias DigitalTech` e `Gerar Artigos DigitalTech` executam no GitHub Actions.
 
-- Notícias: 07:07, 11:07, 15:07 e 19:07 UTC (04:07, 08:07, 12:07 e 16:07 em Brasília).
-- Artigos: 09:17 e 17:17 UTC (06:17 e 14:17 em Brasília).
+- Notícias: **10:27 UTC (07:27 em Brasília)** — uma execução agendada por dia.
+- Artigos: **12:41 UTC (09:41 em Brasília)** — uma execução agendada por dia.
 - Execução manual: disponível em **Actions** por `workflow_dispatch`.
+
+Os horários dos workflows são definidos em UTC pelo GitHub Actions. Brasília utiliza UTC-3. As janelas antigas de quatro execuções diárias de notícias e duas de artigos não estão mais configuradas nos arquivos atuais.
 
 Os eventos `push` em `main` só executam as rotinas de produção quando a mensagem do commit contém `[production-publish]`. Commits comuns são ignorados para evitar geração acidental de conteúdo. Essa condição não bloqueia os horários agendados nem a execução manual.
 
