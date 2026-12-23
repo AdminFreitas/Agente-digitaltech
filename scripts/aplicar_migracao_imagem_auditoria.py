@@ -1,6 +1,8 @@
 """Aplica a migration da auditoria de capas no banco configurado."""
 from pathlib import Path
 
+from sqlalchemy import text
+
 from config.database import engine
 
 if engine is None:
@@ -15,6 +17,12 @@ migration = (
 sql = migration.read_text(encoding="utf-8")
 
 with engine.begin() as connection:
+    current_user = connection.execute(text("SELECT current_user")).scalar_one()
+    if current_user == "dt_agent_rw":
+        raise RuntimeError(
+            "A migration exige uma conexão administrativa/owner; "
+            "dt_agent_rw não deve criar estruturas do banco."
+        )
     for statement in sql.split(";"):
         statement = statement.strip()
         if statement:
