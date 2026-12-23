@@ -15,7 +15,6 @@ services.llm_service.gerar_texto().
 
 import json
 import re
-from urllib.parse import urlsplit
 
 from services.llm_service import gerar_texto
 
@@ -130,9 +129,9 @@ Erro de validação: {erro}
 Responda novamente, corrigindo exclusivamente o formato/estrutura.
 Retorne um único objeto JSON válido, sem Markdown, sem comentários e sem texto externo.
 O objeto deve conter a chave "afirmacoes" com pelo menos uma afirmação factual
-realmente presente no artigo. Para cada afirmação use "texto" (string),
-"suportada" (boolean) e "fonte" (URL exata de uma evidência; string vazia
-somente quando a afirmação não for suportada).
+realmente presente no artigo. Para cada afirmação use "texto" (string), "suportada" (boolean),
+"fonte" (URL exata de uma evidência; string vazia somente quando não suportada)
+e "motivo" (string explicando a falta de suporte; vazio quando suportada).
 Não invente afirmações nem fontes. Se não houver afirmações sustentáveis,
 marque as afirmações existentes como não suportadas; nunca aprove por ausência.
 Resposta anterior inválida:
