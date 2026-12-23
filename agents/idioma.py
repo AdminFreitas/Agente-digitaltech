@@ -51,7 +51,13 @@ def _normalizar_rotulo_secao(rotulo: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", texto).strip()
 
 
-def _preservar_rotulo_link(match: re.Match[str]) -> str:\n    """Preserva texto de links internos; remove apenas rótulos de links externos."""\n    destino = match.group(2).strip().strip("<>")\n    return " " if destino.lower().startswith(("http://", "https://", "//")) else match.group(1)\n\n\ndef _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
+def _preservar_rotulo_link(match: re.Match[str]) -> str:
+    """Preserva texto de links internos; remove apenas rótulos de links externos."""
+    destino = match.group(2).strip().strip("<>")
+    return " " if destino.lower().startswith(("http://", "https://", "//")) else match.group(1)
+
+
+def _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
     """Retorna linhas editoriais, preservando a numeração original."""
     linhas_editoriais: list[tuple[int, str]] = []
     cerca_ativa: str | None = None
