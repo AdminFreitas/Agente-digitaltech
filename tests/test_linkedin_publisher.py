@@ -218,6 +218,7 @@ class LinkedInPublisherTests(unittest.TestCase):
                 return {"value": {"uploadUrl": "https://upload.example.com", "image": ""}}
 
         with patch.object(publisher, "LINKEDIN_PERSON_URN", "urn:li:person:123"), \
+             patch.object(publisher, "_headers", return_value={"Authorization": "Bearer test"}), \
              patch.object(publisher, "_preparar_imagem", return_value=(b"image-bytes", "image/png")), \
              patch.object(publisher.requests, "get", return_value=FakeDownload()), \
              patch.object(publisher.requests, "post", return_value=FakeInitialize()), \
