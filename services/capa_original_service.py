@@ -139,18 +139,18 @@ Responda somente JSON válido neste formato:
 Se a imagem for apenas um fundo genérico de tecnologia ou não representar o tema, relevante=false.
 """
     modelo = os.getenv("GEMINI_MODEL", "gemini-3.6-flash").strip()
-    with genai.Client(api_key=api_key) as client:
-        response = client.models.generate_content(
-            model=modelo,
-            contents=[
-                types.Part.from_bytes(data=conteudo, mime_type="image/jpeg"),
-                prompt,
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0,
-            ),
-        )
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=modelo,
+        contents=[
+            types.Part.from_bytes(data=conteudo, mime_type="image/jpeg"),
+            prompt,
+        ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0,
+        ),
+    )
     try:
         resultado = json.loads(response.text or "")
     except (TypeError, json.JSONDecodeError) as erro:
