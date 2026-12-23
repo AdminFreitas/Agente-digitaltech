@@ -39,7 +39,7 @@ class RevisorEvidenceTests(unittest.TestCase):
             "evidencias": [dict(EVIDENCIA)],
         }
         generated = {"slug": "titulo", "titulo": "Título", "categoria": "Tecnologia"}
-        reviewed = {**generated, "verificacao_factual": {"estado": "ok", "afirmacoes": []}}
+        reviewed = {**generated, "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []}}
         with patch.object(gerar_artigos.pesquisador, "pesquisar_tema", return_value=briefing) as pesquisa, \
              patch.object(gerar_artigos.editor, "gerar_artigo_base", return_value=generated) as editor, \
              patch.object(gerar_artigos, "_sessao_curta", return_value=nullcontext(object())), \
@@ -248,6 +248,49 @@ class RevisorEvidenceTests(unittest.TestCase):
             resultado = verificar_artigo(artigo())
         self.assertFalse(resultado["aprovada"])
         self.assertIn("A fonte não informa a data citada", saida.getvalue())
+
+
+
+    def test_article_pipeline_blocks_unsupported_factual_claims_before_save(self):
+        from pipeline import gerar_artigos
+
+        briefing = {
+            "estado_pesquisa": "ok",
+            "problemas": [],
+            "evidencias": [dict(EVIDENCIA)],
+        }
+        generated = {
+            "slug": "titulo",
+            "titulo": "Título",
+            "categoria": "Tecnologia",
+            "excerpt": "Resumo suficientemente descritivo.",
+            "conteudo_markdown": "## Texto\n\nA afirmação foi publicada.",
+            "evidencias": [dict(EVIDENCIA)],
+        }
+        reviewed = {
+            **generated,
+            "verificacao_factual": {
+                "estado": "ok",
+                "aprovada": False,
+                "afirmacoes": [{
+                    "texto": "Uma afirmação sem suporte.",
+                    "suportada": False,
+                    "fonte": "",
+                    "motivo": "Não consta na evidência.",
+                }],
+            },
+        }
+        with patch.object(gerar_artigos.pesquisador, "pesquisar_tema", return_value=briefing), \
+             patch.object(gerar_artigos.editor, "gerar_artigo_base", return_value=generated), \
+             patch.object(gerar_artigos, "_sessao_curta", return_value=nullcontext(object())), \
+             patch.object(gerar_artigos, "ArtigoRepository") as repo, \
+             patch.object(gerar_artigos.revisor, "revisar_artigo", return_value=reviewed), \
+             patch.object(gerar_artigos.publisher, "salvar_artigo") as salvar:
+            repo.return_value.listar_titulos_recentes.return_value = []
+            repo.return_value.buscar_por_slug.return_value = None
+            with self.assertRaisesRegex(RuntimeError, "verificacao_factual_reprovada"):
+                gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
+        salvar.assert_not_called()
 
 
 
