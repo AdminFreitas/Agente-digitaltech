@@ -59,6 +59,7 @@ class NewsPipelineTests(unittest.TestCase):
         with patches[0], patches[1], patches[2], patches[3], patches[4], \
              patch.object(pipeline.editor, "gerar_noticia_base", return_value=artigo) as editor, \
              patches[6], patches[7], patches[8], patches[9], \
+             patch.object(pipeline.revisor, "verificar_artigo", return_value={"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Fato", "suportada": True, "fonte": evidencia["url"]}]}), \
              patch.object(pipeline, "publicar_noticia"):
             resultado = pipeline.gerar_e_processar_noticia()
         self.assertEqual(resultado["id"], 42)
