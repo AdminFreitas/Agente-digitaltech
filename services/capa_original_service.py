@@ -1,6 +1,7 @@
 """Geração, validação e persistência permanente de capas editoriais."""
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
@@ -75,7 +76,6 @@ def _gerar_com_gemini(titulo: str, tema: str, categoria: str) -> bytes:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY não configurada para geração de capas.")
     from google import genai
-    from google.genai import types
 
     modelo = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
     prompt = f"""
@@ -90,24 +90,25 @@ Não inclua palavras, letras, números, logotipos, marcas d'água, interfaces co
 marcas comerciais ou elementos que pareçam capturas de tela. Não reproduza obras ou personagens.
 Formato horizontal 16:9, adequada para capa de artigo em portal de tecnologia.
 """
-    with genai.Client(api_key=api_key) as client:
-        response = client.models.generate_content(
-            model=modelo,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_modalities=["IMAGE"],
-                image_config=types.ImageConfig(
-                    aspect_ratio="16:9",
-                    image_size="1K",
-                ),
-            ),
-        )
-    for candidate in response.candidates or []:
-        for part in candidate.content.parts or []:
-            if part.inline_data and part.inline_data.data:
-                data = part.inline_data.data
-                return data if isinstance(data, bytes) else bytes(data)
-    raise RuntimeError("Gemini não retornou conteúdo de imagem.")
+    client = genai.Client(api_key=api_key)
+    response = client.interactions.create(
+        model=modelo,
+        input=prompt,
+        response_format={
+            "type": "image",
+            "mime_type": "image/jpeg",
+            "aspect_ratio": "16:9",
+            "image_size": "1K",
+        },
+    )
+    imagem = getattr(response, "output_image", None)
+    dados = getattr(imagem, "data", None) if imagem else None
+    if not dados:
+        raise RuntimeError("Gemini não retornou conteúdo de imagem.")
+    try:
+        return base64.b64decode(dados, validate=True)
+    except Exception as erro:
+        raise RuntimeError("Gemini retornou dados de imagem em base64 inválidos.") from erro
 
 
 def _validar_adequacao_tematica(
