@@ -185,6 +185,13 @@ def gerar_e_processar_artigo(
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
     with _sessao_curta() as db:
         artigo_id = publisher.salvar_artigo(db, artigo, imagem)
+    registrar_evento_imagem(
+        "capa_vinculada_artigo",
+        artigo["slug"],
+        "sucesso",
+        {"imagem_url": imagem["imagem_url"]},
+        artigo_id=artigo_id,
+    )
 
     resultado = {
         "id": artigo_id,
