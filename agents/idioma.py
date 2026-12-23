@@ -32,7 +32,7 @@ _MARCADORES_INGLES = {
 _RE_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 _RE_INLINE_CODE = re.compile(r"`[^`]*`")
 _RE_URL = re.compile(r"https?://[^\s)>]+", re.IGNORECASE)
-_RE_MD_LINK = re.compile(r"!?\[([^\]]*)\]\((?:<[^>]+>|[^)]*)\)")
+_RE_MD_LINK = re.compile(r"!?\[([^\]]*)\]\((<[^>]+>|[^)]*)\)")
 _RE_MD_REFERENCE = re.compile(r"^\s{0,3}\[[^]]+\]:\s*\S+")
 _RE_HTML_TAG = re.compile(r"<[^>]+>")
 _RE_TOKEN = re.compile(r"[a-zA-ZÀ-ÿ]+(?:-[a-zA-ZÀ-ÿ]+)*")
@@ -51,7 +51,7 @@ def _normalizar_rotulo_secao(rotulo: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", texto).strip()
 
 
-def _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
+def _preservar_rotulo_link(match: re.Match[str]) -> str:\n    """Preserva texto de links internos; remove apenas rótulos de links externos."""\n    destino = match.group(2).strip().strip("<>")\n    return " " if destino.lower().startswith(("http://", "https://", "//")) else match.group(1)\n\n\ndef _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
     """Retorna linhas editoriais, preservando a numeração original."""
     linhas_editoriais: list[tuple[int, str]] = []
     cerca_ativa: str | None = None
@@ -85,7 +85,7 @@ def _linhas_editoriais(texto: str) -> list[tuple[int, str]]:
             continue
 
         # O rótulo de um link externo pode ser o título original de uma fonte.
-        linha = _RE_MD_LINK.sub(" ", linha)
+        linha = _RE_MD_LINK.sub(_preservar_rotulo_link, linha)
         linha = _RE_INLINE_CODE.sub(" ", linha)
         linha = _RE_URL.sub(" ", linha)
         linha = _RE_HTML_TAG.sub(" ", linha)
