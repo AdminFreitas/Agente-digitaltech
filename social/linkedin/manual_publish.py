@@ -51,7 +51,11 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             raise ValueError("O artigo precisa ter slug para publicação no LinkedIn.")
         if not artigo["imagem_url"] or not str(artigo["imagem_url"]).strip():
             registrar_evento_imagem(
-                "linkedin_bloqueado_sem_imagem", artigo["slug"], "bloqueado", {}
+                "linkedin_bloqueado_sem_imagem",
+                artigo["slug"],
+                "bloqueado",
+                {},
+                artigo_id=artigo_id,
             )
             raise ValueError(
                 "Artigo sem capa: publicação no LinkedIn bloqueada antes da reserva."
@@ -90,6 +94,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             imagem_url=artigo["imagem_url"] or None,
             imagem_alt_text=imagem_alt,
             audit_slug=artigo["slug"],
+            audit_article_id=artigo_id,
         )
         if not resultado.get("image_urn"):
             raise RuntimeError("LinkedIn não confirmou a imagem; publicação bloqueada.")
