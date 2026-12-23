@@ -46,6 +46,7 @@ class RevisorEvidenceTests(unittest.TestCase):
              patch.object(gerar_artigos, "ArtigoRepository") as repo, \
              patch.object(gerar_artigos, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 400, "fontes": 1}), \
              patch.object(gerar_artigos.revisor, "revisar_artigo", return_value=reviewed) as revisor, \
+             patch.object(gerar_artigos.revisor, "verificar_artigo", return_value={"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Fato", "suportada": True, "fonte": EVIDENCIA["url"]}]}), \
              patch.object(gerar_artigos, "buscar_imagem_capa", return_value=None), \
              patch.object(gerar_artigos.seo, "otimizar_seo", side_effect=lambda article, imagem: article), \
              patch.object(gerar_artigos.publisher, "salvar_artigo", return_value=7):
@@ -292,6 +293,71 @@ class RevisorEvidenceTests(unittest.TestCase):
                 gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
         salvar.assert_not_called()
 
+
+
+    def test_article_pipeline_rechecks_seo_metadata_before_save(self):
+        from pipeline import gerar_artigos
+
+        briefing = {
+            "estado_pesquisa": "ok",
+            "problemas": [],
+            "evidencias": [dict(EVIDENCIA)],
+        }
+        generated = {
+            "slug": "titulo",
+            "titulo": "Título editorial",
+            "categoria": "Tecnologia",
+            "excerpt": "Resumo editorial.",
+            "conteudo_markdown": "## Texto\n\nConteúdo editorial.",
+            "evidencias": [dict(EVIDENCIA)],
+        }
+        reviewed = {
+            **generated,
+            "verificacao_factual": {
+                "estado": "ok",
+                "aprovada": True,
+                "afirmacoes": [{
+                    "texto": "Fato editorial.",
+                    "suportada": True,
+                    "fonte": EVIDENCIA["url"],
+                }],
+            },
+        }
+        seo_result = {
+            **generated,
+            "titulo_seo": "Título SEO com afirmação não sustentada",
+            "meta_description": "Descrição SEO.",
+        }
+        reprovada = {
+            "estado": "ok",
+            "aprovada": False,
+            "afirmacoes": [{
+                "texto": "Afirmação SEO sem suporte.",
+                "suportada": False,
+                "fonte": "",
+                "motivo": "Não consta nas evidências.",
+            }],
+        }
+
+        with patch.object(gerar_artigos.pesquisador, "pesquisar_tema", return_value=briefing), \
+             patch.object(gerar_artigos.editor, "gerar_artigo_base", return_value=generated), \
+             patch.object(gerar_artigos, "_sessao_curta", return_value=nullcontext(object())), \
+             patch.object(gerar_artigos, "ArtigoRepository") as repo, \
+             patch.object(gerar_artigos, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 400, "fontes": 1}), \
+             patch.object(gerar_artigos.revisor, "revisar_artigo", return_value=reviewed), \
+             patch.object(gerar_artigos.revisor, "verificar_artigo", return_value=reprovada) as verificar, \
+             patch.object(gerar_artigos, "buscar_imagem_capa", return_value=None), \
+             patch.object(gerar_artigos.seo, "otimizar_seo", return_value=seo_result), \
+             patch.object(gerar_artigos.publisher, "salvar_artigo") as salvar:
+            repo.return_value.listar_titulos_recentes.return_value = []
+            repo.return_value.buscar_por_slug.return_value = None
+            with self.assertRaisesRegex(RuntimeError, "verificacao_factual_final_reprovada"):
+                gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
+
+        dados_verificados = verificar.call_args.args[0]
+        self.assertIn("Título SEO com afirmação não sustentada", dados_verificados["titulo"])
+        self.assertIn("Descrição SEO.", dados_verificados["excerpt"])
+        salvar.assert_not_called()
 
 
 if __name__ == "__main__":
