@@ -228,5 +228,16 @@ class EditorialQualityTests(unittest.TestCase):
 
 
 
+    def test_paragrafo_em_ingles_em_link_interno_e_reprovado(self):
+        texto = (
+            "A documentação explica o procedimento adotado. "
+            "[This paragraph explains how developers can build reliable systems "
+            "and improve their software through careful testing](/artigos/guia)."
+        )
+        with self.assertRaisesRegex(ValueError, "possivelmente em inglês"):
+            validar_texto_pt_br(texto)
+
+
+
 if __name__ == "__main__":
     unittest.main()
