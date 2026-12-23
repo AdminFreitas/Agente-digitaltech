@@ -8,6 +8,7 @@ class ImageAuditMigrationTests(unittest.TestCase):
         sql = path.read_text(encoding="utf-8").lower()
 
         self.assertIn("create table if not exists public.imagem_auditoria", sql)
+        self.assertIn("artigo_id bigint", sql)
         self.assertIn("etapa varchar(60)", sql)
         self.assertIn("slug varchar(200)", sql)
         self.assertIn("estado varchar(24)", sql)
