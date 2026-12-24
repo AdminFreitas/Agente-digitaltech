@@ -17,6 +17,7 @@ import requests
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
+USER_AGENT = "DigitalTechRadar/1.1 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
@@ -109,6 +110,7 @@ def _buscar_imagem_commons(
                 params={
                     "action": "query",
                     "format": "json",
+                    "maxlag": 5,
                     "generator": "search",
                     "gsrsearch": f"filetype:bitmap {termo}",
                     "gsrnamespace": 6,
@@ -117,7 +119,7 @@ def _buscar_imagem_commons(
                     "iiprop": "url|extmetadata",
                     "iiurlwidth": 1200,
                 },
-                headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0 (image search)"},
+                headers={"Accept": "application/json", "User-Agent": USER_AGENT},
                 timeout=TIMEOUT,
             )
             response.raise_for_status()
@@ -183,7 +185,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             response = http_get(
                 OPENVERSE_API,
                 params={"q": termo, "page_size": 40, "mature": "false"},
-                headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0"},
+                headers={"Accept": "application/json", "User-Agent": USER_AGENT},
                 timeout=TIMEOUT,
             )
             response.raise_for_status()
