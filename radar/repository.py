@@ -121,6 +121,48 @@ class RadarRepository:
         """), params)
         return int(row.scalar_one())
 
+    def atualizar_rascunho_por_id(self, update_id: int, update: RadarUpdate) -> int:
+        """Atualiza somente o rascunho identificado, sem atingir outro tópico homônimo."""
+        params = {
+            "id": update_id,
+            "topic": update.topic,
+            "title": update.title,
+            "resumo": update.resumo,
+            "descricao": update.descricao,
+            "categoria": update.categoria,
+            "classificacao": update.classificacao,
+            "justificativa_editorial": update.justificativa_editorial,
+            "evidencias": json.dumps(update.evidencias, ensure_ascii=False),
+            "fontes": json.dumps(update.fontes, ensure_ascii=False),
+            "data_atualizacao": update.data_atualizacao,
+            "periodo_analisado": json.dumps(update.periodo_analisado, ensure_ascii=False),
+            "indicadores": json.dumps(update.indicadores, ensure_ascii=False),
+            "limitacoes": json.dumps(update.limitacoes, ensure_ascii=False),
+            "verificacao_factual": json.dumps(update.verificacao_factual, ensure_ascii=False),
+        }
+        row = self.db.execute(text("""
+            UPDATE radar_updates
+            SET topic = :topic,
+                title = :title,
+                resumo = :resumo,
+                descricao = :descricao,
+                categoria = :categoria,
+                classificacao = :classificacao,
+                justificativa_editorial = :justificativa_editorial,
+                evidencias = CAST(:evidencias AS JSONB),
+                fontes = CAST(:fontes AS JSONB),
+                data_atualizacao = :data_atualizacao,
+                periodo_analisado = CAST(:periodo_analisado AS JSONB),
+                indicadores = CAST(:indicadores AS JSONB),
+                limitacoes = CAST(:limitacoes AS JSONB),
+                verificacao_factual = CAST(:verificacao_factual AS JSONB)
+            WHERE id = :id AND status = 'rascunho'
+            RETURNING id
+        """), params).first()
+        if not row:
+            raise ValueError(f"rascunho_nao_encontrado_ou_status_alterado:{update_id}")
+        return int(row[0])
+
     def commit(self) -> None:
         self.db.commit()
 
