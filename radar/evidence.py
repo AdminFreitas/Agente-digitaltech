@@ -89,7 +89,7 @@ def classificar_tipo_evidencia(evidencia: dict[str, Any]) -> str:
         "mês a mês", "em relação ao ano anterior",
     )
     tem_valores_comparaveis = bool(re.search(
-        r"(?:\\b\\d+(?:[.,]\\d+)?\\s*%|\\b(?:de|from)\\s+\\d[\\d.,]*\\s+(?:para|to)\\s+\\d[\\d.,]*|\\b\\d[\\d.,]*\\s+(?:para|to)\\s+\\d[\\d.,]*)",
+        r"(?:\b\d+(?:[.,]\d+)?\s*%|\b(?:de|from)\s+\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*|\b\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*)",
         texto,
     ))
     if any(termo in texto for termo in termos_crescimento) and tem_valores_comparaveis:
