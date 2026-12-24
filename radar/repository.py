@@ -241,6 +241,24 @@ class RadarRepository:
         ).mappings().all()
         return [dict(row) for row in rows], int(total)
 
+    def buscar_atualizacoes_por_ids(self, ids: list[int]) -> list[dict[str, Any]]:
+        """Busca diretamente os registros solicitados, sem limite/paginação por data."""
+        ids_validos = list(dict.fromkeys(int(item) for item in ids if int(item) > 0))
+        if not ids_validos:
+            return []
+        nomes = [f"id_{indice}" for indice in range(len(ids_validos))]
+        placeholders = ", ".join(f":{nome}" for nome in nomes)
+        params = {nome: valor for nome, valor in zip(nomes, ids_validos)}
+        rows = self.db.execute(text(f"""
+            SELECT id, topic, title, resumo, descricao, categoria, classificacao,
+                   justificativa_editorial, evidencias, fontes, data_atualizacao,
+                   periodo_analisado, indicadores, limitacoes, verificacao_factual,
+                   status, created_at
+            FROM radar_updates
+            WHERE id IN ({placeholders})
+        """), params).mappings().all()
+        return [dict(row) for row in rows]
+
     def listar_publicacoes(
         self, *, radar_update_id: int | None = None, platform: str | None = None,
         status: str | None = None, limite: int = 20, offset: int = 0,
