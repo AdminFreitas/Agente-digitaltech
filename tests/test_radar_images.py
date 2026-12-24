@@ -187,6 +187,8 @@ class RadarImagesTests(unittest.TestCase):
                                         "mime": "image/svg+xml",
                                         "width": 1200,
                                         "height": 800,
+                                        "width": 1200,
+                                        "height": 800,
                                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi5.jpg",
                                         "extmetadata": {
                                             "ImageDescription": {"value": "Raspberry Pi5 8GB"},
