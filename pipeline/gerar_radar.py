@@ -21,7 +21,7 @@ from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
-from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa
+from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa, enriquecer_classificacao_evidencias
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 
@@ -97,7 +97,7 @@ def executar_radar(
             candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
-            evidencias = _extrair_evidencias(sinais)
+            evidencias = enriquecer_classificacao_evidencias(_extrair_evidencias(sinais))
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
