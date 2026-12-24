@@ -248,7 +248,7 @@ class RadarEvidenceTests(unittest.TestCase):
         snapshot = evidencia(
             "https://github.com/acme/project",
             "github",
-            conteudo="README oficial com documentação técnica.",
+            conteudo="Contagem observada de estrelas e forks do repositório, sem comparação temporal entre períodos.",
             metrics={"stars": 2500, "forks": 100},
             source_role="primary",
         )
