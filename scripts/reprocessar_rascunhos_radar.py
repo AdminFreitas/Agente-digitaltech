@@ -120,6 +120,16 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
 
 
 
+
+def _remover_anexos_visuais_antigos(evidencias: list[dict]) -> list[dict]:
+    """Descarta imagens de execuções anteriores para exigir validação atual."""
+    return [
+        item for item in evidencias or []
+        if not (isinstance(item, dict) and item.get("tipo") == "imagem_item_visual")
+    ]
+
+
+
 def _pesquisar_fontes_com_retry(
     tema: str,
     evidencias_iniciais: list[dict],

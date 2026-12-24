@@ -160,6 +160,8 @@ def executar_radar(
                 "tipo": "imagem_item_visual",
                 "titulo": imagem["produto"],
                 "produto": imagem["produto"],
+                "nome": imagem.get("nome") or imagem["produto"],
+                "consulta": imagem.get("consulta"),
                 "imagem_url": imagem["imagem_url"],
                 "imagem_alt": imagem["imagem_alt"],
                 "imagem_fonte": imagem["imagem_fonte"],

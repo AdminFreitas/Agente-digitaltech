@@ -1,6 +1,9 @@
 import unittest
 
-from radar.images import RadarImageError, buscar_imagem_item, buscar_imagens_radar
+from radar.images import (
+    RadarImageError, _corresponde_ao_item, _tokens,
+    buscar_imagem_item, buscar_imagens_radar,
+)
 
 
 class RadarImagesTests(unittest.TestCase):
@@ -19,6 +22,8 @@ class RadarImagesTests(unittest.TestCase):
 
         result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra product photo", fake_get)
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
+        self.assertEqual(result["nome"], "Samsung Galaxy S26 Ultra")
+        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra product photo")
         self.assertEqual(result["imagem_url"], "https://img.example/phone.jpg")
 
     def test_rejects_generic_image_when_exact_model_is_not_identified(self):
@@ -273,6 +278,26 @@ class RadarImagesTests(unittest.TestCase):
 
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5", fake_get)
+
+    def test_rejects_physical_stylus_photo_for_graphic_design_software(self):
+        tokens = _tokens("Stylus")
+        descricao_foto = _tokens(
+            "Close-up of a Samsung smartphone and stylus highlighting rear cameras"
+        )
+        corresponde, _ = _corresponde_ao_item(
+            tokens, descricao_foto,
+            "Stylus graphic design software interface screenshot",
+        )
+        self.assertFalse(corresponde)
+
+    def test_accepts_screenshot_matching_software_visual_context(self):
+        tokens = _tokens("Stylus")
+        descricao = _tokens("Stylus graphic design software interface screenshot")
+        corresponde, _ = _corresponde_ao_item(
+            tokens, descricao,
+            "Stylus graphic design software interface screenshot",
+        )
+        self.assertTrue(corresponde)
 
 
 if __name__ == "__main__":
