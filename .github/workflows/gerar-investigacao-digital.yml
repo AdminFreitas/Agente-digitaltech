@@ -32,6 +32,7 @@ jobs:
       PYTHON_DOTENV_DISABLED: "1"
       SKIP_DOTENV: "1"
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      EXPECTED_NEON_HOST: "ep-odd-sea-acux69qm.sa-east-1.aws.neon.tech"
       DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
       GITHUB_OWNER: "AdminFreitas"
       DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
@@ -85,7 +86,21 @@ jobs:
         run: |
           python - <<'PY'
           import os
+          from urllib.parse import urlparse
           from sqlalchemy import create_engine, text
+
+          url = urlparse(os.environ["DATABASE_URL"])
+          expected_host = os.environ["EXPECTED_NEON_HOST"].lower()
+          expected_hosts = {
+              expected_host,
+              expected_host.replace(".sa-east-1.", "-pooler.sa-east-1."),
+          }
+          if (url.hostname or "").lower() not in expected_hosts:
+              raise SystemExit(
+                  "Destino recusado: DATABASE_URL não aponta para o endpoint "
+                  "direto ou pooler da branch production. Nenhuma conexão foi aberta."
+              )
+          print("Endpoint do Neon production confirmado.")
 
           engine = create_engine(
               os.environ["DATABASE_URL"],
