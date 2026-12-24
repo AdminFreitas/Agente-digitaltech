@@ -143,6 +143,16 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
                 "conteudo_fonte": texto + " Evidência independente com metodologia e contexto próprios.",
                 "autor": "Thoughtworks Research",
             },
+            {
+                "url": "https://anmolkabra.com/blog/research/example",
+                "titulo_fonte": "Anmol Kabra — Research",
+                "fonte": "Anmol Kabra",
+                "source_type": "rss",
+                "source_role": "unclassified",
+                "fonte_extraida": True,
+                "conteudo_fonte": texto + " Pesquisa independente com experimento e resultados próprios.",
+                "autor": "Anmol Kabra",
+            },
         ]
         with patch(
             "scripts.reprocessar_rascunhos_radar._descobrir_e_extrair_fontes",
@@ -154,6 +164,7 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
 
         self.assertEqual(resultado[0]["source_role"], "primary")
         self.assertEqual(resultado[1]["source_role"], "independent")
+        self.assertEqual(resultado[2]["source_role"], "independent")
         self.assertTrue(validacao["aprovada"])
         self.assertEqual(tentativas, 0)
         self.assertEqual(erros, [])
