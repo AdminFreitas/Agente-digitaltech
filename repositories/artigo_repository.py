@@ -13,6 +13,7 @@ Alterações nesta versão (rodada de integração com o painel):
     conteudo_md é enviado, do mesmo jeito que criar() já fazia.
 """
 
+import json
 import os
 import re
 import unicodedata
@@ -30,7 +31,7 @@ COLUNAS_ATUALIZAVEIS = {
     "conteudo_md", "conteudo_html", "tempo_leitura",
     "imagem_url", "imagem_autor", "imagem_link",
     "imagem_fonte", "imagem_query", "imagem_alt",
-    "meta_title", "meta_description",
+    "meta_title", "meta_description", "subtitulo", "fontes", "evidencias", "editoria_destaque",
 }
 
 
@@ -99,6 +100,134 @@ class ArtigoRepository:
                 melhor_score = score
 
         return melhor_id if melhor_score >= 0.5 else None
+
+
+    def buscar_subcategoria_investigacao(self, slug: str) -> dict | None:
+        """Resolve somente uma subcategoria ativa, pelo slug exato e sob a raiz investigativa."""
+        if not isinstance(slug, str) or not slug.strip():
+            return None
+        resultado = self.db.execute(
+            text("""
+                SELECT c.id, c.nome, c.slug
+                FROM categorias c
+                JOIN categorias p ON p.id = c.parent_id
+                WHERE c.slug = :slug
+                  AND c.ativo = true
+                  AND p.slug = 'investigacao-digital'
+                  AND p.ativo = true
+                LIMIT 1
+            """),
+            {"slug": slug.strip()},
+        ).fetchone()
+        if not resultado:
+            return None
+        return {"id": resultado.id, "nome": resultado.nome, "slug": resultado.slug}
+
+    def salvar_investigacao(
+        self,
+        *,
+        slug: str,
+        titulo: str,
+        categoria_id: int,
+        resumo: str,
+        conteudo_markdown: str,
+        subtitulo: str | None,
+        fontes: list[dict],
+        evidencias: list[dict],
+        editoria_destaque: bool,
+        imagem_url: str,
+        imagem_alt: str,
+        imagem_autor: str | None = None,
+        imagem_link: str | None = None,
+        imagem_fonte: str | None = None,
+        imagem_query: str | None = None,
+        meta_title: str | None = None,
+        meta_description: str | None = None,
+    ) -> dict:
+        """Upsert idempotente por slug; preserva o estado publicado de registros já publicados."""
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(slug or "")):
+            raise ValueError("slug_investigacao_invalido")
+        obrigatorios = {
+            "titulo": titulo,
+            "resumo": resumo,
+            "conteudo_markdown": conteudo_markdown,
+            "imagem_url": imagem_url,
+            "imagem_alt": imagem_alt,
+        }
+        if any(not isinstance(valor, str) or not valor.strip() for valor in obrigatorios.values()):
+            raise ValueError("campos_obrigatorios_investigacao_ausentes")
+        if not isinstance(fontes, list) or not fontes or not isinstance(evidencias, list) or not evidencias:
+            raise ValueError("fontes_ou_evidencias_ausentes")
+        if not all(isinstance(item, dict) for item in fontes + evidencias):
+            raise ValueError("estrutura_fontes_ou_evidencias_invalida")
+
+        resultado = self.db.execute(
+            text("""
+                INSERT INTO artigos (
+                    titulo, slug, resumo, conteudo_md, conteudo_html,
+                    categoria_id, autor_id, status, tempo_leitura,
+                    imagem_url, imagem_autor, imagem_link,
+                    imagem_fonte, imagem_query, imagem_alt,
+                    meta_title, meta_description, subtitulo,
+                    fontes, evidencias, editoria_destaque, data_publicacao
+                ) VALUES (
+                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                    :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
+                    :imagem_url, :imagem_autor, :imagem_link,
+                    :imagem_fonte, :imagem_query, :imagem_alt,
+                    :meta_title, :meta_description, :subtitulo,
+                    CAST(:fontes AS jsonb), CAST(:evidencias AS jsonb),
+                    :editoria_destaque, NOW()
+                )
+                ON CONFLICT (slug) DO UPDATE SET
+                    titulo = EXCLUDED.titulo,
+                    resumo = EXCLUDED.resumo,
+                    conteudo_md = EXCLUDED.conteudo_md,
+                    conteudo_html = EXCLUDED.conteudo_html,
+                    categoria_id = EXCLUDED.categoria_id,
+                    tempo_leitura = EXCLUDED.tempo_leitura,
+                    imagem_url = EXCLUDED.imagem_url,
+                    imagem_autor = EXCLUDED.imagem_autor,
+                    imagem_link = EXCLUDED.imagem_link,
+                    imagem_fonte = EXCLUDED.imagem_fonte,
+                    imagem_query = EXCLUDED.imagem_query,
+                    imagem_alt = EXCLUDED.imagem_alt,
+                    meta_title = EXCLUDED.meta_title,
+                    meta_description = EXCLUDED.meta_description,
+                    subtitulo = EXCLUDED.subtitulo,
+                    fontes = EXCLUDED.fontes,
+                    evidencias = EXCLUDED.evidencias,
+                    editoria_destaque = EXCLUDED.editoria_destaque,
+                    status = CASE WHEN artigos.status = 'publicado' THEN 'publicado' ELSE 'rascunho' END,
+                    atualizado_em = NOW()
+                RETURNING id, status
+            """),
+            {
+                "titulo": titulo.strip(),
+                "slug": slug,
+                "resumo": resumo.strip(),
+                "conteudo_md": conteudo_markdown,
+                "conteudo_html": _renderizar_markdown(conteudo_markdown),
+                "categoria_id": categoria_id,
+                "autor_id": AUTOR_ID_AGENTE,
+                "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
+                "imagem_url": imagem_url,
+                "imagem_autor": imagem_autor,
+                "imagem_link": imagem_link,
+                "imagem_fonte": imagem_fonte,
+                "imagem_query": imagem_query,
+                "imagem_alt": imagem_alt,
+                "meta_title": meta_title,
+                "meta_description": meta_description,
+                "subtitulo": subtitulo,
+                "fontes": json.dumps(fontes, ensure_ascii=False),
+                "evidencias": json.dumps(evidencias, ensure_ascii=False),
+                "editoria_destaque": bool(editoria_destaque),
+            },
+        )
+        self.db.commit()
+        row = resultado.fetchone()
+        return {"id": row.id, "status": row.status}
 
     def buscar_categoria_nome(self, categoria_id: int) -> str | None:
         """Busca o nome de uma categoria pelo ID -- usado para montar o
