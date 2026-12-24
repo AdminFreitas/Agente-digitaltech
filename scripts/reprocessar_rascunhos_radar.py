@@ -110,7 +110,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
     agora = datetime.now(timezone.utc)
     resultado = {"solicitados": ids, "reprocessados": [], "ignorados": [], "erros": []}
     try:
-        registros, _ = repo.listar_atualizacoes(limite=500)
+        registros = repo.buscar_atualizacoes_por_ids(ids)
         status_reprocessaveis = {"rascunho", "erro_verificacao", "rejeitado"}
         por_id = {
             int(item["id"]): item for item in registros
