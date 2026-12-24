@@ -16,8 +16,9 @@ nesta máquina) nem durante o download da matéria original para extrair
 a imagem. Isso evita o erro "SSL connection has been closed
 unexpectedly" que o Neon dispara em conexões ociosas por tempo demais.
 
-Imagem: opcional. Não reutiliza fotografia de terceiros sem licença
-verificável; a notícia é salva e publicada sem imagem quando necessário.
+Imagem: obrigatória. A notícia só pode ser persistida e publicada depois
+que uma capa editorial for gerada ou encontrada, armazenada no repositório
+do portal e confirmada como imagem pública acessível.
 """
 
 import os
@@ -29,6 +30,7 @@ from agents import pesquisador, editor, revisor, seo
 from agents.editor_chefe import EditorChefe
 from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
+from services.capa_original_service import criar_capa_artigo
 from services.source_extractor import extrair_conteudo_fonte
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
@@ -37,23 +39,6 @@ from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_e
 
 class SemNoticiaNova(ValueError):
     """Condição esperada: não há notícia nova para publicar nesta execução."""
-
-TIMEOUT_DOWNLOAD_IMAGEM = 10  # segundos
-USER_AGENT_DOWNLOAD = "Mozilla/5.0 (compatible; DigitalTechBot/1.0; +https://www.digitaltech.digital/)"
-
-_REGEX_OG_IMAGE = re.compile(
-    r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
-    re.IGNORECASE,
-)
-_REGEX_OG_IMAGE_INVERTIDO = re.compile(
-    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:image["\']',
-    re.IGNORECASE,
-)
-_REGEX_OG_IMAGE_ALT = re.compile(
-    r'<meta[^>]+(?:property|name)=["\']og:image:alt["\'][^>]+content=["\']([^"\']+)["\']',
-    re.IGNORECASE,
-)
-
 
 @contextmanager
 def _sessao_curta():
@@ -96,17 +81,6 @@ def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
     if not texto:
         return "sem_detalhe"
     return texto[:limite] + ("…" if len(texto) > limite else "")
-
-
-def _extrair_imagem_og(url_materia: str) -> dict | None:
-    """Não reutiliza imagens editoriais de terceiros sem licença verificável.
-
-    Notícias continuam publicáveis sem imagem. A URL da matéria original
-    não constitui, por si só, autorização para republicar sua fotografia.
-    """
-    if url_materia:
-        print("[Imagem] Imagem da fonte jornalística não reutilizada: licença não verificável.")
-    return None
 
 
 def gerar_e_processar_noticia(
@@ -324,12 +298,36 @@ def gerar_e_processar_noticia(
         campo="corpo da notícia",
     )
 
-    # ↓ download da matéria original pra extrair a og:image — também
-    # sem sessão de banco aberta. Se falhar, dados_imagem fica {} e a
-    # notícia é salva normalmente, só sem imagem.
-    dados_imagem = _extrair_imagem_og(item_escolhido.link) or {}
-    if dados_imagem and not dados_imagem.get("imagem_alt"):
-        dados_imagem["imagem_alt"] = artigo.get("titulo_seo") or artigo["titulo"]
+    # A capa é obrigatória para notícias. O serviço tenta uma imagem
+    # licenciada e, quando não há correspondência adequada, cria uma arte
+    # editorial original; em ambos os casos armazena e valida a URL pública.
+    try:
+        dados_imagem = criar_capa_artigo(
+            slug=artigo["slug"],
+            titulo=artigo.get("titulo_seo") or artigo["titulo"],
+            tema=item_escolhido.titulo,
+            categoria=categoria,
+        )
+    except Exception as erro:
+        detalhe = _sanitizar_detalhe_verificacao(erro, limite=300)
+        raise RuntimeError(
+            f"capa_obrigatoria_indisponivel: notícia '{artigo['slug']}' "
+            f"bloqueada antes da persistência/publicação ({detalhe})."
+        ) from erro
+
+    campos_imagem_obrigatorios = (
+        "imagem_url", "imagem_alt", "imagem_fonte"
+    )
+    campos_imagem_ausentes = [
+        campo for campo in campos_imagem_obrigatorios
+        if not isinstance(dados_imagem.get(campo), str)
+        or not dados_imagem[campo].strip()
+    ]
+    if campos_imagem_ausentes:
+        raise RuntimeError(
+            "capa_obrigatoria_invalida: metadados ausentes: "
+            + ", ".join(campos_imagem_ausentes)
+        )
 
     rss_guid = getattr(item_escolhido, "rss_guid", None)
 
@@ -367,6 +365,13 @@ def gerar_e_processar_noticia(
             "fonte_original": item_escolhido.link,
             "imagem_encontrada": bool(dados_imagem),
         }
+
+    # Barreira independente imediatamente antes da publicação externa.
+    # O portal consulta a tabela imagens (principal=true), então não basta
+    # haver uma URL nas colunas da notícia: os dois registros precisam bater.
+    if publicar_imediatamente:
+        with _sessao_curta() as db:
+            NoticiaRepository(db).validar_imagem_para_publicacao(noticia_id)
 
     # Publica no GitHub DEPOIS de fechar a sessão do banco.
     # A chamada de rede não deve segurar uma conexão do Neon aberta.
