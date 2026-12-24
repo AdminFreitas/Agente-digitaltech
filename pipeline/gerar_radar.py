@@ -458,8 +458,8 @@ def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
     consulta = str(consulta or "").strip()
     if not nome or not consulta or nome.casefold() not in str(corpo or "").casefold():
         return False
-    nome_normalizado = re.sub(r"\\s+", " ", nome.casefold()).strip()
-    consulta_normalizada = re.sub(r"\\s+", " ", consulta.casefold()).strip()
+    nome_normalizado = re.sub(r"\s+", " ", nome.casefold()).strip()
+    consulta_normalizada = re.sub(r"\s+", " ", consulta.casefold()).strip()
     if nome_normalizado == consulta_normalizada or "/" in nome or "\\" in nome:
         return False
     tokens_nome = re.findall(r"[a-z0-9]+", nome.casefold())
