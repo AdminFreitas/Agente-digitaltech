@@ -1288,33 +1288,24 @@ def gerar_json_com_metadados(
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
                 if exc.response.status_code in {401, 429}:
-                    detalhe_limite = str(exc.response.text or "").lower()
-                    if exc.response.status_code == 401 or any(token in detalhe_limite for token in (
-                        "free-models-per-day", "daily quota", "quota exceeded",
-                        "quota_exceeded", "insufficient_quota", "per-day",
-                    )):
-                        quota_openrouter_esgotada = True
-                        print("[LLM] Cota/autorização do OpenRouter indisponível; interrompendo modelos do mesmo provedor.")
-                        break
-                    if "temporarily rate-limited upstream" in detalhe_limite:
-                        _aguardar_retry(tentativa, exc)
-                        print(f"[LLM] Modelo {modelo} limitado upstream; tentando o próximo modelo gratuito.")
-                        break
                     quota_openrouter_esgotada = True
-                    print("[LLM] Limite do OpenRouter atingido; interrompendo modelos do mesmo provedor.")
+                    print(
+                        f"[LLM] OpenRouter HTTP {exc.response.status_code}; "
+                        "interrompendo chamadas ao provedor e acionando fallback externo."
+                    )
                     break
+                if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
+                    _aguardar_retry(tentativa, exc)
+                    continue
+                break
             except Exception as exc:
                 _registrar_falha_provedor("OpenRouter", exc)
                 erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {type(exc).__name__}")
-                if tentativa < max(1, int(tentativas_por_modelo)):
-                    prompt_atual = (
-                        prompt
-                        + "\n\nA tentativa anterior não gerou uma chamada de ferramenta válida. "
-                        + f"Faça obrigatoriamente uma chamada à função {nome_funcao}, "
-                        + "preenchendo todos os campos do schema. Não responda com texto, "
-                        + "Markdown ou bloco de código."
-                    )
+                if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
+                    _aguardar_retry(tentativa, exc)
+                    continue
+                # Saída inválida não é repetida no mesmo modelo: segue para outro modelo/provedor.
 
     return _gerar_json_com_provedores_gratuitos(
         prompt=prompt,
