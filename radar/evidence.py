@@ -111,7 +111,10 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         if not isinstance(evidencia, dict):
             fontes_invalidas += 1
             continue
-        conteudo = evidencia.get("conteudo_fonte")
+        # Imagens editoriais são anexos visuais, não fontes factuais.
+        if evidencia.get("tipo") == "imagem_item_visual":
+            continue
+        conteudo = evidencia.get("conteudo_fonte')
         if not evidencia.get("fonte_extraida") or not isinstance(conteudo, str):
             fontes_invalidas += 1
             continue
