@@ -15,6 +15,7 @@ import unicodedata
 
 from services.llm_service import gerar_texto, gerar_texto_com_metadados
 from agents.idioma import trechos_suspeitos_de_ingles
+from radar.evidence import compactar_evidencias_para_prompt
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +197,19 @@ def _montar_prompt_artigo(
     pergunta_principal = briefing.get("pergunta_principal")
     fatos = briefing.get("fatos_confirmados") or briefing.get("fatos")
     contexto = briefing.get("contexto")
-    evidencias = [e for e in briefing.get("evidencias", []) if e.get("fonte_extraida") and e.get("conteudo_fonte")]
+    evidencias_completas = [
+        e for e in briefing.get("evidencias", [])
+        if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
+    ]
+    referencia_evidencias = " ".join(
+        str(valor or "") for valor in (
+            tema, angulo, pergunta_principal, briefing.get("resumo"),
+            briefing.get("contexto"), fatos,
+        )
+    )
+    evidencias = compactar_evidencias_para_prompt(
+        evidencias_completas, referencia_evidencias
+    )
 
     partes_briefing = [
         f"Tema: {tema}",
@@ -334,7 +347,10 @@ dejixe isso explicitamente claro no texto.
 
 
 def _montar_prompt_noticia(fonte: dict, categoria: str, evidencias: list[dict] | None = None) -> str:
-    evidencias = evidencias or []
+    evidencias = compactar_evidencias_para_prompt(
+        evidencias or [],
+        " ".join(str(fonte.get(chave) or "") for chave in ("titulo", "resumo", "fonte")),
+    )
     contexto_extraido = "\n\n".join(
         f"Fonte extraída: {e.get('titulo_fonte') or e.get('site_fonte') or fonte.get('fonte', 'não informada')}\n"
         f"URL: {e.get('url') or e.get('url_canonica_fonte')}\nConteúdo:\n{e.get('conteudo_fonte', '')}"
