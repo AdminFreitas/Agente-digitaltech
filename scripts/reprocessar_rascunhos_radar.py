@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -194,6 +195,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
     try:
         registros = repo.buscar_atualizacoes_por_ids(ids)
         status_reprocessaveis = {"rascunho", "erro_verificacao", "rejeitado"}
+        if os.getenv("RADAR_REPROCESS_APPROVED", "false").strip().lower() == "true":
+            status_reprocessaveis.add("aprovado")
         por_id = {
             int(item["id"]): item for item in registros
             if item.get("status") in status_reprocessaveis
@@ -329,6 +332,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "tipo": "imagem_item_visual",
                     "titulo": imagem["produto"],
                     "produto": imagem["produto"],
+                    "nome": imagem.get("nome") or imagem["produto"],
+                    "consulta": imagem.get("consulta"),
                     "imagem_url": imagem["imagem_url"],
                     "imagem_alt": imagem["imagem_alt"],
                     "imagem_fonte": imagem["imagem_fonte"],
@@ -339,7 +344,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "imagem_largura": imagem.get("imagem_largura"),
                     "imagem_altura": imagem.get("imagem_altura"),
                 } for imagem in imagens]
-                novas = _mesclar_evidencias(novas, anexos_visuais)
+                novas = _mesclar_evidencias(evidencias, anexos_visuais)
                 artigo["evidencias"] = novas
                 referencia_revisao = " ".join([
                     str(artigo.get("titulo") or ""),

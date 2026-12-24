@@ -518,6 +518,7 @@ Evidências: {evidencias_prompt}
     dados = None
     erros_formato = []
     provedores_excluidos: set[str] = set()
+    aviso_visual_final = None
     for tentativa in range(3):
         resultado = None
         try:
@@ -532,45 +533,60 @@ Evidências: {evidencias_prompt}
             if not titulo_teste or not resumo_teste or not corpo_teste:
                 raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
             itens_teste = candidato.get("itens_visuais")
-            if not isinstance(itens_teste, list) or len(itens_teste) != 1:
-                raise ValueError("itens_visuais_devem_conter_um_item_principal")
-            item_teste = itens_teste[0] if isinstance(itens_teste[0], dict) else {}
-            if not _item_visual_valido(
-                item_teste.get("nome"), item_teste.get("consulta"), corpo_teste
-            ):
-                raise ValueError("consulta_visual_generica_ou_nome_de_repositorio")
+            itens_teste_validos = []
+            if isinstance(itens_teste, list):
+                for item_teste in itens_teste:
+                    item_teste = item_teste if isinstance(item_teste, dict) else {}
+                    if _item_visual_valido(
+                        item_teste.get("nome"), item_teste.get("consulta"), corpo_teste
+                    ):
+                        itens_teste_validos.append({
+                            "nome": str(item_teste.get("nome")).strip(),
+                            "consulta": str(item_teste.get("consulta")).strip(),
+                        })
+            if itens_teste_validos:
+                candidato["itens_visuais"] = itens_teste_validos[:1]
+                if len(itens_teste_validos) > 1:
+                    candidato["aviso_visual"] = "itens_visuais_excedentes_ignorados"
+                dados = candidato
+                break
+            aviso_visual_final = (
+                "item_visual_invalido_ignorado"
+                if isinstance(itens_teste, list) and itens_teste
+                else "itens_visuais_ausentes_ou_invalidos"
+            )
+            erros_formato.append(aviso_visual_final)
+            if tentativa < 2:
+                prompt += (
+                    "\n\nRECUPERAÇÃO VISUAL: o item visual anterior não foi específico ou verificável. "
+                    "Não use nome de repositório, proprietário, slug, playground ou conceito abstrato. "
+                    "Escolha uma tecnologia, produto, dispositivo ou interface explicitamente citada "
+                    "no corpo e nas evidências. O nome deve ter 1 a 3 termos, aparecer literalmente "
+                    "no corpo e a consulta deve ser diferente do nome, conter o nome completo e "
+                    "um descritor visual específico (logo, interface screenshot, dashboard, "
+                    "development board, chip ou product photo). Retorne exatamente um item visual."
+                )
+                continue
             dados = candidato
             break
         except (ValueError, json.JSONDecodeError) as exc:
             erros_formato.append(str(exc))
-            erro_visual = "visual" in str(exc).lower() or "item_visual" in str(exc).lower()
-            if resultado and resultado.get("provedor") and not erro_visual:
+            if resultado and resultado.get("provedor"):
                 provedores_excluidos.add(str(resultado["provedor"]).lower())
             if tentativa < 2:
-                if erro_visual:
-                    prompt += (
-                        "\n\nRECUPERAÇÃO VISUAL: a consulta ou o nome visual anterior foi reprovado. "
-                        "Não use nome de repositório, proprietário, slug ou playground. "
-                        "Escolha uma tecnologia/produto/dispositivo específico citado no corpo, "
-                        "com nome de 1 a 3 termos. A consulta deve ser diferente do nome, "
-                        "conter o nome completo e um descritor visual como logo, interface screenshot, "
-                        "development board, chip ou product photo. Retorne exatamente um item_visual."
-                    )
-                else:
-                    prompt += (
-                        "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
-                        "Retorne novamente um único objeto JSON válido com titulo, resumo, "
-                        "corpo_markdown e itens_visuais. Use somente as evidências fornecidas. "
-                        "Não invente fatos, fontes, números ou URLs."
-                    )
+                prompt += (
+                    "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
+                    "Retorne novamente um único objeto JSON válido com titulo, resumo, "
+                    "corpo_markdown e itens_visuais. Use somente as evidências fornecidas. "
+                    "Não invente fatos, fontes, números ou URLs."
+                )
     if dados is None:
         raise ValueError("resposta_radar_invalida_apos_recuperacao:" + ";".join(erros_formato))
-
     titulo = str(dados.get("titulo") or "").strip()
     resumo = str(dados.get("resumo") or "").strip()
     corpo = str(dados.get("corpo_markdown") or "").strip()
     itens = dados.get("itens_visuais")
-    aviso_visual = None
+    aviso_visual = dados.get("aviso_visual") or aviso_visual_final
     itens_validos = []
     if not isinstance(itens, list):
         aviso_visual = "itens_visuais_ausentes_ou_invalidos"
@@ -578,7 +594,7 @@ Evidências: {evidencias_prompt}
         for item in itens:
             nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
             consulta = str(item.get("consulta") or "").strip() if isinstance(item, dict) else ""
-            if nome and consulta and nome.casefold() in corpo.casefold():
+            if _item_visual_valido(nome, consulta, corpo):
                 itens_validos.append({"nome": nome, "consulta": consulta})
             else:
                 aviso_visual = "item_visual_invalido_ignorado"

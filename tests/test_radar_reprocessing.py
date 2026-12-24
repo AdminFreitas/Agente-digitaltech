@@ -6,6 +6,7 @@ from scripts.reprocessar_rascunhos_radar import (
     _pesquisar_fontes_com_retry,
     _sinais_das_fontes_registradas,
     _remover_anexos_visuais_antigos,
+    _remover_anexos_visuais_antigos,
 )
 
 

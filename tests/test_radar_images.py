@@ -25,6 +25,8 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(result["nome"], "Samsung Galaxy S26 Ultra")
         self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra product photo")
         self.assertEqual(result["imagem_url"], "https://img.example/phone.jpg")
+        self.assertEqual(result["imagem_largura"], "1200")
+        self.assertEqual(result["imagem_altura"], "800")
 
     def test_rejects_generic_image_when_exact_model_is_not_identified(self):
         def fake_get(url, **kwargs):

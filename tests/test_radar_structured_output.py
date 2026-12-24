@@ -38,20 +38,28 @@ class RadarStructuredOutputTests(unittest.TestCase):
             "corpo_markdown": "Texto factual com limitações claramente descritas.",
             "itens_visuais": [],
         }, ensure_ascii=False)
+        visual_valido = json.dumps({
+            "titulo": "Atualização técnica baseada em evidências",
+            "resumo": "Resumo factual e verificável sobre a mudança observada.",
+            "corpo_markdown": "Texto factual com NestJS e limitações claramente descritas.",
+            "itens_visuais": [{"nome": "NestJS", "consulta": "NestJS framework logo"}],
+        }, ensure_ascii=False)
         with patch.object(
             gerar_radar,
             "gerar_texto_com_metadados",
             side_effect=[
                 {"texto": "Isto não é JSON", "provedor": "groq"},
                 {"texto": valido, "provedor": "openrouter"},
+                {"texto": visual_valido, "provedor": "openrouter"},
             ],
         ) as gerar:
             resultado = gerar_radar._gerar_atualizacao(
                 "ferramentas de desenvolvimento", sinais, avaliacao, evidencias
             )
         self.assertEqual(resultado["titulo"], "Atualização técnica baseada em evidências")
-        self.assertEqual(gerar.call_count, 2)
+        self.assertEqual(gerar.call_count, 3)
         self.assertEqual(gerar.call_args_list[1].kwargs["provedores_excluidos"], {"groq"})
+        self.assertEqual(gerar.call_args_list[2].kwargs["provedores_excluidos"], {"groq"})
 
     def test_parser_rejeita_json_incompleto(self):
         with self.assertRaises(ValueError):
