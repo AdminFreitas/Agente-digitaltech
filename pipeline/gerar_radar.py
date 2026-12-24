@@ -142,7 +142,7 @@ def executar_radar(
                     })
             else:
                 try:
-                    imagens = buscar_imagens_radar(itens_visuais)
+                    imagens = buscar_imagens_radar(itens_visuais, evidencias_fontes=evidencias)
                     if len(imagens) != len(itens_visuais):
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
@@ -494,6 +494,14 @@ def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
         "image", "framework", "library", "biblioteca", "modelo", "model",
         "sensor", "tela", "screen", "robot", "robotica",
     }
+    descritores_foto = {"product", "produto", "photo", "foto", "photograph"}
+    contexto_fisico = {
+        "hardware", "device", "phone", "smartphone", "tablet", "computer",
+        "laptop", "monitor", "board", "chip", "sensor", "camera", "robot",
+        "robotics", "development", "placa", "dispositivo", "celular",
+    }
+    if tokens_consulta & descritores_foto and not tokens_consulta & contexto_fisico:
+        return False
     return bool(tokens_consulta & descritores_visuais)
 
 
