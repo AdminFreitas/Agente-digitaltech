@@ -121,8 +121,10 @@ class RadarRepository:
         """), params)
         return int(row.scalar_one())
 
-    def atualizar_rascunho_por_id(self, update_id: int, update: RadarUpdate) -> int:
-        """Atualiza somente o registro identificado ainda não publicado."""
+    def atualizar_rascunho_por_id(
+        self, update_id: int, update: RadarUpdate, *, permitir_aprovado: bool = False
+    ) -> int:
+        """Atualiza o registro; aprovados exigem permissão explícita de reprocessamento."""
         params = {
             "id": update_id,
             "topic": update.topic,
@@ -140,6 +142,7 @@ class RadarRepository:
             "limitacoes": json.dumps(update.limitacoes, ensure_ascii=False),
             "verificacao_factual": json.dumps(update.verificacao_factual, ensure_ascii=False),
             "status": update.status,
+            "permitir_aprovado": bool(permitir_aprovado),
         }
         row = self.db.execute(text("""
             UPDATE radar_updates
@@ -158,7 +161,11 @@ class RadarRepository:
                 limitacoes = CAST(:limitacoes AS JSONB),
                 verificacao_factual = CAST(:verificacao_factual AS JSONB),
                 status = :status
-            WHERE id = :id AND status IN ('rascunho', 'erro_verificacao', 'rejeitado')
+            WHERE id = :id
+              AND (
+                    status IN ('rascunho', 'erro_verificacao', 'rejeitado')
+                    OR (:permitir_aprovado IS TRUE AND status = 'aprovado')
+              )
             RETURNING id
         """), params).first()
         if not row:

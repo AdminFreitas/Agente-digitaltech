@@ -122,6 +122,14 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
 
 
 
+def _consulta_pesquisa_registro(registro: dict[str, Any]) -> str:
+    """Combina o título específico com a categoria, sem deixar o tema genérico dominar."""
+    titulo = str(registro.get("title") or "").strip()
+    tema = str(registro.get("topic") or "").strip()
+    partes = [parte for parte in (titulo, tema) if parte]
+    return " ".join(dict.fromkeys(partes))
+
+
 def _remover_anexos_visuais_antigos(evidencias: list[dict]) -> list[dict]:
     """Descarta imagens de execuções anteriores para exigir validação atual."""
     return [
@@ -182,7 +190,10 @@ def _atualizar_registro(repo: RadarRepository, registro: dict[str, Any], *,
         verificacao_factual=verificacao,
         status=status,
     )
-    return repo.atualizar_rascunho_por_id(int(registro["id"]), update)
+    permitir_aprovado = os.getenv("RADAR_REPROCESS_APPROVED", "false").strip().lower() == "true"
+    return repo.atualizar_rascunho_por_id(
+        int(registro["id"]), update, permitir_aprovado=permitir_aprovado
+    )
 
 
 def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
@@ -210,6 +221,9 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 continue
 
             try:
+                evidencias_para_falha = _remover_anexos_visuais_antigos(
+                    registro.get("evidencias") or []
+                )
                 sinais = _sinais_das_fontes_registradas(registro, agora)
                 consultas = list(dict.fromkeys([
                     str(registro.get("title") or ""),
@@ -229,15 +243,18 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
 
                 novas = _extrair_evidencias(sinais)
                 evidencias_iniciais = _mesclar_evidencias(
-                    registro.get("evidencias") or [], novas
+                    evidencias_para_falha, novas
                 )
+                evidencias_iniciais = _remover_anexos_visuais_antigos(evidencias_iniciais)
+                evidencias_para_falha = evidencias_iniciais
                 evidencias, fontes, erros_pesquisa, tentativas_pesquisa = (
                     _pesquisar_fontes_com_retry(
-                        str(registro.get("topic") or registro.get("title") or ""),
+                        _consulta_pesquisa_registro(registro),
                         evidencias_iniciais,
                         max_tentativas=3,
                     )
                 )
+                evidencias_para_falha = evidencias
 
                 if not fontes["aprovada"]:
                     verificacao = {
@@ -345,6 +362,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "imagem_altura": imagem.get("imagem_altura"),
                 } for imagem in imagens]
                 novas = _mesclar_evidencias(evidencias, anexos_visuais)
+                evidencias_para_falha = novas
                 artigo["evidencias"] = novas
                 referencia_revisao = " ".join([
                     str(artigo.get("titulo") or ""),
@@ -375,9 +393,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     or ""
                 )
                 # Manter a extração integral no banco; somente o contexto enviado ao LLM é reduzido.
-                evidencias_finais = _mesclar_evidencias(
-                    registro.get("evidencias") or [], novas
-                )
+                evidencias_finais = _mesclar_evidencias(evidencias, novas)
                 fontes_finais = avaliar_fontes_independentes(evidencias_finais)
 
                 if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False) or not fontes_finais["aprovada"]:
@@ -472,7 +488,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     }
                     _atualizar_registro(
                         repo, registro, agora=agora,
-                        evidencias=registro.get("evidencias") or [],
+                        evidencias=evidencias_para_falha,
                         verificacao=verificacao_erro,
                         status="erro_verificacao",
                     )
