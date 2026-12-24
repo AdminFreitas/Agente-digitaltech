@@ -1,7 +1,7 @@
 import unittest
 
 from radar.images import (
-    RadarImageError, _corresponde_ao_item, _tokens,
+    RadarImageError, _consultar_openverse, _corresponde_ao_item, _tokens,
     buscar_imagem_item, buscar_imagens_radar,
 )
 
@@ -306,6 +306,35 @@ class RadarImagesTests(unittest.TestCase):
             tokens, descricao_foto, "Stylus software logo"
         )
         self.assertFalse(corresponde)
+
+    def test_openverse_401_enters_cooldown_and_skips_repeated_requests(self):
+        class UnauthorizedResponse:
+            status_code = 401
+            headers = {}
+            def raise_for_status(self):
+                error = images.requests.HTTPError("401 Unauthorized")
+                error.response = self
+                raise error
+            def json(self):
+                return {}
+
+        chamadas = []
+        def fake_get(url, **kwargs):
+            chamadas.append(url)
+            return UnauthorizedResponse()
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", ""), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", ""
+        ), patch.object(images, "_OPENVERSE_COOLDOWN_UNTIL", 0.0), patch.object(
+            images, "_OPENVERSE_COOLDOWN_REASON", ""
+        ), patch.object(images.time, "monotonic", side_effect=[100, 100, 101]):
+            with self.assertRaisesRegex(RuntimeError, "401"):
+                _consultar_openverse("Stylus software logo", fake_get)
+            self.assertEqual(images._OPENVERSE_COOLDOWN_UNTIL, 3700)
+            with self.assertRaisesRegex(RuntimeError, "openverse_em_cooldown"):
+                _consultar_openverse("GlowGuide AI app interface", fake_get)
+
+        self.assertEqual(len(chamadas), 1)
 
 
 if __name__ == "__main__":

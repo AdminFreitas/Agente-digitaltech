@@ -338,6 +338,9 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
+    global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
+    if time.monotonic() < _OPENVERSE_COOLDOWN_UNTIL:
+        raise RuntimeError(f"openverse_em_cooldown:{_OPENVERSE_COOLDOWN_REASON}")
     for tentativa in range(1, 3):
         headers = _openverse_headers()
         try:
@@ -360,18 +363,31 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
                 print("[Radar Images] Token Openverse rejeitado; renovando OAuth2 uma vez.", flush=True)
                 continue
+            retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
             transitorio = status == 429 or (status is not None and 500 <= status <= 599)
             transitorio = transitorio or isinstance(
                 exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)
             )
             if transitorio and tentativa < 2:
-                retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
                 try:
                     espera = min(30, max(0, int(float(retry_after)))) if retry_after else 2 ** tentativa
                 except (TypeError, ValueError):
                     espera = 2 ** tentativa
                 time.sleep(espera)
                 continue
+            if status in {401, 403}:
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 3600
+                _OPENVERSE_COOLDOWN_REASON = f"http_{status}"
+            elif status == 429:
+                try:
+                    espera_cooldown = max(1, int(float(retry_after))) if retry_after else 60
+                except (TypeError, ValueError):
+                    espera_cooldown = 60
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + min(24 * 60 * 60, espera_cooldown)
+                _OPENVERSE_COOLDOWN_REASON = "http_429"
+            elif transitorio:
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 30
+                _OPENVERSE_COOLDOWN_REASON = "falha_transitoria"
             raise
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
