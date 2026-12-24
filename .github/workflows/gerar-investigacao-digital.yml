@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 45
     env:
       PYTHONUNBUFFERED: "1"
+      PYTHONPATH: ${{ github.workspace }}
       PYTHON_DOTENV_DISABLED: "1"
       SKIP_DOTENV: "1"
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
