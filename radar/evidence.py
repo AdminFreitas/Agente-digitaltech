@@ -149,6 +149,9 @@ def _papel_fonte(evidencia: dict[str, Any], host: str) -> str:
         return "primaria"
     if papel in {"independent", "independente", "fonte_independente"}:
         return "independente"
+    # Um papel explícito desconhecido não pode cair no fallback permissivo de RSS.
+    if papel:
+        return ""
     tipo = str(evidencia.get("source_type") or "").strip().lower()
     if tipo == "github" and host == "github.com":
         return "primaria"
