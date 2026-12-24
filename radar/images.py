@@ -466,10 +466,17 @@ def _validar_url_imagem(url: str) -> bool:
         return False
 
 
-def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
+def _buscar_imagem_pexels(
+    nome: str, consultas: list[str], validar_url: bool = True,
+    consulta_contexto: str = "", diagnosticos: list[dict[str, Any]] | None = None,
+) -> dict[str, str] | None:
     """Fallback Pexels gratuito e opcional, ativado somente com chave configurada."""
     api_key = os.getenv("PEXELS_API_KEY", "").strip()
     if not api_key:
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Pexels", "resultado": "nao_configurado",
+            "motivo": "PEXELS_API_KEY_ausente",
+        })
         return None
     tokens = _tokens(nome)
     for termo in consultas:
@@ -483,6 +490,10 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             response.raise_for_status()
             payload = response.json()
         except Exception as exc:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Pexels", "consulta": termo, "resultado": "erro",
+                "motivo": f"{type(exc).__name__}: {str(exc)[:160]}",
+            })
             print(f"[Radar Images] Pexels indisponível | tipo={type(exc).__name__}", flush=True)
             continue
         for photo in (payload.get("photos") or []) if isinstance(payload, dict) else []:
@@ -491,11 +502,34 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             alt = str(photo.get("alt") or "").strip()
             corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
             src = photo.get("src") or {}
-            url = _https_publica(src.get("large2x") or src.get("large") or src.get("original"))
+            url_bruta = src.get("large2x") or src.get("large") or src.get("original")
+            url = _https_publica(url_bruta)
             width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
-            if not corresponde or not url or min(width, height) < 320:
+            if not corresponde:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Pexels", "resultado": "reprovada",
+                    "motivo": "correspondencia_semantica_reprovada",
+                    "alt": alt[:180], "url": url_bruta,
+                })
+                continue
+            if not url:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Pexels", "resultado": "reprovada",
+                    "motivo": "url_nao_https_publica", "url": url_bruta,
+                })
+                continue
+            if min(width, height) < 320:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Pexels", "resultado": "reprovada",
+                    "motivo": "dimensoes_minimas_nao_atendidas",
+                    "largura": width, "altura": height, "url": url,
+                })
                 continue
             if validar_url and not _validar_url_imagem(url):
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Pexels", "resultado": "reprovada",
+                    "motivo": "url_inacessivel_ou_formato_invalido", "url": url,
+                })
                 continue
             return {
                 "produto": nome, "nome": nome, "consulta": consulta_contexto, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
