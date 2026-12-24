@@ -15,6 +15,49 @@ class FakeDB:
 
 
 class RadarRepositoryTests(unittest.TestCase):
+    def test_atualizar_rascunho_altera_somente_o_id_solicitado(self):
+        class Result:
+            def first(self):
+                return (42,)
+
+        class UpdateDB:
+            def __init__(self):
+                self.statement = ""
+                self.params = {}
+
+            def execute(self, statement, params):
+                self.statement = str(statement)
+                self.params = params
+                return Result()
+
+        db = UpdateDB()
+        repo = RadarRepository(db)
+        now = datetime.now(timezone.utc)
+        from radar.models import RadarUpdate
+        update = RadarUpdate(
+            topic="generative ai",
+            title="Rascunho reprocessado",
+            resumo="Resumo factual com evidências independentes.",
+            descricao="Conteúdo permanece em revisão humana.",
+            categoria="Radar Tech",
+            classificacao="sinal_emergente",
+            justificativa_editorial="Reprocessamento controlado.",
+            evidencias=[],
+            fontes=[],
+            data_atualizacao=now,
+            periodo_analisado={},
+            indicadores={},
+            limitacoes=[],
+            verificacao_factual={"estado": "ok", "aprovada": True},
+            status="rascunho",
+        )
+
+        result = repo.atualizar_rascunho_por_id(42, update)
+
+        self.assertEqual(result, 42)
+        self.assertEqual(db.params["id"], 42)
+        self.assertIn("WHERE id = :id AND status = 'rascunho'", db.statement)
+
     def test_salvar_sinal_e_idempotente_por_id_externo_ou_url(self):
         db = FakeDB()
         repo = RadarRepository(db)
