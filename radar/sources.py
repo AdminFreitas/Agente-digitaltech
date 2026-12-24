@@ -9,7 +9,7 @@ from typing import Any, Callable
 import requests
 
 from agents.pesquisador import FEEDS_NOTICIAS_TECH
-from radar.config import RADAR_GITHUB_QUERIES, RADAR_LOOKBACK_DAYS, RADAR_SOURCE_TIMEOUT
+from radar.config import RADAR_GITHUB_QUERIES, RADAR_HN_QUERIES, RADAR_LOOKBACK_DAYS, RADAR_SOURCE_TIMEOUT
 from radar.models import RadarSignal
 
 
@@ -50,6 +50,11 @@ class RadarCollector:
                 result.signals.extend(self._rss_signals(feed_url, agora))
             except Exception as exc:
                 result.errors.append({"source": feed_url, "error": type(exc).__name__})
+        for query in RADAR_HN_QUERIES:
+            try:
+                result.signals.extend(self._hackernews_signals(query, agora))
+            except Exception as exc:
+                result.errors.append({"source": "hackernews", "query": query, "error": type(exc).__name__})
 
         if self.last30days_json:
             try:
@@ -64,7 +69,7 @@ class RadarCollector:
         response = requests.get(
             url,
             timeout=RADAR_SOURCE_TIMEOUT,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "DigitalTechRadar/1.0"},
+            headers={"Accept": "application/json", "User-Agent": "DigitalTechRadar/1.0"},
         )
         response.raise_for_status()
         return response.json()
@@ -113,6 +118,66 @@ class RadarCollector:
                 raw={"query": query, "full_name": full_name},
             ))
         return signals
+
+    def _hackernews_signals(self, query: str, now: datetime) -> list[RadarSignal]:
+        """Descobre artigos externos citados em histórias recentes do Hacker News."""
+        from urllib.parse import quote_plus, urlsplit
+
+        endpoint = (
+            "https://hn.algolia.com/api/v1/search_by_date?query="
+            + quote_plus(query)
+            + "&tags=story&hitsPerPage=20"
+        )
+        data = self.fetch_json(endpoint)
+        hits = data.get("hits", []) if isinstance(data, dict) else []
+        inicio = now - timedelta(days=RADAR_LOOKBACK_DAYS)
+        sinais = []
+        for item in hits[:20]:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            title = str(item.get("title") or "").strip()
+            try:
+                parsed = urlsplit(url)
+            except ValueError:
+                continue
+            host = (parsed.hostname or "").lower().rstrip(".")
+            if (
+                parsed.scheme.lower() not in {"http", "https"}
+                or not host
+                or host in {"news.ycombinator.com", "github.com", "reddit.com"}
+                or not title
+            ):
+                continue
+            try:
+                timestamp = int(item.get("created_at_i") or 0)
+                published = datetime.fromtimestamp(timestamp, tz=timezone.utc) if timestamp else now
+            except (TypeError, ValueError, OSError):
+                published = now
+            if published < inicio or published > now + timedelta(minutes=5):
+                continue
+            sinais.append(RadarSignal(
+                topic=_normalizar_topico(query),
+                title=title,
+                summary=str(item.get("story_text") or "").strip()[:1000],
+                source_type="hackernews",
+                source_name="Hacker News (Algolia)",
+                source_url=url,
+                observed_at=now,
+                period_start=inicio,
+                period_end=now,
+                external_id=str(item.get("objectID") or url),
+                metrics={
+                    "points": item.get("points"),
+                    "comments": item.get("num_comments"),
+                    "published_at": published.isoformat(),
+                },
+                raw={
+                    "provider": "hackernews_algolia",
+                    "discussion_url": f"https://news.ycombinator.com/item?id={item.get('objectID')}",
+                },
+            ))
+        return sinais
 
     def _rss_signals(self, feed_url: str, now: datetime) -> list[RadarSignal]:
         feed = self.fetch_feed(feed_url)
