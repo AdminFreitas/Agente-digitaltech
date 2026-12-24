@@ -38,7 +38,7 @@ class RadarEvidenceTests(unittest.TestCase):
             "NestJS AI validação de tokens configuração segura",
         )
 
-        self.assertLessEqual(len(resultado[0]["conteudo_fonte"]), 1800)
+        self.assertLessEqual(len(resultado[0]["conteudo_fonte"]), 700)
         self.assertIn("NestJS AI", resultado[0]["conteudo_fonte"])
         self.assertTrue(resultado[0]["conteudo_truncado_para_prompt"])
         self.assertEqual(len(fonte["conteudo_fonte"]), len(conteudo))
