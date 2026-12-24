@@ -80,6 +80,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "url": "https://revista-tech.example.org/fonte",
                 "titulo": "Fonte técnica independente",
                 "source_type": "rss",
+                "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável que contextualiza a alteração técnica observada.",
             },
@@ -151,6 +152,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             {
                 "url": "https://revista-tech.example.org/fonte",
                 "source_type": "rss",
+                "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Confirmação editorial independente extraída e verificada com contexto suficiente.",
             },
@@ -267,6 +269,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             {
                 "url": "https://revista-tech.example.org/fonte",
                 "source_type": "rss",
+                "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável sobre a alteração técnica observada no projeto.",
             },
