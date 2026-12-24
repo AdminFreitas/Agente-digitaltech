@@ -149,7 +149,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "url": "https://github.com/acme/projeto",
                 "source_type": "github",
                 "fonte_extraida": True,
-                "conteudo_fonte": "Documentação técnica primária extraída e verificada com contexto suficiente.",
+                "conteudo_fonte": "Documentação técnica primária extraída e verificada com contexto suficiente para análise.",
             },
             {
                 "url": "https://revista-tech.example.org/fonte",
@@ -259,7 +259,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "url": "https://github.com/acme/projeto",
                 "source_type": "github",
                 "fonte_extraida": True,
-                "conteudo_fonte": "Evidência primária verificável sobre a alteração técnica observada no projeto.",
+                "conteudo_fonte": "Evidência primária verificável sobre a alteração técnica observada no projeto e sua implementação.",
             },
             {
                 "url": "https://revista-tech.example.org/fonte",
