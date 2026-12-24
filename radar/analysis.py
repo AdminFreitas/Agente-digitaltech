@@ -56,9 +56,12 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
     # crescimento temporal; não comparar médias de projetos diferentes.
     crescimento = 0.0
     comparacoes = 0
+    limitacoes.append(
+        "sem histórico comparável de snapshots temporais; crescimento não calculado"
+    )
     if historico:
         limitacoes.append(
-            "histórico sem snapshots temporais por entidade; crescimento não calculado"
+            "o histórico atual contém registros deduplicados, não observações periódicas"
         )
     if len(dominios_independentes) < 2:
         limitacoes.append(
