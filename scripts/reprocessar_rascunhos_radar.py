@@ -122,6 +122,14 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
 
 
 
+def _consulta_pesquisa_registro(registro: dict[str, Any]) -> str:
+    """Combina o título específico com a categoria, sem deixar o tema genérico dominar."""
+    titulo = str(registro.get("title") or "").strip()
+    tema = str(registro.get("topic") or "").strip()
+    partes = [parte for parte in (titulo, tema) if parte]
+    return " ".join(dict.fromkeys(partes))
+
+
 def _remover_anexos_visuais_antigos(evidencias: list[dict]) -> list[dict]:
     """Descarta imagens de execuções anteriores para exigir validação atual."""
     return [
@@ -241,7 +249,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 evidencias_para_falha = evidencias_iniciais
                 evidencias, fontes, erros_pesquisa, tentativas_pesquisa = (
                     _pesquisar_fontes_com_retry(
-                        str(registro.get("topic") or registro.get("title") or ""),
+                        _consulta_pesquisa_registro(registro),
                         evidencias_iniciais,
                         max_tentativas=3,
                     )

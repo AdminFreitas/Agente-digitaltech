@@ -124,7 +124,7 @@ class RadarRepository:
     def atualizar_rascunho_por_id(
         self, update_id: int, update: RadarUpdate, *, permitir_aprovado: bool = False
     ) -> int:
-        """Atualiza somente o registro identificado ainda não publicado."""
+        """Atualiza o registro; aprovados exigem permissão explícita de reprocessamento."""
         params = {
             "id": update_id,
             "topic": update.topic,

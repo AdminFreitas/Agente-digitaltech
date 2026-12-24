@@ -6,6 +6,7 @@ from scripts.reprocessar_rascunhos_radar import (
     _pesquisar_fontes_com_retry,
     _sinais_das_fontes_registradas,
     _remover_anexos_visuais_antigos,
+    _consulta_pesquisa_registro,
     _remover_anexos_visuais_antigos,
 )
 
@@ -122,6 +123,14 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         result = _remover_anexos_visuais_antigos(evidencias)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["tipo"], "fonte")
+
+    def test_research_query_prioritizes_specific_title_over_generic_topic(self):
+        consulta = _consulta_pesquisa_registro({
+            "title": "pyWhat: ferramenta para identificar formatos e padrões em arquivos e texto",
+            "topic": "cybersecurity",
+        })
+        self.assertTrue(consulta.startswith("pyWhat:"))
+        self.assertIn("cybersecurity", consulta)
 
 
 if __name__ == "__main__":
