@@ -24,7 +24,7 @@ class RadarImagesTests(unittest.TestCase):
                     pass
                 def json(self):
                     return {"results": [
-                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by"},
+                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
                         {"url": "https://img.example/phone.jpg", "title": "Samsung Galaxy S26 Ultra front view",
                          "alt": "Samsung Galaxy S26 Ultra smartphone", "license": "by", "width": 1200, "height": 800, "creator": "Photographer", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
                     ]}
@@ -63,7 +63,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/" + str(len(calls)) + ".jpg",
                         "title": name,
-                        "alt": name, "license": "by", "width": 1200, "height": 800,
+                        "alt": name, "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
@@ -107,7 +107,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/galaxy.jpg",
                         "title": "Galaxy S26 Ultra smartphone front view",
-                        "license": "by", "width": 1200, "height": 800,
+                        "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
@@ -127,7 +127,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/wrong-model.jpg",
                         "title": "Galaxy S25 Ultra",
-                        "license": "by", "width": 1200, "height": 800,
+                        "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
@@ -143,7 +143,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/robot.jpg",
                         "title": "Robo Atlas 2",
-                        "license": "by", "width": 1200, "height": 800,
+                        "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
@@ -165,13 +165,13 @@ class RadarImagesTests(unittest.TestCase):
                         return {"results": [{
                             "url": "https://img.example/generic.jpg",
                             "title": "Technology product",
-                            "license": "by", "width": 1200, "height": 800,
+                            "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                         }]}
                     return {"results": [{
                         "url": "https://img.example/device.jpg",
                         "title": "Device X100 smartphone",
                         "alt": "Device X100 smartphone",
-                        "license": "by", "width": 1200, "height": 800,
+                        "license": "by", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
