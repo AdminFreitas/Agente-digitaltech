@@ -894,7 +894,7 @@ def buscar_imagens_radar(
     validar_url: bool | None = None,
     evidencias_fontes: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
-    """Exige uma imagem correspondente para cada item visual declarado."""
+    """Exige uma imagem correspondente e mantém auditoria das alternativas avaliadas."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
         raise RadarImageError("lista_de_itens_visuais_invalida")
     imagens = []
@@ -910,20 +910,67 @@ def buscar_imagens_radar(
         nomes.add(chave)
         erro_final = None
         imagem = None
+        diagnosticos_item: list[dict[str, Any]] = []
         for tentativa in range(1, 3):
             consulta_tentativa = consulta if tentativa == 1 else f"{consulta} fotografia tecnologia"
             try:
-                validar_url_efetiva = (http_get is requests.get) if validar_url is None else bool(validar_url)
+                validar_url_efetiva = (
+                    http_get is requests.get if validar_url is None else bool(validar_url)
+                )
                 imagem = _buscar_imagem_original_da_fonte(
                     nome, consulta_tentativa, evidencias_fontes, validar_url_efetiva
                 )
                 if imagem is None:
+                    for evidencia in evidencias_fontes or []:
+                        papel = str(
+                            evidencia.get("source_role") or evidencia.get("papel_fonte") or ""
+                        ).strip().lower()
+                        url_original = (
+                            evidencia.get("imagem_original_url") or evidencia.get("imagem_url")
+                        )
+                        if papel not in {"primary", "primaria"} or not url_original:
+                            continue
+                        licenca = _licenca_commons(evidencia.get("imagem_licenca"))
+                        licenca_url = _https_publica(evidencia.get("imagem_licenca_url"))
+                        try:
+                            largura = int(evidencia.get("imagem_largura") or 0)
+                            altura = int(evidencia.get("imagem_altura") or 0)
+                        except (TypeError, ValueError):
+                            largura, altura = 0, 0
+                        alt = str(evidencia.get("imagem_alt") or "")
+                        corresponde, _ = _corresponde_ao_item(
+                            _tokens(nome), _tokens(alt), consulta_tentativa
+                        )
+                        motivo = (
+                            "licenca_ausente_ou_nao_verificavel"
+                            if licenca not in LICENCAS_PERMITIDAS or not licenca_url else
+                            "dimensoes_minimas_nao_atendidas"
+                            if min(largura, altura) < 320 else
+                            "correspondencia_semantica_reprovada"
+                            if not corresponde else
+                            "imagem_original_nao_acessivel_ou_formato_invalido"
+                        )
+                        _adicionar_diagnostico(diagnosticos_item, {
+                            "fonte": evidencia.get("fonte") or evidencia.get("source_name")
+                                or evidencia.get("url") or "fonte primária",
+                            "resultado": "reprovada",
+                            "motivo": motivo,
+                            "url": url_original,
+                            "licenca": evidencia.get("imagem_licenca") or "não informada",
+                            "licenca_url": evidencia.get("imagem_licenca_url"),
+                            "alt": alt[:180],
+                        })
                     imagem = buscar_imagem_item(
-                        nome, consulta_tentativa, http_get=http_get, validar_url=validar_url
+                        nome, consulta_tentativa, http_get=http_get,
+                        validar_url=validar_url, diagnosticos=diagnosticos_item,
                     )
+                if imagem is not None:
+                    imagem["imagem_diagnosticos_alternativas"] = list(diagnosticos_item[:40])
                 break
             except RadarImageError as exc:
                 erro_final = exc
+                for diagnostico in getattr(exc, "diagnosticos", []):
+                    _adicionar_diagnostico(diagnosticos_item, diagnostico)
                 print(
                     f"[Radar Images] Tentativa {tentativa}/2 reprovada | item={nome[:100]} | motivo={str(exc)[:180]}",
                     flush=True,
@@ -932,7 +979,8 @@ def buscar_imagens_radar(
                     time.sleep(2 ** tentativa)
         if imagem is None:
             raise RadarImageError(
-                f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}"
+                f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}",
+                diagnosticos_item,
             )
         imagens.append(imagem)
     if len(imagens) != len(itens):
