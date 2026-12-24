@@ -13,6 +13,9 @@ class RadarImagesTests(unittest.TestCase):
     def setUp(self):
         images._OPENVERSE_COOLDOWN_UNTIL = 0.0
         images._OPENVERSE_COOLDOWN_REASON = ""
+        images._OPENVERSE_OAUTH_COOLDOWN_UNTIL = 0.0
+        images._OPENVERSE_TOKEN = None
+        images._OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 
     def test_accepts_only_image_metadata_matching_the_exact_product(self):
         def fake_get(url, **kwargs):
@@ -449,6 +452,30 @@ class RadarImagesTests(unittest.TestCase):
         self.assertIn("Stylus logo", chamadas)
         self.assertIn("Stylus documentation screenshot", chamadas)
         self.assertIn("Stylus software interface", chamadas)
+
+    def test_invalid_openverse_oauth_credentials_are_cooled_down(self):
+        class Response:
+            status_code = 401
+            text = '{"error":"invalid_client"}'
+            headers = {}
+            def raise_for_status(self):
+                error = RuntimeError("HTTP 401 invalid_client")
+                error.response = self
+                raise error
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", "invalid-client"), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "invalid-secret"
+        ), patch("radar.images.requests.post", return_value=Response()) as post, patch.object(
+            images.time, "monotonic", return_value=100
+        ):
+            primeira = images._openverse_headers()
+            segunda = images._openverse_headers()
+
+        self.assertNotIn("Authorization", primeira)
+        self.assertNotIn("Authorization", segunda)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(images._OPENVERSE_OAUTH_COOLDOWN_UNTIL, 3700.0)
+
 
 if __name__ == "__main__":
     unittest.main()
