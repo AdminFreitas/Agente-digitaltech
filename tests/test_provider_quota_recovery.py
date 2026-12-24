@@ -215,15 +215,25 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
 
         class Result:
             def fetchall(self):
-                return [(
-                    "ai_provider_status_gemini",
-                    json.dumps({
-                        "provider": "gemini",
-                        "estado": "cota_excedida",
-                        "ultimo_erro": "daily quota",
-                        "cooldown_until_epoch": 2000,
-                    }),
-                )]
+                return [
+                    (
+                        "ai_provider_status_gemini",
+                        json.dumps({
+                            "provider": "gemini",
+                            "estado": "cota_excedida",
+                            "ultimo_erro": "daily quota",
+                            "cooldown_until_epoch": 2000,
+                        }),
+                    ),
+                    (
+                        "ai_provider_status_ollama_local",
+                        json.dumps({
+                            "provider": "ollama local",
+                            "estado": "indisponivel",
+                            "cooldown_until_epoch": 3000,
+                        }),
+                    ),
+                ]
 
         class Session:
             def execute(self, *args, **kwargs):
@@ -239,6 +249,7 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             llm_service.time, "monotonic", return_value=50
         ):
             self.assertTrue(llm_service._provedor_em_cooldown("Gemini"))
+            self.assertFalse(llm_service._provedor_em_cooldown("Ollama local"))
             self.assertEqual(llm_service._ESTADO_PROVEDORES["gemini"]["estado"], "cota_excedida")
         llm_service._PROVEDOR_COOLDOWNS.clear()
         llm_service._ESTADO_PROVEDORES.clear()
