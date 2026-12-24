@@ -19,7 +19,7 @@ from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
-from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, selecionar_sinais_para_pesquisa
+from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 
@@ -194,7 +194,26 @@ def executar_radar(
                 resultado["ids"].append(update_id)
                 continue
 
-            revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
+            evidencias_completas = list(artigo.get("evidencias") or [])
+            referencia_revisao = " ".join([
+                str(artigo.get("titulo") or ""),
+                str(artigo.get("resumo") or ""),
+                str(artigo.get("descricao") or ""),
+                str(artigo.get("conteudo_markdown") or ""),
+            ])
+            evidencias_prompt = compactar_evidencias_para_prompt(
+                evidencias_completas, referencia_revisao
+            )
+            artigo_para_revisao = dict(artigo)
+            artigo_para_revisao["evidencias"] = evidencias_prompt
+            briefing_prompt = {
+                "evidencias": evidencias_prompt,
+                "estado_pesquisa": "ok",
+            }
+            artigo_para_revisao["briefing"] = briefing_prompt
+            revisado = revisor.revisar_artigo(
+                artigo_para_revisao, briefing=briefing_prompt
+            )
             verificacao = revisado.get("verificacao_factual", {})
             # O conteúdo efetivamente revisado é o que será validado e persistido.
             artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
@@ -204,12 +223,8 @@ def executar_radar(
                 or artigo.get("descricao", "")
             )
             artigo["descricao"] = artigo["conteudo_markdown"]
-            evidencias_revisadas = revisado.get("evidencias") or artigo.get("evidencias", [])
-            evidencias_visuais = [
-                item for item in artigo.get("evidencias", [])
-                if isinstance(item, dict) and item.get("tipo") == "imagem_item_visual"
-            ]
-            artigo["evidencias"] = list(evidencias_revisadas) + evidencias_visuais
+            # Persistir as fontes completas; apenas os trechos enviados ao LLM são compactados.
+            artigo["evidencias"] = evidencias_completas
             artigo["verificacao_factual"] = verificacao
             validacao_fontes_final = avaliar_fontes_independentes(artigo["evidencias"])
             if not validacao_fontes_final["aprovada"]:
@@ -433,6 +448,7 @@ def _extrair_json_resposta(texto: str) -> dict[str, Any]:
 
 
 def _gerar_atualizacao(topic, sinais, avaliacao, evidencias) -> dict[str, Any]:
+    evidencias_prompt = compactar_evidencias_para_prompt(evidencias, str(topic))
     prompt = f"""Você é editor do Radar Tech do DigitalTech. Escreva uma atualização curta em português brasileiro.
 Explique o sinal, por que merece atenção e limite claramente o que os dados não permitem afirmar.
 Não invente números, crescimento, fontes ou URLs. Use apenas as evidências fornecidas.
