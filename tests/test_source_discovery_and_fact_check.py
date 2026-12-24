@@ -358,6 +358,18 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
                 self.assertEqual(classificar_confiabilidade(url)["nivel"], "alta")
 
 
+    def test_research_publishers_and_technical_press_are_classified_as_independent(self):
+        from services.source_reliability import classificar_confiabilidade
+
+        for url in (
+            "https://www.thoughtworks.com/insights/blog/example",
+            "https://projectzero.google/2026/research.html",
+            "https://anmolkabra.com/blog/research/",
+            "https://www.bleepingcomputer.com/news/security/example/",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(classificar_confiabilidade(url)["nivel"], "media")
+
     def test_rss_de_documentacao_oficial_e_primario_e_imprensa_e_independente(self):
         from agents.pesquisador import _papel_fonte_por_url
 
