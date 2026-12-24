@@ -76,5 +76,60 @@ class SourceImageLicenseTests(unittest.TestCase):
         self.assertIsNone(resultado["imagem_licenca_url"])
 
 
+    def test_extracts_license_from_matching_jsonld_image_object(self):
+        html = """
+        <html><head>
+          <meta property="og:image" content="https://docs.example.org/assets/project.png">
+          <meta property="og:image:alt" content="Project logo">
+          <meta property="og:image:width" content="1200">
+          <meta property="og:image:height" content="800">
+          <script type="application/ld+json">
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "image": {
+              "@type": "ImageObject",
+              "contentUrl": "https://docs.example.org/assets/project.png",
+              "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+              "author": {"@type": "Organization", "name": "Project Authors"}
+            }
+          }
+          </script>
+        </head></html>
+        """
+        with patch.object(
+            source_extractor, "_baixar_html_seguro",
+            return_value=(html, "https://docs.example.org/project"),
+        ), patch.object(source_extractor, "_validar_url_publica"):
+            resultado = source_extractor.extrair_og_image_segura(
+                "https://docs.example.org/project"
+            )
+
+        self.assertEqual(resultado["imagem_licenca"], "by-sa")
+        self.assertEqual(
+            resultado["imagem_licenca_url"],
+            "https://creativecommons.org/licenses/by-sa/4.0/",
+        )
+        self.assertEqual(resultado["imagem_autor"], "Project Authors")
+
+    def test_page_level_license_is_not_assumed_to_cover_embedded_image(self):
+        html = """
+        <html><head>
+          <meta property="og:image" content="https://docs.example.org/assets/project.png">
+          <link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
+        </head></html>
+        """
+        with patch.object(
+            source_extractor, "_baixar_html_seguro",
+            return_value=(html, "https://docs.example.org/project"),
+        ), patch.object(source_extractor, "_validar_url_publica"):
+            resultado = source_extractor.extrair_og_image_segura(
+                "https://docs.example.org/project"
+            )
+
+        self.assertIsNone(resultado["imagem_licenca"])
+        self.assertIsNone(resultado["imagem_licenca_url"])
+
+
 if __name__ == "__main__":
     unittest.main()
