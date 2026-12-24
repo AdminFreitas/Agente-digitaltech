@@ -279,6 +279,23 @@ def _buscar_imagem_commons(
     return None
 
 
+def _status_http_exception(erro: Exception) -> int | None:
+    resposta = getattr(erro, "response", None)
+    status = getattr(resposta, "status_code", None)
+    if status is not None:
+        try:
+            return int(status)
+        except (TypeError, ValueError):
+            pass
+    correspondencia = re.search(
+        r"(?:http(?:\s+status)?|status(?:_code)?)[\s:=#'-]*(401|403|429|5\d\d)|\b(401|403|429|5\d\d)\b",
+        str(erro), re.IGNORECASE,
+    )
+    if not correspondencia:
+        return None
+    return int(correspondencia.group(1) or correspondencia.group(2))
+
+
 def _segundos_retry_http(valor: Any, padrao: int) -> int:
     """Interpreta Retry-After em segundos, minutos, horas ou milissegundos."""
     if not valor:
@@ -329,7 +346,7 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
         headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
     except Exception as exc:
         resposta = getattr(exc, "response", None)
-        status = getattr(resposta, "status_code", None)
+        status = _status_http_exception(exc)
         detalhe = str(getattr(resposta, "text", "") or "").replace("\n", " ")[:160]
         retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
         espera = _segundos_retry_http(
@@ -463,7 +480,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             return payload
         except Exception as exc:
             resposta = getattr(exc, "response", None)
-            status = getattr(resposta, "status_code", None)
+            status = _status_http_exception(exc)
             if status == 401 and headers.get("Authorization") and usar_oauth:
                 # Não repetir indefinidamente credenciais inválidas: tenta uma vez
                 # sem bearer. O Openverse documenta acesso anônimo como suportado.
@@ -499,6 +516,14 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             elif transitorio:
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 30
                 _OPENVERSE_COOLDOWN_REASON = "falha_transitoria"
+            elif status is None:
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 60
+                _OPENVERSE_COOLDOWN_REASON = "erro_sem_status_http"
+            print(
+                f"[Radar Images] Openverse falhou | status_http={status or 'indisponivel'} | "
+                f"tipo={type(exc).__name__} | detalhe={str(exc)[:160]}; fallback habilitado",
+                flush=True,
+            )
             raise
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
