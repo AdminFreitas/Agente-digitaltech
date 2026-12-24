@@ -921,8 +921,6 @@ Solicitação:
                 print(f"[LLM] Fallback JSON {detalhe}")
                 if _erro_limite_provedor(exc):
                     break
-                if _erro_limite_provedor(exc):
-                    break
                 if tentativa < max(1, int(tentativas_por_modelo)):
                     if _erro_transitorio(exc):
                         _aguardar_retry(tentativa, exc)
