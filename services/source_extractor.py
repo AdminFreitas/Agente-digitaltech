@@ -9,11 +9,8 @@ from __future__ import annotations
 import http.client
 import re
 import ipaddress
-import os
-import shutil
 import socket
 import ssl
-import subprocess
 from urllib.parse import urljoin, urlsplit
 
 try:
@@ -153,72 +150,13 @@ def _baixar_html_seguro(url: str) -> tuple[str, str]:
 
 
 def _extrair_com_obscura(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict | None:
-    """Fallback opcional para páginas públicas que dependem de JavaScript.
+    """Obscura permanece desativado até existir isolamento de rede por navegação.
 
-    Usa somente o modo normal do Obscura; não ativa stealth, proxy ou acesso
-    a redes privadas. A validação de URL existente é executada antes do processo.
+    A validação DNS do extrator HTTP não protege um navegador externo que faça
+    novas resoluções DNS ou siga redirecionamentos. Não existe flag de ambiente
+    capaz de reativar este fallback de forma insegura.
     """
-    # Um navegador externo pode resolver DNS e seguir redirecionamentos
-    # independentemente do socket validado por _baixar_html_seguro. Até existir
-    # isolamento de rede por requisição (incluindo redirects e DNS pinning),
-    # o fallback permanece explicitamente desativado.
-    if os.getenv("OBSCURA_ENABLED", "false").strip().lower() not in {"1", "true", "yes"}:
-        return None
-
-    binario = os.getenv("OBSCURA_BIN", "obscura").strip() or "obscura"
-    executavel = shutil.which(binario)
-    if not executavel:
-        return None
-
-    _validar_url_publica(url)
-    try:
-        processo = subprocess.run(
-            [
-                executavel,
-                "fetch",
-                url,
-                "--dump",
-                "text",
-                "--timeout",
-                str(TIMEOUT_SECONDS),
-                "--wait-until",
-                "networkidle0",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=TIMEOUT_SECONDS + 5,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-
-    if processo.returncode != 0:
-        return None
-
-    conteudo = (processo.stdout or "").strip()
-    if not conteudo:
-        return None
-
-    try:
-        limite = max(500, min(int(max_chars), MAX_CONTENT_CHARS))
-    except (TypeError, ValueError):
-        limite = MAX_CONTENT_CHARS
-
-    host = urlsplit(url).hostname or ""
-    return {
-        "fonte_extraida": True,
-        "conteudo_fonte": conteudo[:limite],
-        "conteudo_fonte_truncado": len(conteudo) > limite,
-        "titulo_fonte": None,
-        "autor_fonte": None,
-        "data_fonte": None,
-        "site_fonte": host,
-        "url_canonica_fonte": url,
-        "erro_extracao": None,
-        "extrator": "obscura",
-    }
+    return None
 
 
 def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict:
@@ -227,16 +165,14 @@ def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict
     except (TypeError, ValueError):
         limite = MAX_CONTENT_CHARS
     if trafilatura is None:
-        fallback = _extrair_com_obscura(url, limite)
-        return fallback or {"fonte_extraida": False, "erro_extracao": "servico_extracao_indisponivel"}
+        return {"fonte_extraida": False, "erro_extracao": "servico_extracao_indisponivel"}
     try:
         html, url_final = _baixar_html_seguro(url)
         texto = trafilatura.extract(html, url=url_final, include_comments=False, include_tables=True, deduplicate=True)
         metadados = trafilatura.extract_metadata(html, default_url=url_final)
         conteudo = (texto or "").strip()
         if not conteudo:
-            fallback = _extrair_com_obscura(url, limite)
-            return fallback or {"fonte_extraida": False, "erro_extracao": "conteudo_principal_nao_identificado"}
+            return {"fonte_extraida": False, "erro_extracao": "conteudo_principal_nao_identificado"}
         return {
             "fonte_extraida": True,
             "conteudo_fonte": conteudo[:limite],
@@ -251,8 +187,7 @@ def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict
     except SourceExtractionError as exc:
         return {"fonte_extraida": False, "erro_extracao": str(exc)}
     except Exception:
-        fallback = _extrair_com_obscura(url, limite)
-        return fallback or {"fonte_extraida": False, "erro_extracao": "falha_inesperada_na_extracao"}
+        return {"fonte_extraida": False, "erro_extracao": "falha_inesperada_na_extracao"}
 
 
 def extrair_og_image_segura(url: str) -> dict:
