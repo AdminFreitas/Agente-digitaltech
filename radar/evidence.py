@@ -155,8 +155,8 @@ def _papel_fonte(evidencia: dict[str, Any], host: str) -> str:
     tipo = str(evidencia.get("source_type") or "").strip().lower()
     if tipo == "github" and host == "github.com":
         return "primaria"
-    if tipo in {"rss", "last30days", "hackernews"}:
-        return "independente"
+    # RSS, agregadores e fóruns não são confirmação independente por padrão.
+    # O coletor deve atribuir explicitamente o papel após classificar o domínio.
     return ""
 
 
