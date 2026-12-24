@@ -15,7 +15,7 @@ import app as app_module
 class HealthEndpointTests(unittest.TestCase):
     def setUp(self):
         app_module._PAINEL_HEALTH_CACHE.update(
-            {"checked_at": 0.0, "banco": "não verificado"}
+            {"checked_at": -1e12, "banco": "não verificado"}
         )
 
     def test_health_liveness_nao_consulta_o_banco(self):
