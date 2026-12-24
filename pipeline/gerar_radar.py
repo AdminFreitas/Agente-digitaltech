@@ -15,6 +15,7 @@ from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
+from radar.evidence import avaliar_fontes_independentes, selecionar_sinais_para_pesquisa
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 
@@ -94,6 +95,15 @@ def executar_radar(
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
+            validacao_fontes = avaliar_fontes_independentes(evidencias)
+            if not validacao_fontes["aprovada"]:
+                resultado["topicos_sem_evidencia"] += 1
+                resultado.setdefault("avisos_fontes", []).append({
+                    "topico": topic,
+                    "motivos": validacao_fontes["problemas"],
+                    "dominios": validacao_fontes["dominios"],
+                })
+                continue
             try:
                 artigo = _gerar_atualizacao(topic, sinais, avaliacao, evidencias)
             except ValueError as exc:
@@ -169,6 +179,26 @@ def executar_radar(
             artigo["descricao"] = artigo["conteudo_markdown"]
             artigo["evidencias"] = revisado.get("evidencias") or artigo.get("evidencias", [])
             artigo["verificacao_factual"] = verificacao
+            validacao_fontes_final = avaliar_fontes_independentes(artigo["evidencias"])
+            if not validacao_fontes_final["aprovada"]:
+                resultado["atualizacoes_rejeitadas"] += 1
+                motivo_fontes = "fontes_independentes_insuficientes_apos_revisao"
+                resultado.setdefault("avisos_fontes", []).append({
+                    "topico": topic,
+                    "motivos": validacao_fontes_final["problemas"],
+                    "etapa": "revisao_final",
+                })
+                artigo["status"] = "erro_verificacao"
+                artigo["verificacao_factual"] = {
+                    **verificacao,
+                    "estado": "erro",
+                    "aprovada": False,
+                    "erro": motivo_fontes,
+                    "validacao_fontes": validacao_fontes_final,
+                }
+                update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
+                resultado["ids"].append(update_id)
+                continue
 
             if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
                 resultado["atualizacoes_rejeitadas"] += 1
@@ -212,6 +242,7 @@ def executar_radar(
                         **verificacao,
                         "estado_editorial": "aprovado",
                         "qualidade_editorial": qualidade,
+                        "validacao_fontes": validacao_fontes_final,
                         "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
                         "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
                     }
@@ -229,21 +260,29 @@ def executar_radar(
 
 
 def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
+    """Extrai fontes de domínios distintos, priorizando a origem primária."""
     evidencias = []
-    for sinal in sinais[:5]:
-        extraido = extrair_conteudo_fonte(sinal.source_url)
+    for sinal in selecionar_sinais_para_pesquisa(sinais):
+        try:
+            extraido = extrair_conteudo_fonte(sinal.source_url)
+        except Exception:
+            continue
         if not extraido.get("fonte_extraida") or not extraido.get("conteudo_fonte"):
             continue
-        imagem = extrair_og_image_segura(sinal.source_url)
+        try:
+            imagem = extrair_og_image_segura(sinal.source_url)
+        except Exception:
+            imagem = {}
         evidencias.append({
             "url": sinal.source_url,
             "titulo": sinal.title,
             "resumo": sinal.summary,
             "fonte": sinal.source_name,
             "source_type": sinal.source_type,
+            "source_name": sinal.source_name,
             "metrics": sinal.metrics,
             **extraido,
-            **imagem,
+            **(imagem if isinstance(imagem, dict) else {}),
         })
     return evidencias
 

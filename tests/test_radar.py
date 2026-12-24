@@ -165,8 +165,8 @@ class RadarTests(unittest.TestCase):
             "limitacoes": ["sem histórico comparável"],
         }
         evidencias = [
-            {"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Evidence one"},
-            {"url": "https://independent.example.org/acme-tool", "fonte_extraida": True, "conteudo_fonte": "Evidence two"},
+            {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Evidence one with enough extracted technical detail to validate the source independently."},
+            {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Evidence two with enough independent editorial context to validate the source thoroughly."},
         ]
         revisado = {
             "titulo": generated["titulo"],
@@ -210,7 +210,10 @@ class RadarTests(unittest.TestCase):
         revisado = {
             "titulo": generated["titulo"],
             "conteudo_markdown": CORPO_RADAR_VALIDO,
-            "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
+            "evidencias": [
+                {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
+                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+            ],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
         with (
@@ -243,7 +246,10 @@ class RadarTests(unittest.TestCase):
         revisado = {
             "titulo": generated["titulo"],
             "conteudo_markdown": CORPO_RADAR_VALIDO,
-            "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
+            "evidencias": [
+                {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
+                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+            ],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
         with (
@@ -283,11 +289,20 @@ class RadarTests(unittest.TestCase):
             "indicadores": {},
             "limitacoes": [],
         }
-        evidencias = [{
-            "url": "https://github.com/acme/tool",
-            "fonte_extraida": True,
-            "conteudo_fonte": "Projeto público com código e documentação.",
-        }]
+        evidencias = [
+            {
+                "url": "https://github.com/acme/tool",
+                "source_type": "github",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Projeto público com código, documentação e detalhes técnicos suficientes para validar sua existência.",
+            },
+            {
+                "url": "https://independent.example.org/acme-tool",
+                "source_type": "rss",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Publicação técnica independente que descreve o projeto e contextualiza a informação apresentada.",
+            },
+        ]
         prompts = []
 
         def responder_llm(prompt):
@@ -344,7 +359,10 @@ class RadarTests(unittest.TestCase):
         revisado = {
             "titulo": "Atualização",
             "conteudo_markdown": "D",
-            "evidencias": [{"url": "https://github.com/acme/tool", "fonte_extraida": True, "conteudo_fonte": "Fato"}],
+            "evidencias": [
+                {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
+                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+            ],
             "verificacao_factual": {"estado": "ok", "aprovada": False, "afirmacoes": [{"suportada": False}]},
         }
         with patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]), \

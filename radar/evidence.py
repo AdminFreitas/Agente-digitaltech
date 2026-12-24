@@ -1,0 +1,202 @@
+"""Validação determinística de independência e seleção de fontes do Radar Tech."""
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+from urllib.parse import urlsplit
+
+try:
+    import tldextract
+except ImportError:  # mantém o módulo importável em ambientes mínimos
+    tldextract = None
+
+MAX_RESEARCH_SOURCES = 8
+MIN_EXTRACTED_CHARS = 80
+
+# Plataformas de discussão, redes sociais e distribuidores de comunicados não
+# contam como confirmação editorial independente por si só.
+_DOMINIOS_NAO_INDEPENDENTES = {
+    "github.com", "github.io", "gitlab.com", "bitbucket.org",
+    "reddit.com", "redd.it", "news.ycombinator.com", "ycombinator.com",
+    "medium.com", "substack.com", "pypi.org", "npmjs.com", "rubygems.org", "crates.io", "linkedin.com", "facebook.com",
+    "instagram.com", "x.com", "twitter.com", "youtube.com", "youtu.be",
+    "tiktok.com", "discord.com", "t.me",
+}
+_DOMINIOS_SINDICADOS = {
+    "prnewswire.com", "businesswire.com", "globenewswire.com",
+    "accesswire.com", "einpresswire.com", "prweb.com", "newsfilecorp.com",
+    "cision.com", "issuewire.com",
+}
+
+
+def dominio_registravel(url: str) -> str:
+    """Retorna o domínio registrável; subdomínios não viram fontes distintas."""
+    try:
+        host = (urlsplit(str(url or "")).hostname or "").strip(".").lower()
+    except ValueError:
+        return ""
+    if not host:
+        return ""
+    if host.startswith("www."):
+        host = host[4:]
+    if tldextract is not None:
+        extraido = tldextract.TLDExtract(suffix_list_urls=())(host)
+        dominio = getattr(extraido, "top_domain_under_public_suffix", "") or ""
+        if dominio:
+            return dominio.lower()
+    partes = host.split(".")
+    return ".".join(partes[-2:]) if len(partes) >= 2 else host
+
+
+def _mapa_grupos_proprietarios() -> dict[str, str]:
+    """Permite agrupar domínios sabidamente controlados pela mesma organização."""
+    bruto = os.getenv("RADAR_SOURCE_OWNER_GROUPS", "").strip()
+    if not bruto:
+        return {}
+    try:
+        dados = json.loads(bruto)
+    except json.JSONDecodeError as exc:
+        raise ValueError("radar_source_owner_groups_json_invalido") from exc
+    if not isinstance(dados, dict):
+        raise ValueError("radar_source_owner_groups_formato_invalido")
+    resultado = {}
+    for dominio, grupo in dados.items():
+        chave = dominio_registravel(f"https://{dominio}")
+        valor = str(grupo or "").strip().casefold()
+        if chave and valor:
+            resultado[chave] = valor
+    return resultado
+
+
+def _url_e_host(evidencia: dict[str, Any]) -> tuple[str, str, str]:
+    url = evidencia.get("url_canonica_fonte") or evidencia.get("url")
+    if not isinstance(url, str):
+        return "", "", ""
+    try:
+        parsed = urlsplit(url.strip())
+    except ValueError:
+        return "", "", ""
+    if parsed.scheme.lower() not in {"https", "http"} or not parsed.hostname:
+        return "", "", ""
+    host = parsed.hostname.lower().rstrip(".")
+    return url.strip(), host, dominio_registravel(url)
+
+
+def _papel_fonte(evidencia: dict[str, Any], host: str) -> str:
+    papel = str(evidencia.get("source_role") or evidencia.get("papel_fonte") or "").strip().lower()
+    if papel in {"primary", "primaria", "fonte_primaria"}:
+        return "primaria"
+    if papel in {"independent", "independente", "fonte_independente"}:
+        return "independente"
+    tipo = str(evidencia.get("source_type") or "").strip().lower()
+    if tipo == "github" and host == "github.com":
+        return "primaria"
+    if tipo in {"rss", "last30days", "hackernews"}:
+        return "independente"
+    return ""
+
+
+def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """Exige fonte primária extraída e confirmação externa em domínio independente.
+
+    A independência é aferida por domínio registrável e por grupos de propriedade
+    configurados. Domínios distintos não provam, isoladamente, proprietários distintos.
+    """
+    grupos = _mapa_grupos_proprietarios()
+    por_dominio: dict[str, dict[str, Any]] = {}
+    fontes_invalidas = 0
+
+    for evidencia in evidencias or []:
+        if not isinstance(evidencia, dict):
+            fontes_invalidas += 1
+            continue
+        conteudo = evidencia.get("conteudo_fonte")
+        if not evidencia.get("fonte_extraida") or not isinstance(conteudo, str):
+            fontes_invalidas += 1
+            continue
+        if len(conteudo.strip()) < MIN_EXTRACTED_CHARS:
+            fontes_invalidas += 1
+            continue
+        url, host, dominio = _url_e_host(evidencia)
+        if not url or not dominio:
+            fontes_invalidas += 1
+            continue
+        if dominio in _DOMINIOS_SINDICADOS or host in _DOMINIOS_SINDICADOS:
+            fontes_invalidas += 1
+            continue
+        papel = _papel_fonte(evidencia, host)
+        if not papel:
+            fontes_invalidas += 1
+            continue
+        atual = por_dominio.get(dominio)
+        if atual is None:
+            por_dominio[dominio] = {
+                "dominio": dominio,
+                "url": url,
+                "papeis": {papel},
+                "grupo_proprietario": grupos.get(dominio, dominio),
+                "source_type": evidencia.get("source_type"),
+            }
+        else:
+            atual["papeis"].add(papel)
+
+    primarias = [item for item in por_dominio.values() if "primaria" in item["papeis"]]
+    independentes = [item for item in por_dominio.values() if "independente" in item["papeis"]]
+    pares = [
+        (primaria, independente)
+        for primaria in primarias
+        for independente in independentes
+        if primaria["dominio"] != independente["dominio"]
+        and primaria["grupo_proprietario"] != independente["grupo_proprietario"]
+        and independente["dominio"] not in _DOMINIOS_NAO_INDEPENDENTES
+    ]
+    aprovada = bool(pares)
+    problemas = []
+    if not primarias:
+        problemas.append("fonte_primaria_extraida_ausente")
+    if not independentes:
+        problemas.append("fonte_independente_extraida_ausente")
+    if primarias and independentes and not pares:
+        problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
+    if fontes_invalidas:
+        problemas.append("fontes_invalidas_ou_sem_extracao_adequada")
+    return {
+        "aprovada": aprovada,
+        "fontes_primarias": [item["url"] for item in primarias],
+        "fontes_independentes": [item["url"] for item in independentes],
+        "dominios": sorted(por_dominio),
+        "total_dominios": len(por_dominio),
+        "fontes_invalidas": fontes_invalidas,
+        "problemas": problemas,
+        "limitacao": "dominios_distintos_nao_comprovam_proprietarios_distintos_sem_mapeamento_de_grupo",
+    }
+
+
+def selecionar_sinais_para_pesquisa(sinais: list[Any], limite: int = MAX_RESEARCH_SOURCES) -> list[Any]:
+    """Prioriza a origem primária e seleciona no máximo uma URL por domínio."""
+    prioridade = {"github": 0, "rss": 1, "hackernews": 2, "last30days": 3}
+    ordenados = sorted(
+        sinais or [],
+        key=lambda item: prioridade.get(str(getattr(item, "source_type", "")).lower(), 3),
+    )
+    selecionados = []
+    dominios = set()
+    urls = set()
+    for sinal in ordenados:
+        url = str(getattr(sinal, "source_url", "") or "")
+        dominio = dominio_registravel(url)
+        if not dominio or dominio in dominios or url in urls:
+            continue
+        try:
+            host = (urlsplit(url).hostname or "").lower()
+        except ValueError:
+            continue
+        if dominio in _DOMINIOS_NAO_INDEPENDENTES and str(getattr(sinal, "source_type", "")).lower() != "github":
+            continue
+        dominios.add(dominio)
+        urls.add(url)
+        selecionados.append(sinal)
+        if len(selecionados) >= max(1, int(limite)):
+            break
+    return selecionados
