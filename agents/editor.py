@@ -193,10 +193,14 @@ def _montar_prompt_artigo(
     urls_permitidas: set[str],
 ) -> str:
 
-    angulo = briefing.get("angulo") or briefing.get("angle")
-    pergunta_principal = briefing.get("pergunta_principal")
+    angulo = str(briefing.get("angulo") or briefing.get("angle") or "")[:300]
+    pergunta_principal = str(briefing.get("pergunta_principal") or "")[:300]
     fatos = briefing.get("fatos_confirmados") or briefing.get("fatos")
-    contexto = briefing.get("contexto")
+    if isinstance(fatos, list):
+        fatos = [str(item)[:260] for item in fatos[:8]]
+    elif fatos:
+        fatos = str(fatos)[:1800]
+    contexto = str(briefing.get("contexto") or "")[:800]
     evidencias_completas = [
         e for e in briefing.get("evidencias", [])
         if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
