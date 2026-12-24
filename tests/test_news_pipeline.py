@@ -170,7 +170,12 @@ class NewsPipelineTests(unittest.TestCase):
             side_effect=RuntimeError("nenhuma capa disponível"),
         )
         with patches[0], patches[1], patches[2], patches[3], patches[4], \
-             patches[5], patches[6], patches[7], patches[8], patches[9]:
+             patches[5], patches[6], patches[7], patches[8], patches[9], \
+             patch.object(
+                 pipeline.revisor,
+                 "verificar_artigo",
+                 return_value={"estado": "ok", "aprovada": True, "afirmacoes": []},
+             ):
             with self.assertRaisesRegex(RuntimeError, "capa_obrigatoria_indisponivel"):
                 pipeline.gerar_e_processar_noticia()
 
