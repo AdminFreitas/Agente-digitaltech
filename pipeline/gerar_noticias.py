@@ -298,9 +298,9 @@ def gerar_e_processar_noticia(
         campo="corpo da notícia",
     )
 
-    # A capa é obrigatória para notícias. O serviço tenta uma imagem
-    # licenciada e, quando não há correspondência adequada, cria uma arte
-    # editorial original; em ambos os casos armazena e valida a URL pública.
+    # A capa é obrigatória para notícias. O serviço cria uma arte editorial
+    # original local e, se essa geração falhar, tenta uma imagem licenciada;
+    # em ambos os casos armazena e valida a URL pública.
     try:
         dados_imagem = criar_capa_artigo(
             slug=artigo["slug"],
