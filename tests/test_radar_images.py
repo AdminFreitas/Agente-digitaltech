@@ -200,6 +200,37 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(result["imagem_url"], "https://thumb.wikimedia.org/example.jpg")
         self.assertIn("commons.wikimedia.org/wiki/File", result["imagem_credito_url"])
 
+    def test_image_search_uses_identifiable_user_agent_and_commons_maxlag(self):
+        chamadas = []
+
+        def fake_get(url, **kwargs):
+            chamadas.append((url, kwargs))
+
+            class Response:
+                def raise_for_status(self):
+                    return None
+
+                def json(self):
+                    if "api.openverse.org" in url:
+                        return {"results": []}
+                    return {"query": {"pages": {}}}
+
+            return Response()
+
+        with self.assertRaises(RadarImageError):
+            buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
+
+        self.assertEqual(len(chamadas), 4)
+        for _, kwargs in chamadas:
+            user_agent = kwargs["headers"]["User-Agent"]
+            self.assertIn("digitaltech.digital/contato", user_agent)
+            self.assertIn("digitaltech.digital@zohomail.com", user_agent)
+        chamadas_commons = [
+            kwargs for url, kwargs in chamadas if "commons.wikimedia.org" in url
+        ]
+        self.assertTrue(chamadas_commons)
+        self.assertTrue(all(kwargs["params"]["maxlag"] == 5 for kwargs in chamadas_commons))
+
     def test_wikimedia_fallback_rejects_noncommercial_license(self):
         def fake_get(url, **kwargs):
             class Response:
