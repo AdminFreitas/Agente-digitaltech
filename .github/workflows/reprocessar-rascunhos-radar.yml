@@ -8,6 +8,7 @@ on:
       - ".github/workflows/reprocessar-rascunhos-radar.yml"
       - "scripts/reprocessar_rascunhos_radar.py"
       - "pipeline/gerar_radar.py"
+      - "radar/images.py"
   workflow_dispatch:
     inputs:
       ids:
