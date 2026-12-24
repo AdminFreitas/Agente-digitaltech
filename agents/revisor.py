@@ -16,11 +16,7 @@ services.llm_service.gerar_texto().
 import json
 import re
 
-from services.llm_service import (
-    OPENROUTER_KEY,
-    gerar_json_com_metadados,
-    gerar_texto,
-)
+from services.llm_service import gerar_json_com_metadados, gerar_texto
 
 _SCHEMA_VERIFICACAO_FACTUAL = {
     "type": "object",
@@ -47,24 +43,21 @@ _SCHEMA_VERIFICACAO_FACTUAL = {
 
 
 def _gerar_resposta_verificacao(prompt: str) -> str:
-    """Usa tool calling estruturado quando OpenRouter está configurado; sem chave, usa parser textual validado."""
-    if OPENROUTER_KEY:
-        resultado = gerar_json_com_metadados(
-            prompt=prompt,
-            nome_funcao="verificar_afirmacoes_factuais",
-            descricao_funcao=(
-                "Avalia afirmações factuais do artigo somente contra as evidências fornecidas. "
-                "Cada afirmação deve apontar para uma URL exata ou ser marcada como não suportada."
-            ),
-            schema=_SCHEMA_VERIFICACAO_FACTUAL,
-            tentativas_por_modelo=2,
-        )
-        dados = resultado.get("dados") if isinstance(resultado, dict) else None
-        if not isinstance(dados, dict):
-            raise ValueError("resposta_estruturada_sem_objeto")
-        return json.dumps(dados, ensure_ascii=False)
-    # Ambiente sem chave (ex.: testes locais): o parser abaixo continua obrigatório.
-    return gerar_texto(prompt)
+    """Usa saída JSON com schema validado e fallback gratuito Groq/Gemini."""
+    resultado = gerar_json_com_metadados(
+        prompt=prompt,
+        nome_funcao="verificar_afirmacoes_factuais",
+        descricao_funcao=(
+            "Avalia afirmações factuais do artigo somente contra as evidências fornecidas. "
+            "Cada afirmação deve apontar para uma URL exata ou ser marcada como não suportada."
+        ),
+        schema=_SCHEMA_VERIFICACAO_FACTUAL,
+        tentativas_por_modelo=2,
+    )
+    dados = resultado.get("dados") if isinstance(resultado, dict) else None
+    if not isinstance(dados, dict):
+        raise ValueError("resposta_estruturada_sem_objeto")
+    return json.dumps(dados, ensure_ascii=False)
 
 
 
