@@ -4,6 +4,7 @@ from unittest.mock import patch
 from scripts.reprocessar_rascunhos_radar import (
     _mesclar_evidencias,
     _pesquisar_fontes_com_retry,
+    _sinais_das_fontes_registradas,
 )
 
 
@@ -89,6 +90,27 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertEqual(tentativas, 3)
         self.assertEqual(pesquisa.call_count, 3)
         self.assertTrue(erros)
+
+    def test_reprocessing_preserves_original_source_role_metadata(self):
+        agora = __import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").timezone.utc)
+        registro = {
+            "id": 6,
+            "topic": "Projeto técnico",
+            "evidencias": [{
+                "url": "https://docs.vendor.example/project",
+                "source_type": "official",
+                "source_role": "primary",
+                "titulo_fonte": "Documentação oficial",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Documentação oficial do projeto com detalhes técnicos suficientes.",
+            }],
+        }
+
+        sinais = _sinais_das_fontes_registradas(registro, agora)
+
+        self.assertEqual(len(sinais), 1)
+        self.assertEqual(sinais[0].source_type, "official")
+        self.assertEqual(sinais[0].raw["source_role"], "primary")
 
 
 if __name__ == "__main__":

@@ -398,6 +398,7 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
             "resumo": sinal.summary,
             "fonte": sinal.source_name,
             "source_type": sinal.source_type,
+            "source_role": (sinal.raw or {}).get("source_role") or (sinal.raw or {}).get("papel_fonte"),
             "source_name": sinal.source_name,
             "metrics": sinal.metrics,
             **extraido,
