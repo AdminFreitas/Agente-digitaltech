@@ -243,3 +243,53 @@ def noticia_existe(slug: str) -> bool:
     with httpx.Client(timeout=10.0) as client:
         resp = client.get(_url_arquivo(slug, tipo="noticias"), headers=_headers())
     return resp.status_code == 200
+
+def publicar_imagem_capa(slug: str, conteudo: bytes, extensao: str = "jpg") -> str:
+    """Armazena a capa no diretório public do site e retorna sua URL permanente."""
+    import re
+
+    slug = str(slug or "").strip().lower()
+    extensao = str(extensao or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+        raise ValueError("Slug inválido para armazenar a capa.")
+    if extensao not in {"jpg", "png", "gif"}:
+        raise ValueError("Formato de capa não suportado.")
+    if not isinstance(conteudo, bytes) or not conteudo:
+        raise ValueError("Conteúdo binário da capa está vazio.")
+    if len(conteudo) > 12 * 1024 * 1024:
+        raise ValueError("Capa excede o limite de 12 MB.")
+
+    caminho = f"public/images/covers/{slug}.{extensao}"
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{caminho}"
+    headers = _headers()
+
+    with httpx.Client(timeout=30.0) as client:
+        atual = client.get(url, headers=headers)
+        if atual.status_code == 200:
+            sha = atual.json().get("sha")
+            if not sha:
+                raise RuntimeError("GitHub não retornou SHA para a capa existente.")
+        elif atual.status_code == 404:
+            sha = None
+        else:
+            raise RuntimeError(
+                f"Falha ao consultar capa no GitHub: HTTP {atual.status_code}."
+            )
+
+        payload = {
+            "message": f"feat(imagens): adiciona capa editorial {slug}",
+            "content": base64.b64encode(conteudo).decode("ascii"),
+            "branch": GITHUB_BRANCH,
+        }
+        if sha:
+            payload["sha"] = sha
+        resposta = client.put(url, headers=headers, json=payload)
+
+    if resposta.status_code not in (200, 201):
+        raise RuntimeError(
+            f"Falha ao armazenar capa no GitHub: HTTP {resposta.status_code} — "
+            f"{resposta.text[:500]}"
+        )
+
+    return f"https://digitaltech.digital/images/covers/{slug}.{extensao}"
+

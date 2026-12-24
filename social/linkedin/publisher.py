@@ -37,25 +37,31 @@ def _headers() -> dict:
 
 
 def _preparar_imagem(conteudo: bytes, content_type: str) -> tuple[bytes, str]:
-    content_type = (content_type or "").lower().split(";")[0].strip()
-    suportados = {
-        "image/jpeg": "image/jpeg",
-        "image/jpg": "image/jpeg",
-        "image/png": "image/png",
-        "image/gif": "image/gif",
-    }
-    if content_type in suportados:
-        return conteudo, suportados[content_type]
+    if not conteudo or len(conteudo) > 12 * 1024 * 1024:
+        raise ValueError("Imagem vazia ou acima do limite de 12 MB.")
     try:
         with Image.open(io.BytesIO(conteudo)) as imagem:
-            if imagem.mode not in ("RGB", "RGBA"):
-                imagem = imagem.convert("RGBA")
-            buffer = io.BytesIO()
-            imagem.save(buffer, format="PNG")
-            return buffer.getvalue(), "image/png"
-    except Exception as erro:
+            imagem.verify()
+        with Image.open(io.BytesIO(conteudo)) as imagem:
+            formatos = {
+                "JPEG": "image/jpeg",
+                "PNG": "image/png",
+                "GIF": "image/gif",
+            }
+            mime = formatos.get(imagem.format or "")
+            if not mime:
+                raise ValueError(
+                    f"Formato de imagem não suportado pelo LinkedIn: {imagem.format}."
+                )
+            if imagem.width < 640 or imagem.height < 360:
+                raise ValueError(
+                    f"Resolução insuficiente para capa: {imagem.width}x{imagem.height}."
+                )
+            # Usa o formato detectado no arquivo, não o Content-Type informado pelo servidor.
+            return conteudo, mime
+    except (OSError, ValueError) as erro:
         raise RuntimeError(
-            f"Não foi possível preparar a imagem para o LinkedIn: {erro}"
+            f"Não foi possível validar a imagem para o LinkedIn: {erro}"
         ) from erro
 
 
@@ -158,6 +164,8 @@ def montar_payload_post(
     image_alt_text: str | None = None,
     conteudo_md: str = "",
 ) -> dict:
+    if not image_urn or not image_urn.strip():
+        raise ValueError("Imagem obrigatória: publicação do artigo sem Image URN foi bloqueada.")
     if not titulo or not titulo.strip():
         raise ValueError("O título não pode estar vazio.")
     if not url or not url.strip():
@@ -192,13 +200,10 @@ def montar_payload_post(
         "isReshareDisabledByAuthor": False,
     }
 
-    # A Posts API aceita posts orgânicos somente com commentary.
-    # Quando há imagem licenciada, mantém o formato de imagem nativa.
-    if image_urn and image_urn.strip():
-        media = {"id": image_urn.strip()}
-        if image_alt_text and image_alt_text.strip():
-            media["altText"] = image_alt_text.strip()
-        payload["content"] = {"media": media}
+    media = {"id": image_urn.strip()}
+    if image_alt_text and image_alt_text.strip():
+        media["altText"] = image_alt_text.strip()
+    payload["content"] = {"media": media}
 
     return payload
 
@@ -210,18 +215,34 @@ def publicar_post(
     imagem_url: str | None = None,
     imagem_alt_text: str | None = None,
     conteudo_md: str = "",
+    audit_slug: str | None = None,
+    audit_article_id: int | None = None,
 ) -> dict:
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
+    if not isinstance(imagem_url, str) or not imagem_url.strip():
+        raise ValueError("Imagem obrigatória: publicação no LinkedIn bloqueada.")
 
-    image_urn = None
-    if isinstance(imagem_url, str) and imagem_url.strip():
+    try:
         image_urn = _fazer_upload_imagem(imagem_url)
         if not isinstance(image_urn, str) or not image_urn.strip():
-            raise RuntimeError(
-                "O upload da imagem não retornou Image URN válido; "
-                "a publicação não será convertida silenciosamente em post de texto."
+            raise RuntimeError("Upload não retornou Image URN válido.")
+        if audit_slug:
+            from services.image_audit import registrar_evento_imagem
+            registrar_evento_imagem(
+                "linkedin_upload_confirmado", audit_slug, "sucesso",
+                {"image_urn": image_urn},
+                artigo_id=audit_article_id,
             )
+    except Exception as erro:
+        if audit_slug:
+            from services.image_audit import registrar_evento_imagem
+            registrar_evento_imagem(
+                "linkedin_upload_falhou", audit_slug, "erro",
+                {"erro": str(erro)[:1000]},
+                artigo_id=audit_article_id,
+            )
+        raise
     payload = montar_payload_post(
         titulo=titulo, url=url, resumo=resumo, image_urn=image_urn,
         image_alt_text=imagem_alt_text, conteudo_md=conteudo_md,

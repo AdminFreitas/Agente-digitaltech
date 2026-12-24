@@ -47,11 +47,20 @@ class RevisorEvidenceTests(unittest.TestCase):
              patch.object(gerar_artigos, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 400, "fontes": 1}), \
              patch.object(gerar_artigos.revisor, "revisar_artigo", return_value=reviewed) as revisor, \
              patch.object(gerar_artigos.revisor, "verificar_artigo", return_value={"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Fato", "suportada": True, "fonte": EVIDENCIA["url"]}]}), \
-             patch.object(gerar_artigos, "buscar_imagem_capa", return_value=None), \
+             patch.object(gerar_artigos, "criar_capa_artigo", return_value={
+                 "imagem_url": "https://digitaltech.digital/images/covers/titulo.jpg",
+                 "imagem_fonte": "Gemini — arte original",
+                 "imagem_query": "Tema",
+                 "imagem_alt": "Capa do artigo",
+                 "imagem_autor": "DigitalTech",
+                 "imagem_link": None,
+             }), \
              patch.object(gerar_artigos.seo, "otimizar_seo", side_effect=lambda article, imagem: article), \
-             patch.object(gerar_artigos.publisher, "salvar_artigo", return_value=7):
+             patch.object(gerar_artigos.publisher, "salvar_artigo", return_value=7), \
+             patch.object(gerar_artigos, "registrar_evento_imagem"):
             repo.return_value.listar_titulos_recentes.return_value = []
             repo.return_value.buscar_por_slug.return_value = None
+            repo.return_value.imagem_ja_utilizada.return_value = False
             resultado = gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
 
         pesquisa.assert_called_once_with("Tema", "Tecnologia")
@@ -289,6 +298,7 @@ class RevisorEvidenceTests(unittest.TestCase):
              patch.object(gerar_artigos.publisher, "salvar_artigo") as salvar:
             repo.return_value.listar_titulos_recentes.return_value = []
             repo.return_value.buscar_por_slug.return_value = None
+            repo.return_value.imagem_ja_utilizada.return_value = False
             with self.assertRaisesRegex(RuntimeError, "verificacao_factual_reprovada"):
                 gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
         salvar.assert_not_called()
@@ -346,11 +356,19 @@ class RevisorEvidenceTests(unittest.TestCase):
              patch.object(gerar_artigos, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 400, "fontes": 1}), \
              patch.object(gerar_artigos.revisor, "revisar_artigo", return_value=reviewed), \
              patch.object(gerar_artigos.revisor, "verificar_artigo", return_value=reprovada) as verificar, \
-             patch.object(gerar_artigos, "buscar_imagem_capa", return_value=None), \
+             patch.object(gerar_artigos, "criar_capa_artigo", return_value={
+                 "imagem_url": "https://digitaltech.digital/images/covers/titulo.jpg",
+                 "imagem_fonte": "Gemini — arte original",
+                 "imagem_query": "Tema",
+                 "imagem_alt": "Capa do artigo",
+                 "imagem_autor": "DigitalTech",
+                 "imagem_link": None,
+             }), \
              patch.object(gerar_artigos.seo, "otimizar_seo", return_value=seo_result), \
              patch.object(gerar_artigos.publisher, "salvar_artigo") as salvar:
             repo.return_value.listar_titulos_recentes.return_value = []
             repo.return_value.buscar_por_slug.return_value = None
+            repo.return_value.imagem_ja_utilizada.return_value = False
             with self.assertRaisesRegex(RuntimeError, "verificacao_factual_final_reprovada"):
                 gerar_artigos.gerar_e_processar_artigo("Tema", "Tecnologia")
 
