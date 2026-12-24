@@ -96,6 +96,8 @@ def _classificar_assunto_visual(assunto: str) -> str:
     texto = str(assunto or "").lower()
     regras = (
         ("RESEARCH", ("torrentfreak", "z-library", "citação", "citacao", "bibliografia", "referência inexistente")),
+        ("OBSERVABILITY", ("grafana", "alloy", "loki", "observabilidade", "monitoramento de logs")),
+        ("CACHE", ("cache http", "cache do navegador", "cache-control", "etag")),
         ("CODEHOST", ("cursor", "github", "hospedagem de código", "repositório", "repositorio")),
         ("MATH", ("palomar", "lean", "matemática", "matematica", "prova formal", "formalização")),
         ("RETRO", ("commodore", "c64", "agi-64", "sierra", "jogos clássicos", "retro")),
@@ -107,7 +109,7 @@ def _classificar_assunto_visual(assunto: str) -> str:
         ("PYTHON", ("python", "asyncio", "taskgroup", "programação assíncrona", "back-end python")),
         ("CAREER", ("júnior", "junior", "carreira", "desenvolvedor", "habilidades profissionais")),
         ("DATABASE", ("banco", "dados", "sql", "database", "postgresql")),
-        ("SECURITY", ("segurança", "ciber", "cyber", "proteção", "vulnerabilidade", "senha")),
+        ("SECURITY", ("segurança", "ciber", "cyber", "proteção", "vulnerabilidade", "senha", "owasp", "front-end", "xss", "injeção")),
         ("NETWORK", ("rede", "network", "internet", "tcp", "dns")),
         ("CLOUD", ("cloud", "nuvem", "kubernetes", "docker", "devops", "edge")),
     )
@@ -215,6 +217,21 @@ def _gerar_capa_local(titulo: str, tema: str, categoria: str) -> bytes:
         desenho.line((845, 275, 930, 275), fill=(255, 150, 120, 230), width=8)
         desenho.ellipse((970, 330, 1100, 460), outline=(130, 240, 220, 245), width=9)
         desenho.line((1070, 430, 1120, 480), fill=(130, 240, 220, 245), width=12)
+    elif simbolo == "CACHE":
+        for nivel in range(3):
+            x1, y1 = 805 + nivel * 24, 205 + nivel * 72
+            desenho.rounded_rectangle((x1, y1, x1 + 250, y1 + 52), radius=12, outline=(42, 211, 190, 220), width=5, fill=(18, 75, 100, 70))
+            desenho.line((x1 + 24, y1 + 26, x1 + 210, y1 + 26), fill=(95, 170, 255, 190), width=5)
+        desenho.arc((1000, 355, 1110, 465), 0, 300, fill=(130, 240, 220, 235), width=8)
+        desenho.line((1055, 410, 1055, 375), fill=(130, 240, 220, 235), width=7)
+        desenho.line((1055, 410, 1085, 430), fill=(130, 240, 220, 235), width=7)
+    elif simbolo == "OBSERVABILITY":
+        desenho.line((790, 440, 1100, 440), fill=(42, 211, 190, 200), width=5)
+        for x, altura in ((825, 105), (885, 175), (945, 125), (1005, 220), (1065, 155)):
+            desenho.rounded_rectangle((x, 440 - altura, x + 28, 440), radius=7, fill=(42, 211, 190, 180), outline=(130, 240, 220, 230), width=3)
+        desenho.line((810, 285, 875, 245, 930, 270, 990, 205, 1065, 225), fill=(95, 170, 255, 230), width=7)
+        for x, y in ((810, 285), (875, 245), (930, 270), (990, 205), (1065, 225)):
+            desenho.ellipse((x - 8, y - 8, x + 8, y + 8), fill=(170, 255, 235, 255))
     elif simbolo == "DATABASE":
         for nivel in range(3):
             top = 185 + nivel * 70

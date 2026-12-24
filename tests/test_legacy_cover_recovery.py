@@ -25,6 +25,11 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
             "DOJ investiga Andreessen Horowitz": "GOVERNANCE",
             "Cursor lança hospedagem de código para competir com GitHub": "CODEHOST",
             "Projeto Palomar: matemática verificada em Lean": "MATH",
+            "OWASP Top 10: riscos que equipes front-end precisam conhecer": "SECURITY",
+            "PostgreSQL 17: novidades reais e cuidados antes do upgrade": "DATABASE",
+            "Edge computing e Workers: quando distribuir a execução faz sentido": "CLOUD",
+            "Como funciona o cache HTTP no navegador: Cache-Control e validação": "CACHE",
+            "Monitoramento de logs no Kubernetes com Grafana Alloy e Loki": "OBSERVABILITY",
             "TorrentFreak: citação inexistente em pesquisa": "RESEARCH",
         }
         for assunto, esperado in casos.items():
@@ -65,6 +70,11 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
             ("DOJ investiga Andreessen Horowitz", "governança corporativa", "Mercado"),
             ("Cursor lança hospedagem de código para competir com GitHub", "repositórios de código", "Desenvolvimento"),
             ("Projeto Palomar: matemática verificada em Lean", "provas formais", "Pesquisa"),
+            ("OWASP Top 10: riscos que equipes front-end precisam conhecer", "segurança de aplicações web", "Segurança"),
+            ("PostgreSQL 17: novidades reais e cuidados antes do upgrade", "banco de dados PostgreSQL", "Banco de dados"),
+            ("Edge computing e Workers: quando distribuir a execução faz sentido", "execução distribuída na borda", "Cloud"),
+            ("Como funciona o cache HTTP no navegador: Cache-Control e validação", "cache HTTP e validação", "Desenvolvimento Web"),
+            ("Monitoramento de logs no Kubernetes com Grafana Alloy e Loki", "observabilidade de logs Kubernetes", "Infraestrutura"),
             ("TorrentFreak: citação inexistente em pesquisa", "bibliografia e checagem de fontes", "Investigação"),
         ]
         for titulo, tema, categoria in casos:
@@ -77,8 +87,9 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
     def test_allowlist_excludes_records_with_unresolved_editorial_errors(self):
         from scripts.recuperar_capas_legadas import APPROVED
 
-        self.assertEqual(len(APPROVED["artigos"]), 3)
+        self.assertEqual(len(APPROVED["artigos"]), 8)
         self.assertEqual(len(APPROVED["noticias"]), 7)
+        self.assertEqual(set(APPROVED["artigos"]), {1, 2, 3, 4, 5, 6, 7, 161})
         self.assertNotIn(31, APPROVED["noticias"])
         self.assertNotIn(382, APPROVED["noticias"])
 

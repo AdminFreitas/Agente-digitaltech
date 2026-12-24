@@ -50,8 +50,13 @@ def _tag_recuperacao(registro: dict) -> str:
 APPROVED = {
     "artigos": {
         1: "Análise editorial sobre modelos de linguagem e desenvolvimento.",
+        2: "Artigo reescrito conforme OWASP Top 10:2025 e documentação OWASP/MDN.",
         3: "Conteúdo técnico conferido com a documentação oficial de asyncio/TaskGroup.",
+        4: "Artigo reescrito com base nas notas oficiais do PostgreSQL 17.",
         5: "Artigo opinativo sobre práticas profissionais de desenvolvimento.",
+        6: "Artigo reescrito com base na documentação oficial de Cloudflare Workers.",
+        7: "Artigo reescrito com base na documentação HTTP da MDN.",
+        161: "Tutorial atualizado para Grafana Alloy após o fim de vida do Promtail, conforme documentação Grafana.",
     },
     "noticias": {
         32: "Relato primário do autor no The Boston Diaries; especulação está explicitamente qualificada.",
@@ -67,8 +72,13 @@ APPROVED = {
 EXPECTED_SLUGS = {
     "artigos": {
         1: "modelos-de-linguagem-2026",
+        2: "owasp-top10-frontend-2026",
         3: "padroes-assincronos-python",
+        4: "postgresql-17-upgrade",
         5: "saindo-do-junior",
+        6: "workers-edge-backend",
+        7: "como-funciona-o-cache-do-navegador",
+        161: "monitoramento-de-logs-centralizado-no-kubernetes-com-grafana-loki-e-promtail-um",
     },
     "noticias": {
         32: "gmail-pode-ter-envolvimento-em-recebimento-erroneo-de-emails",
