@@ -1,6 +1,15 @@
 name: Gerar Investigação Digital
 
 on:
+  # Após integrar a correção do briefing, executa uma validação real do modelo
+  # gratuito e do pipeline de publicação. Os quality gates continuam obrigatórios.
+  push:
+    branches:
+      - main
+    paths:
+      - "agents/pesquisador.py"
+      - "services/llm_service.py"
+      - ".github/workflows/gerar-investigacao-digital.yml"
   schedule:
     # Uma pauta por dia útil; a subcategoria é escolhida em rotação.
     - cron: "17 12 * * 1-5"

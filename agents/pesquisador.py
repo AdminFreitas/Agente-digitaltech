@@ -38,7 +38,7 @@ from typing import Any
 
 import requests
 
-from services.llm_service import gerar_texto, gerar_texto_com_metadados
+from services.llm_service import gerar_texto, gerar_texto_com_metadados, gerar_json_com_metadados
 from services.source_extractor import extrair_conteudo_fonte
 
 
@@ -238,6 +238,122 @@ CATEGORIA: {categoria}
 
 Gere o JSON agora."""
 
+
+_BRIEFING_TOOL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "intencao_busca": {
+            "type": "string",
+            "enum": ["informacional", "navegacional", "comercial", "transacional", "tutorial", "pratica", "investigativa"],
+        },
+        "pergunta_principal": {"type": "string"},
+        "angulo": {"type": "string"},
+        "publico_alvo": {"type": "string"},
+        "nivel_tecnico": {
+            "type": "string",
+            "enum": ["iniciante", "intermediario", "avancado", "misto", "nao_especificado"],
+        },
+        "pontos_chave": {"type": "array", "items": {"type": "string"}},
+        "perguntas_secundarias": {"type": "array", "items": {"type": "string"}},
+        "entidades": {"type": "array", "items": {"type": "string"}},
+        "termos_relacionados": {"type": "array", "items": {"type": "string"}},
+        "fontes_sugeridas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "nome": {"type": "string"},
+                    "tipo": {"type": "string"},
+                },
+                "required": ["nome", "tipo"],
+                "additionalProperties": False,
+            },
+        },
+        "links_oficiais": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"nome": {"type": "string"}, "url": {"type": "string"}},
+                "required": ["nome", "url"],
+                "additionalProperties": False,
+            },
+        },
+        "ferramentas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"nome": {"type": "string"}, "descricao": {"type": "string"}},
+                "required": ["nome", "descricao"],
+                "additionalProperties": False,
+            },
+        },
+        "riscos_verificacao": {"type": "array", "items": {"type": "string"}},
+        "oportunidades_imagem": {"type": "array", "items": {"type": "string"}},
+        "oportunidades_link": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "intencao_busca", "pergunta_principal", "angulo", "publico_alvo",
+        "nivel_tecnico", "pontos_chave", "perguntas_secundarias", "entidades",
+        "termos_relacionados", "fontes_sugeridas", "links_oficiais", "ferramentas",
+        "riscos_verificacao", "oportunidades_imagem", "oportunidades_link",
+    ],
+    "additionalProperties": False,
+}
+
+
+def _lista_textos_briefing(valor: Any) -> list[str]:
+    if not isinstance(valor, list):
+        return []
+    return [item.strip() for item in valor if isinstance(item, str) and item.strip()]
+
+
+def _lista_objetos_briefing(valor: Any, campos: tuple[str, ...]) -> list[dict]:
+    if not isinstance(valor, list):
+        return []
+    saida = []
+    for item in valor:
+        if not isinstance(item, dict):
+            continue
+        objeto = {
+            campo: str(item.get(campo, "")).strip()
+            for campo in campos
+        }
+        if all(objeto.values()):
+            saida.append(objeto)
+    return saida
+
+
+def _briefing_de_dados_estruturados(dados: dict, tema: str, categoria: str) -> BriefingEvergreen:
+    if not isinstance(dados, dict):
+        raise ValueError("briefing estruturado não é um objeto")
+
+    links = _lista_objetos_briefing(dados.get("links_oficiais"), ("nome", "url"))
+    links = [
+        link for link in links
+        if link["url"].startswith(("https://", "http://"))
+    ]
+
+    return BriefingEvergreen(
+        tema=tema,
+        categoria=categoria,
+        intencao_busca=str(dados.get("intencao_busca") or "").strip(),
+        pergunta_principal=str(dados.get("pergunta_principal") or "").strip(),
+        angulo=str(dados.get("angulo") or "").strip(),
+        publico_alvo=str(dados.get("publico_alvo") or "").strip(),
+        nivel_tecnico=str(dados.get("nivel_tecnico") or "").strip(),
+        pontos_chave=_lista_textos_briefing(dados.get("pontos_chave")),
+        perguntas_secundarias=_lista_textos_briefing(dados.get("perguntas_secundarias")),
+        entidades=_lista_textos_briefing(dados.get("entidades")),
+        termos_relacionados=_lista_textos_briefing(dados.get("termos_relacionados")),
+        fontes_sugeridas=_lista_objetos_briefing(dados.get("fontes_sugeridas"), ("nome", "tipo")),
+        links_oficiais=links,
+        ferramentas=_lista_objetos_briefing(dados.get("ferramentas"), ("nome", "descricao")),
+        riscos_verificacao=_lista_textos_briefing(dados.get("riscos_verificacao")),
+        oportunidades_imagem=_lista_textos_briefing(dados.get("oportunidades_imagem")),
+        oportunidades_link=_lista_textos_briefing(dados.get("oportunidades_link")),
+    )
+
+
 _PROMPT_SUGERIR_TEMA = """Você é um editor de pauta sênior do blog DigitalTech, especializado em tecnologia.
 
 Sua tarefa é sugerir UM tema específico e interessante para um artigo evergreen (atemporal) na categoria fornecida.
@@ -295,55 +411,67 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
         ).to_dict()
 
     # 2. O briefing só é solicitado depois de as evidências estarem prontas.
-    prompt = _montar_prompt_briefing_com_evidencias(tema, categoria, evidencias)
+    prompt = (
+        _montar_prompt_briefing_com_evidencias(tema, categoria, evidencias)
+        + "\n\nA saída deve ser enviada pela chamada da ferramenta estruturada "
+        + "registrar_briefing_investigativo. Não escreva JSON, Markdown ou explicações "
+        + "no texto da resposta. Use somente as evidências fornecidas."
+    )
 
-    # 3. Geração estruturada com uma recuperação orientada por schema.
-    # Uma resposta malformada não é aceita nem publicada; o agente solicita
-    # uma correção explícita usando somente as evidências já extraídas.
+    # 3. Tool calling em endpoint gratuito: o modelo devolve argumentos da função,
+    # não texto livre. Se faltar campo essencial, solicitamos correção ao mesmo
+    # conjunto de modelos gratuitos; nunca excluímos o único provedor configurado.
     briefing = BriefingEvergreen(tema=tema, categoria=categoria)
-    texto_resposta = ""
-    provedores_excluidos: set[str] = set()
     for tentativa in range(3):
         try:
-            resultado_llm = gerar_texto_com_metadados(
-                prompt,
-                provedores_excluidos=provedores_excluidos,
+            resultado_llm = gerar_json_com_metadados(
+                prompt=prompt,
+                nome_funcao="registrar_briefing_investigativo",
+                descricao_funcao=(
+                    "Retorne o briefing editorial usando apenas as evidências já "
+                    "extraídas. Não invente fontes, URLs, números ou fatos."
+                ),
+                schema=_BRIEFING_TOOL_SCHEMA,
+                tentativas_por_modelo=1,
             )
-            texto_resposta = resultado_llm["texto"]
+            briefing = _briefing_de_dados_estruturados(
+                resultado_llm.get("dados", {}),
+                tema=tema,
+                categoria=categoria,
+            )
         except Exception as exc:
+            if tentativa < 2:
+                prompt += (
+                    "\n\nA chamada anterior falhou. Use obrigatoriamente a ferramenta "
+                    "registrar_briefing_investigativo e preencha todos os campos do schema. "
+                    "Não produza texto livre e não invente fatos."
+                )
+                continue
             erros.append(f"servico_llm_indisponivel:{type(exc).__name__}")
             break
 
-        briefing = _parsear_briefing(texto_resposta)
-        briefing.tema = tema
-        briefing.categoria = categoria
         briefing = _validar_e_fallback_briefing(briefing)
         essenciais_ok = bool(
             briefing.pergunta_principal
             and briefing.angulo
-            and briefing.pontos_chave
+            and len(briefing.pontos_chave) >= 3
         )
         if essenciais_ok:
             break
         if tentativa < 2:
-            provedores_excluidos.add(str(resultado_llm.get("provedor") or "").lower())
             faltantes = []
             if not briefing.pergunta_principal:
                 faltantes.append("pergunta_principal")
             if not briefing.angulo:
                 faltantes.append("angulo")
-            if not briefing.pontos_chave:
-                faltantes.append("pontos_chave")
-            prompt = (
-                prompt
-                + "\n\nA resposta anterior não cumpriu o contrato JSON. "
-                + "Gere novamente um único objeto JSON válido, sem Markdown, "
-                + "preenchendo obrigatoriamente os campos: "
+            if len(briefing.pontos_chave) < 3:
+                faltantes.append("pontos_chave (mínimo de três itens)")
+            prompt += (
+                "\n\nA chamada anterior retornou dados incompletos. Corrija os campos: "
                 + ", ".join(faltantes)
-                + ". Preserve todos os fatos e URLs exclusivamente das evidências fornecidas. "
-                + "Não invente fontes, números ou afirmações. "
-                + "A resposta anterior foi: "
-                + texto_resposta[:3000]
+                + ". Preserve os fatos exclusivamente das evidências fornecidas. "
+                + "Não invente fontes, URLs, números ou afirmações. "
+                + "Use a ferramenta registrar_briefing_investigativo."
             )
 
     # 4. Fallbacks e validação final: campos ausentes continuam bloqueando.
@@ -351,11 +479,21 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     briefing.categoria = categoria
     briefing = _validar_e_fallback_briefing(briefing)
     briefing.evidencias = evidencias
+    urls_com_evidencia = {
+        str(item.get("url") or "").strip()
+        for item in evidencias
+        if isinstance(item, dict) and str(item.get("url") or "").strip()
+    }
+    # Links oficiais sugeridos só podem sobreviver se já estiverem entre as
+    # URLs efetivamente extraídas; o modelo não cria fontes por conta própria.
+    briefing.links_oficiais = [
+        link for link in briefing.links_oficiais
+        if isinstance(link, dict) and link.get("url") in urls_com_evidencia
+    ]
     campos_essenciais_ausentes = not all((
         briefing.pergunta_principal,
         briefing.angulo,
-        briefing.pontos_chave,
-    ))
+    )) or len(briefing.pontos_chave) < 3
     if any(erro.startswith("servico_llm_indisponivel") for erro in erros):
         briefing.estado_pesquisa = "erro_servico"
     elif campos_essenciais_ausentes:
@@ -693,6 +831,8 @@ def _validar_e_fallback_briefing(b: BriefingEvergreen) -> BriefingEvergreen:
         problemas.append("angulo ausente")
     if not b.pontos_chave:
         problemas.append("pontos_chave ausentes")
+    elif len(b.pontos_chave) < 3:
+        problemas.append("pontos_chave insuficientes: mínimo de três itens")
 
     # Entidades mínimas
     if not b.entidades:

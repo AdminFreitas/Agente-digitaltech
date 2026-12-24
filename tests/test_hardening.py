@@ -26,17 +26,38 @@ class HardeningTests(unittest.TestCase):
             "conteudo_fonte": "Evidência real",
             "titulo_fonte": "Fonte",
             "erro_extracao": None,
+            "url": "https://example.com/fonte",
         }
-        resposta = '{"pergunta_principal":"O que mudou?","angulo":"mudanças","pontos_chave":["fato"]}'
+        dados = {
+            "intencao_busca": "informacional",
+            "pergunta_principal": "O que mudou em Python?",
+            "angulo": "Mudanças confirmadas na documentação.",
+            "publico_alvo": "Desenvolvedores Python",
+            "nivel_tecnico": "intermediario",
+            "pontos_chave": [
+                "A fonte descreve a mudança.",
+                "O conteúdo foi extraído antes da chamada ao modelo.",
+                "A conclusão deve respeitar o escopo da fonte.",
+            ],
+            "perguntas_secundarias": [],
+            "entidades": ["Python"],
+            "termos_relacionados": [],
+            "fontes_sugeridas": [],
+            "links_oficiais": [],
+            "ferramentas": [],
+            "riscos_verificacao": [],
+            "oportunidades_imagem": [],
+            "oportunidades_link": [],
+        }
         prompts = []
 
-        def fake_llm(prompt, **kwargs):
-            prompts.append(prompt)
-            return {"texto": resposta, "provedor": "groq", "modelo": "test"}
+        def fake_llm(**kwargs):
+            prompts.append(kwargs["prompt"])
+            return {"dados": dados, "provedor": "OpenRouter", "modelo": "test-free"}
 
         with patch.dict("sys.modules", {"feedparser": SimpleNamespace(parse=lambda _: feed)}), \
              patch.object(pesquisador, "extrair_conteudo_fonte", return_value=evidencia), \
-             patch.object(pesquisador, "gerar_texto_com_metadados", side_effect=fake_llm):
+             patch.object(pesquisador, "gerar_json_com_metadados", side_effect=fake_llm):
             briefing = pesquisador.pesquisar_tema("Python", "Tecnologia")
 
         self.assertEqual(briefing["estado_pesquisa"], "ok")
