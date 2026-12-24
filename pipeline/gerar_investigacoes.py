@@ -119,6 +119,7 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
             "trecho": re.sub(r"\s+", " ", conteudo).strip()[:400],
             "hash": hashlib.sha256(conteudo.encode("utf-8")).hexdigest(),
             "coletada_em": agora,
+            "extrator": str(item.get("extrator") or "trafilatura"),
             "confiabilidade": confiabilidade,
         })
     return fontes, registros
