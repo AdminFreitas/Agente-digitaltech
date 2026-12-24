@@ -589,7 +589,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     from urllib.parse import quote_plus
     tokens_tema = [
         termo.strip(".+#-")
-        for termo in re.findall(r"[\\wÀ-ÿ][\\wÀ-ÿ.+#-]{2,}", tema.lower())
+        for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower())
     ]
     sinonimos_busca = {
         "migração": "migration", "migracao": "migration",
