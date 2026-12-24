@@ -95,7 +95,7 @@ def _classificar_assunto_visual(assunto: str) -> str:
         ("MEMORY", ("micron", "sk hynix", "memória ram", "memoria ram", "dram", "hbm", "semicondutor")),
         ("HEALTH", ("neko health", "escaneamento corporal", "body scan", "biometria")),
         ("GOVERNANCE", ("doj", "antitruste", "andreessen", "conselhos", "governança", "governanca")),
-        ("AI", ("modelo de linguagem", "llm", "inteligência artificial", "inteligencia artificial", "generativa", "gpt")),
+        ("AI", ("modelo de linguagem", "modelos de linguagem", "llm", "inteligência artificial", "inteligencia artificial", "generativa", "gpt")),
         ("PYTHON", ("python", "asyncio", "taskgroup", "programação assíncrona", "back-end python")),
         ("CAREER", ("júnior", "junior", "carreira", "desenvolvedor", "habilidades profissionais")),
         ("DATABASE", ("banco", "dados", "sql", "database", "postgresql")),
