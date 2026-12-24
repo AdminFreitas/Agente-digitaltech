@@ -23,6 +23,7 @@ import hashlib
 import os
 import re
 import unicodedata
+from urllib.parse import urlsplit
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -84,6 +85,53 @@ def calcular_hash_conteudo(conteudo_markdown: str) -> str:
 class NoticiaRepository:
     def __init__(self, db: Session):
         self.db = db
+
+    @staticmethod
+    def _exigir_metadados_imagem(
+        imagem_url: str | None,
+        imagem_alt: str | None,
+        imagem_fonte: str | None,
+    ) -> None:
+        """Valida os metadados mínimos de uma capa editorial."""
+        if not isinstance(imagem_url, str) or not imagem_url.strip():
+            raise ValueError("noticia_sem_imagem: publicação bloqueada.")
+        parsed = urlsplit(imagem_url.strip())
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("noticia_imagem_url_invalida: URL HTTPS pública obrigatória.")
+        if not isinstance(imagem_alt, str) or not imagem_alt.strip():
+            raise ValueError("noticia_imagem_sem_alt: publicação bloqueada.")
+        if not isinstance(imagem_fonte, str) or not imagem_fonte.strip():
+            raise ValueError("noticia_imagem_sem_origem: publicação bloqueada.")
+
+    def validar_imagem_para_publicacao(self, noticia_id: int) -> None:
+        """Confirma URL, metadados e vínculo com a imagem principal consumida pelo portal."""
+        registro = self.db.execute(
+            text("""
+                SELECT
+                    n.imagem_url,
+                    n.imagem_alt,
+                    n.imagem_fonte,
+                    EXISTS (
+                        SELECT 1
+                        FROM imagens i
+                        WHERE i.noticia_id = n.id
+                          AND i.principal = true
+                          AND i.url = n.imagem_url
+                    ) AS imagem_principal_persistida
+                FROM noticias n
+                WHERE n.id = :id
+            """),
+            {"id": noticia_id},
+        ).fetchone()
+        if not registro:
+            raise ValueError(f"noticia_nao_encontrada: id={noticia_id}.")
+        imagem_url, imagem_alt, imagem_fonte, imagem_principal_persistida = registro
+        self._exigir_metadados_imagem(imagem_url, imagem_alt, imagem_fonte)
+        if not imagem_principal_persistida:
+            raise ValueError(
+                "noticia_imagem_nao_vinculada: a tabela imagens não contém "
+                "a capa principal correspondente; publicação bloqueada."
+            )
 
     def _resolver_categoria_id(self, categoria: str) -> int | None:
         """
@@ -162,6 +210,11 @@ class NoticiaRepository:
         ou UPDATE dos metadados), a transação inteira é desfeita — não
         fica notícia sem imagem nem imagem "órfã".
         """
+        if imagem_url:
+            self._exigir_metadados_imagem(imagem_url, imagem_alt, imagem_fonte)
+        elif status == "publicado":
+            raise ValueError("noticia_sem_imagem: não é permitido criar notícia publicada sem capa.")
+
         categoria_id = self._resolver_categoria_id(categoria)
         if categoria_id is None:
             raise ValueError(f"Categoria '{categoria}' não encontrada. Nenhuma notícia foi gravada.")
@@ -242,6 +295,9 @@ class NoticiaRepository:
                     },
                 )
 
+            if status == "publicado":
+                self.validar_imagem_para_publicacao(noticia_id)
+
             self.db.commit()
             return noticia_id
 
@@ -250,7 +306,8 @@ class NoticiaRepository:
             raise
 
     def publicar(self, noticia_id: int) -> None:
-        """Muda o status de uma notícia existente para 'publicado'."""
+        """Muda o status somente depois de validar a capa persistida."""
+        self.validar_imagem_para_publicacao(noticia_id)
         self.db.execute(
             text("UPDATE noticias SET status = 'publicado', publicado_github_em = NOW(), atualizado_em = NOW() WHERE id = :id"),
             {"id": noticia_id},
@@ -333,7 +390,13 @@ class NoticiaRepository:
         ).fetchall()
 
     def atualizar(self, noticia_id: int, dados: dict):
-        """Atualiza os campos de uma notícia existente pelo ID."""
+        """Atualiza uma notícia sem permitir transição para publicado sem capa aprovada."""
+        if dados.get("status") == "publicado":
+            if "imagem_url" in dados:
+                raise ValueError(
+                    "noticia_imagem_e_publicacao_devem_ser_validadas_separadamente."
+                )
+            self.validar_imagem_para_publicacao(noticia_id)
         campos = ", ".join([f"{chave} = :{chave}" for chave in dados.keys()])
         dados["id"] = noticia_id
         sql = f"UPDATE noticias SET {campos} WHERE id = :id"
