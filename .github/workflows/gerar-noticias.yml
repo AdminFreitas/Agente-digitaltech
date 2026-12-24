@@ -88,6 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+
       - name: Configurar Python 3.12 para Last30Days
         uses: actions/setup-python@v5
         with:

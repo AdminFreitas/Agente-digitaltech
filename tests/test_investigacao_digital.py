@@ -1,0 +1,150 @@
+import unittest
+from unittest.mock import MagicMock
+
+from repositories.artigo_repository import ArtigoRepository
+
+from pipeline.gerar_investigacoes import (
+    classificar_confiabilidade,
+    inferir_subcategoria,
+    normalizar_evidencias,
+    validar_corroboracao,
+    selecionar_subcategoria_rotativa,
+)
+
+
+class InvestigacaoDigitalTests(unittest.TestCase):
+    def test_classifica_dominio_institucional_como_fonte_primaria(self):
+        resultado = classificar_confiabilidade("https://www.nist.gov/example")
+        self.assertEqual(resultado["nivel"], "alta")
+
+    def test_classifica_publicacao_secundaria_reconhecida(self):
+        resultado = classificar_confiabilidade("https://arstechnica.com/example")
+        self.assertEqual(resultado["nivel"], "media")
+
+    def test_dominio_desconhecido_nao_recebe_confiabilidade_inventada(self):
+        resultado = classificar_confiabilidade("https://unknown-example.invalid/article")
+        self.assertEqual(resultado["nivel"], "nao_verificada")
+
+    def test_normaliza_evidencias_sem_persistir_conteudo_integral(self):
+        entrada = [{
+            "url": "https://www.nist.gov/document",
+            "titulo": "Documento técnico",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Texto extraído de referência técnica. " * 100,
+        }]
+        fontes, evidencias = normalizar_evidencias(entrada)
+        self.assertEqual(len(fontes), 1)
+        self.assertEqual(len(evidencias), 1)
+        self.assertNotIn("conteudo_fonte", evidencias[0])
+        self.assertEqual(len(evidencias[0]["hash"]), 64)
+        self.assertLessEqual(len(evidencias[0]["trecho"]), 400)
+
+    def test_bloqueia_corroboracao_com_uma_unica_fonte(self):
+        fontes, _ = normalizar_evidencias([{
+            "url": "https://www.nist.gov/a",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Texto extraído.",
+        }])
+        resultado = validar_corroboracao(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("menos_de_duas_fontes_independentes", resultado["problemas"])
+
+    def test_exige_fonte_primaria_e_secundaria(self):
+        fontes, _ = normalizar_evidencias([
+            {"url": "https://www.nist.gov/a", "fonte_extraida": True, "conteudo_fonte": "Documento."},
+            {"url": "https://www.reuters.com/a", "fonte_extraida": True, "conteudo_fonte": "Reportagem."},
+        ])
+        self.assertTrue(validar_corroboracao(fontes)["aprovada"])
+
+
+    def test_subdominios_do_mesmo_dominio_nao_sao_fontes_independentes(self):
+        fontes, _ = normalizar_evidencias([
+            {"url": "https://www.nist.gov/a", "fonte_extraida": True, "conteudo_fonte": "Documento oficial."},
+            {"url": "https://csrc.nist.gov/b", "fonte_extraida": True, "conteudo_fonte": "Outro documento oficial."},
+        ])
+        resultado = validar_corroboracao(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertEqual(resultado["dominios_independentes"], 1)
+        self.assertIn("menos_de_duas_fontes_independentes", resultado["problemas"])
+        self.assertIn("sem_corroboração_secundaria_independente", resultado["problemas"])
+
+    def test_rotacao_cobre_as_cinco_subcategorias_sem_repetir(self):
+        slugs = [selecionar_subcategoria_rotativa(dia) for dia in range(5)]
+        self.assertEqual(len(set(slugs)), 5)
+        self.assertEqual(set(slugs), set((
+            "submundo-digital",
+            "arquivos-ocultos",
+            "teorias-sob-investigacao",
+            "laboratorio-hacker",
+            "fronteiras-da-tecnologia",
+        )))
+
+    def test_nao_inventa_subcategoria_quando_tema_e_ambiguo(self):
+        self.assertIsNone(inferir_subcategoria("Um assunto tecnológico amplo sem contexto editorial."))
+
+    def test_classifica_subcategoria_com_sinal_especifico(self):
+        self.assertEqual(inferir_subcategoria("Análise de ransomware e botnet no submundo digital."), "submundo-digital")
+
+
+
+class ArtigoPublicationImageGuardTests(unittest.TestCase):
+    def test_criar_bloqueia_status_publicado_sem_capa(self):
+        db = MagicMock()
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.criar(
+                slug="artigo-sem-capa",
+                titulo="Artigo sem capa",
+                categoria_id=1,
+                resumo="Resumo",
+                conteudo_markdown="Conteúdo",
+                status="publicado",
+            )
+        db.execute.assert_not_called()
+
+    def test_publicar_bloqueia_artigo_sem_capa(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (None,)
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.publicar(123)
+        self.assertEqual(db.execute.call_count, 1)
+        db.commit.assert_not_called()
+
+    def test_atualizar_bloqueia_transicao_para_publicado_sem_capa(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = ("rascunho", None)
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.atualizar(123, {"status": "publicado"})
+        self.assertEqual(db.execute.call_count, 1)
+        db.commit.assert_not_called()
+
+    def test_atualizar_permite_publicacao_com_capa(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = ("rascunho", None)
+        repo = ArtigoRepository(db)
+        repo.atualizar(
+            123,
+            {
+                "status": "publicado",
+                "imagem_url": "https://digitaltech.digital/imagens/capa.jpg",
+            },
+        )
+        self.assertEqual(db.execute.call_count, 2)
+        db.commit.assert_called_once()
+
+    def test_atualizar_bloqueia_remocao_de_capa_de_artigo_publicado(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (
+            "publicado",
+            "https://digitaltech.digital/imagens/capa.jpg",
+        )
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.atualizar(123, {"imagem_url": None})
+        db.commit.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

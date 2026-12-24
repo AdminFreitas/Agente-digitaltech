@@ -1,0 +1,139 @@
+name: Gerar Investigação Digital
+
+on:
+  schedule:
+    # Uma pauta por dia útil; a subcategoria é escolhida em rotação.
+    - cron: "17 12 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      subcategoria:
+        description: "Slug de uma das cinco editorias; vazio = rotação do dia"
+        required: false
+        type: string
+      tema:
+        description: "Tema específico opcional; vazio = sugestão do pesquisador"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digitaltech-investigacao-publicacao
+  cancel-in-progress: false
+
+jobs:
+  gerar-publicar:
+    if: github.repository == 'AdminFreitas/Agente-digitaltech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHON_DOTENV_DISABLED: "1"
+      SKIP_DOTENV: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+      GITHUB_OWNER: "AdminFreitas"
+      DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      FALLBACK_ORDER: "openrouter"
+      OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
+      OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
+      OPENROUTER_MAX_TOKENS: "1800"
+      SUBCATEGORIA: ${{ inputs.subcategoria }}
+      TEMA: ${{ inputs.tema }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Validar segredos e política de provedor gratuito
+        shell: bash
+        run: |
+          set -euo pipefail
+          for nome in DATABASE_URL DIGITALTECH_GITHUB_TOKEN OPENROUTER_API_KEY; do
+            if [ -z "${!nome:-}" ]; then
+              echo "::error::Segredo obrigatório ausente: $nome"
+              exit 1
+            fi
+          done
+          test "$FALLBACK_ORDER" = "openrouter"
+          case "$OPENROUTER_MODEL" in
+            *:free) ;;
+            *) echo "::error::Modelo principal não está marcado como gratuito."; exit 1 ;;
+          esac
+          IFS=',' read -ra modelos <<< "$OPENROUTER_FALLBACK_MODELS"
+          for modelo in "${modelos[@]}"; do
+            case "$modelo" in
+              *:free|openrouter/free) ;;
+              *) echo "::error::Modelo de fallback fora da lista gratuita."; exit 1 ;;
+            esac
+          done
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Confirmar schema de Investigação Digital antes de chamar IA
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine(
+              os.environ["DATABASE_URL"],
+              pool_pre_ping=True,
+              connect_args={"connect_timeout": 15},
+          )
+          try:
+              with engine.connect() as connection:
+                  categorias = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM categorias c
+                      JOIN categorias p ON p.id = c.parent_id
+                      WHERE p.slug = 'investigacao-digital'
+                        AND p.ativo = true
+                        AND c.ativo = true
+                        AND c.slug IN (
+                          'submundo-digital', 'arquivos-ocultos',
+                          'teorias-sob-investigacao', 'laboratorio-hacker',
+                          'fronteiras-da-tecnologia'
+                        )
+                  """)).scalar_one()
+                  colunas = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM information_schema.columns
+                      WHERE table_schema = 'public'
+                        AND table_name = 'artigos'
+                        AND column_name IN (
+                          'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
+                        )
+                  """)).scalar_one()
+                  print(f"Subcategorias: {categorias}/5; colunas: {colunas}/4.")
+                  if categorias != 5 or colunas != 4:
+                      raise SystemExit(
+                          "Schema incompleto. Nenhuma chamada de IA ou publicação foi iniciada."
+                      )
+          finally:
+              engine.dispose()
+          PY
+
+      - name: Gerar, validar, persistir e publicar
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--publicar)
+          if [ -n "${SUBCATEGORIA:-}" ]; then
+            args+=(--subcategoria "$SUBCATEGORIA")
+          fi
+          if [ -n "${TEMA:-}" ]; then
+            args+=(--tema "$TEMA")
+          fi
+          python -m pipeline.gerar_investigacoes "${args[@]}"

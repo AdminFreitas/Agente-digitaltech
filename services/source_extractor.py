@@ -147,6 +147,18 @@ def _baixar_html_seguro(url: str) -> tuple[str, str]:
     raise SourceExtractionError("redirecionamento_invalido")
 
 
+
+
+def _extrair_com_obscura(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict | None:
+    """Obscura permanece desativado até existir isolamento de rede por navegação.
+
+    A validação DNS do extrator HTTP não protege um navegador externo que faça
+    novas resoluções DNS ou siga redirecionamentos. Não existe flag de ambiente
+    capaz de reativar este fallback de forma insegura.
+    """
+    return None
+
+
 def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict:
     try:
         limite = max(500, min(int(max_chars), MAX_CONTENT_CHARS))
