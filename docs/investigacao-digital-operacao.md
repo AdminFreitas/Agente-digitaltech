@@ -19,9 +19,13 @@ Para reavaliar o Obscura será necessário um componente de navegação isolado,
 - O agente registra URL, metadados, hash, trecho mínimo e método de extração; não persiste cópias integrais das páginas.
 - Falha de extração não reduz os critérios editoriais nem a exigência de corroboração.
 
-## Independência das fontes
+## Independência e seleção das fontes
 
-A corroboração conta domínios registráveis por meio da Public Suffix List empacotada em `tldextract`, sem download de lista durante a execução. Subdomínios do mesmo domínio registrável contam como uma única origem. A aprovação continua exigindo ao menos uma fonte primária e uma fonte secundária reconhecida em domínios registráveis distintos. A classificação de domínio é um sinal de triagem, não prova automática de veracidade ou independência editorial.
+A descoberta consulta primeiro o Google News RSS e depois feeds oficiais e veículos secundários. Para evitar que muitos resultados de agregadores ocupem toda a coleta, o Google News contribui com no máximo seis candidatos e cada feed adicional com até três; os feeds institucionais/oficiais são consultados antes dos veículos jornalísticos.
+
+O extrator avalia um conjunto ampliado de candidatos (até 24 páginas, conforme o limite configurado), sem persistir páginas completas. A seleção final prioriza uma fonte primária e uma fonte secundária em domínios registráveis distintos, preenchendo as vagas restantes com fontes de maior confiabilidade. Subdomínios do mesmo domínio registrável contam como uma única origem.
+
+A corroboração continua exigindo ao menos uma fonte primária e uma fonte secundária reconhecida em domínios registráveis distintos. A classificação de domínio é apenas um sinal de triagem, não prova automática de veracidade ou independência editorial. Se a coleta não encontrar essa combinação, a publicação permanece bloqueada.
 
 ## Persistência e publicação
 
