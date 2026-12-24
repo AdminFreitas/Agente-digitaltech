@@ -288,6 +288,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável sobre a alteração técnica observada no projeto.",
             },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda análise técnica independente com contexto próprio sobre o projeto.",
+            },
         ]
         pauta_inconsistente = {
             "titulo": "Pauta inconsistente",
