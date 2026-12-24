@@ -851,7 +851,7 @@ def gerar_json_com_metadados(
     com JSON estrito, validado localmente contra o mesmo schema.
     """
     modelos = []
-    for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
+    for modelo in ([OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS] if OPENROUTER_KEY else []):
         modelo = str(modelo or "").strip()
         if not modelo or modelo in modelos:
             continue
