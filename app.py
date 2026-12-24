@@ -92,9 +92,11 @@ async def proteger_operacoes_administrativas(request: Request, call_next):
 class SiteLeadWebhookInput(BaseModel):
     nome: str = Field(..., min_length=2, max_length=80)
     email: str = Field(..., min_length=5, max_length=254)
+    telefone: str | None = Field(default=None, max_length=20)
     assunto: str = Field(..., min_length=2, max_length=120)
     mensagem: str = Field(..., min_length=5, max_length=2000)
     consentimento_contato: bool
+    origem: str = Field(default="site", pattern="^(site|site_servicos)$")
     idempotency_key: UUID
 
 
@@ -106,6 +108,9 @@ def receber_lead_site(payload: SiteLeadWebhookInput, request: Request, db: Sessi
     email = payload.email.strip().lower()
     assunto = payload.assunto.strip()
     mensagem = payload.mensagem.strip()
+    telefone = re.sub(r"[^0-9]", "", payload.telefone or "")
+    if telefone and not re.fullmatch(r"[0-9]{10,15}", telefone):
+        raise HTTPException(status_code=422, detail="Telefone inválido.")
     if not payload.consentimento_contato:
         raise HTTPException(status_code=422, detail="Consentimento obrigatório.")
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
@@ -115,14 +120,14 @@ def receber_lead_site(payload: SiteLeadWebhookInput, request: Request, db: Sessi
     try:
         inserted = db.execute(text("""
             INSERT INTO public.leads
-              (nome, email, assunto, mensagem, origem, status, consentimento_contato, idempotency_key)
+              (nome, email, telefone, assunto, mensagem, origem, status, consentimento_contato, idempotency_key)
             VALUES
-              (:nome, :email, :assunto, :mensagem, 'site', 'novo', TRUE, CAST(:idempotency_key AS uuid))
+              (:nome, :email, :telefone, :assunto, :mensagem, :origem, 'novo', TRUE, CAST(:idempotency_key AS uuid))
             ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
             RETURNING id
         """), {
-            "nome": nome, "email": email, "assunto": assunto,
-            "mensagem": mensagem, "idempotency_key": str(payload.idempotency_key),
+            "nome": nome, "email": email, "telefone": telefone or None, "assunto": assunto,
+            "mensagem": mensagem, "origem": payload.origem, "idempotency_key": str(payload.idempotency_key),
         }).scalar_one_or_none()
         if inserted is None:
             inserted = db.execute(text("""
@@ -136,7 +141,7 @@ def receber_lead_site(payload: SiteLeadWebhookInput, request: Request, db: Sessi
         return {"ok": True, "id": inserted, "duplicado": duplicado}
     except Exception as exc:
         db.rollback()
-        logger.exception("Falha ao persistir lead recebido do site")
+        logger.error("Falha ao persistir lead recebido do site (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Não foi possível registrar o contato.") from exc
 
 

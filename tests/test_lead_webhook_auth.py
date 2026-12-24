@@ -58,7 +58,9 @@ class LeadWebhookPersistenceTests(unittest.TestCase):
         self.payload = SiteLeadWebhookInput(
             nome="Pessoa Teste",
             email="teste@example.invalid",
+            telefone="21999999999",
             assunto="Contato",
+            origem="site_servicos",
             mensagem="Mensagem de teste.",
             consentimento_contato=True,
             idempotency_key=UUID("f36a6e90-3e6f-4b18-ae5b-8b7a3e47b71d"),
@@ -72,6 +74,8 @@ class LeadWebhookPersistenceTests(unittest.TestCase):
         self.assertTrue(db.committed)
         self.assertIn("ON CONFLICT (idempotency_key)", db.calls[0][0])
         self.assertEqual(db.calls[0][1]["email"], "teste@example.invalid")
+        self.assertEqual(db.calls[0][1]["telefone"], "21999999999")
+        self.assertEqual(db.calls[0][1]["origem"], "site_servicos")
 
     def test_returns_existing_record_for_repeated_idempotency_key(self):
         db = FakeSession([None, 42])
