@@ -35,7 +35,25 @@ STOPWORDS = {
 
 
 class RadarImageError(ValueError):
-    """Imagem específica não encontrada ou não validável."""
+    """Imagem específica não encontrada ou não validável, com diagnóstico por fonte."""
+
+    def __init__(self, mensagem: str, diagnosticos: list[dict[str, Any]] | None = None):
+        super().__init__(mensagem)
+        self.diagnosticos = list(diagnosticos or [])
+
+
+def _adicionar_diagnostico(
+    diagnosticos: list[dict[str, Any]] | None, dados: dict[str, Any]
+) -> None:
+    if diagnosticos is None or len(diagnosticos) >= 40:
+        return
+    limpo = {}
+    for chave, valor in dados.items():
+        if valor is None:
+            continue
+        limpo[str(chave)] = str(valor)[:240]
+    if limpo and limpo not in diagnosticos:
+        diagnosticos.append(limpo)
 
 
 def _normalizar_texto(value: str) -> str:
