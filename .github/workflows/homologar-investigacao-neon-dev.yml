@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      PYTHONPATH: ${{ github.workspace }}
       # Segredo exclusivo da branch de desenvolvimento. Nunca reutilizar DATABASE_URL
       # genérica, pois ela pode apontar para produção.
       DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
@@ -132,6 +133,8 @@ jobs:
   testes-unitarios:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
