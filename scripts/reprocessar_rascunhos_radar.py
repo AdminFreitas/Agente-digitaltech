@@ -135,11 +135,17 @@ def _consulta_pesquisa_registro(registro: dict[str, Any]) -> str:
 
 
 def _verificacao_base_reprocessamento(registro: dict[str, Any]) -> dict[str, Any]:
-    """Remove o resultado visual antigo antes de uma nova avaliação."""
+    """Remove resultados antigos para que o novo ciclo registre somente a validação atual."""
     verificacao = dict(registro.get("verificacao_factual") or {})
-    verificacao.pop("estado_visual", None)
-    verificacao.pop("erro_visual", None)
-    verificacao.pop("imagens", None)
+    campos_transitorios = (
+        "estado", "aprovada", "erro", "erro_visual", "estado_visual",
+        "erro_editorial", "estado_editorial", "erro_reprocessamento",
+        "detalhe_reprocessamento", "imagens", "validacao_fontes",
+        "tentativas_pesquisa", "erros_pesquisa", "publicacao_bloqueada",
+        "qualidade_editorial",
+    )
+    for campo in campos_transitorios:
+        verificacao.pop(campo, None)
     return verificacao
 
 
@@ -369,8 +375,12 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "estado": "erro",
                         "aprovada": False,
                         "estado_visual": "reprovado",
+                        "erro": "imagem_nao_aprovada",
                         "erro_visual": str(exc),
                         "itens_visuais_tentados": artigo.get("itens_visuais") or [],
+                        "validacao_fontes": fontes,
+                        "tentativas_pesquisa": tentativas_pesquisa,
+                        "erros_pesquisa": erros_pesquisa[:12],
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
@@ -476,6 +486,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         **verificacao,
                         "estado": "ok",
                         "aprovada": False,
+                        "erro": "qualidade_editorial_reprovada",
                         "estado_editorial": "reprovado",
                         "erro_editorial": motivo,
                         "validacao_fontes": fontes_finais,
