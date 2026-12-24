@@ -4,6 +4,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from radar.models import RadarSignal, TrendEvaluation
+from radar.evidence import dominio_registravel
 
 CLASSIFICACOES = (
     "sinal_emergente", "tendencia_identificada", "tendencia_em_crescimento",
@@ -33,22 +34,11 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
     # Fontes diretas são contadas por domínio. Vários repositórios do mesmo
     # provedor não são confirmações independentes.
     for sinal in sinais:
-        if sinal.source_type == "last30days":
-            plataformas = sinal.metrics.get("sources", []) if isinstance(sinal.metrics, dict) else []
-            if isinstance(plataformas, list):
-                plataformas_validas = {
-                    f"last30days:{plataforma.strip().lower()}"
-                    for plataforma in plataformas
-                    if isinstance(plataforma, str) and plataforma.strip()
-                }
-                fontes.update(plataformas_validas)
-                dominios_independentes.update(plataformas_validas)
-            continue
-        host = (urlparse(sinal.source_url).hostname or "").lower()
-        if host.startswith("www."):
-            host = host[4:]
-        if host:
-            dominios_independentes.add(host)
+        # Só URLs efetivamente coletadas podem representar domínios.
+        # Rótulos de plataformas do Last30Days não são evidências independentes.
+        dominio = dominio_registravel(sinal.source_url)
+        if dominio:
+            dominios_independentes.add(dominio)
     fontes.update(dominios_independentes)
 
     # radar_signals mantém uma ocorrência por entidade para deduplicação,
