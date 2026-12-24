@@ -16,6 +16,7 @@ services.llm_service.gerar_texto().
 import json
 import re
 
+from radar.evidence import compactar_evidencias_para_prompt
 from services.llm_service import OPENROUTER_KEY, gerar_json_com_metadados, gerar_texto
 
 _SCHEMA_VERIFICACAO_FACTUAL = {
@@ -283,10 +284,16 @@ def _registrar_afirmacoes_nao_suportadas(verificacao: dict) -> None:
 
 
 def _montar_prompt_verificacao(artigo: dict) -> str:
-    evidencias = [
+    evidencias_completas = [
         e for e in artigo.get("evidencias", [])
         if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
     ]
+    referencia = " ".join([
+        str(artigo.get("titulo") or ""),
+        str(artigo.get("excerpt") or artigo.get("resumo") or ""),
+        _obter_conteudo_artigo(artigo),
+    ])
+    evidencias = compactar_evidencias_para_prompt(evidencias_completas, referencia)
     fontes = "\n\n".join(
         f"EVIDÊNCIA {indice}\n"
         f"URL original: {e.get('url') or 'não informada'}\n"
@@ -340,7 +347,8 @@ def _montar_prompt_revisao(texto: str, briefing: dict | None = None, verificacao
     Monta o prompt completo de revisão editorial com todas as
     instruções e restrições do agente revisor.
     """
-    evidencias = (briefing or {}).get("evidencias", [])
+    evidencias_completas = (briefing or {}).get("evidencias", [])
+    evidencias = compactar_evidencias_para_prompt(evidencias_completas, texto)
     fontes = "\n".join(
         f"- {e.get('url')}: {e.get('conteudo_fonte')}"
         for e in evidencias if isinstance(e, dict) and e.get("fonte_extraida")
