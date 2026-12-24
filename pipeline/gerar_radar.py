@@ -199,7 +199,12 @@ def executar_radar(
                 or artigo.get("descricao", "")
             )
             artigo["descricao"] = artigo["conteudo_markdown"]
-            artigo["evidencias"] = revisado.get("evidencias") or artigo.get("evidencias", [])
+            evidencias_revisadas = revisado.get("evidencias") or artigo.get("evidencias", [])
+            evidencias_visuais = [
+                item for item in artigo.get("evidencias", [])
+                if isinstance(item, dict) and item.get("tipo") == "imagem_item_visual"
+            ]
+            artigo["evidencias"] = list(evidencias_revisadas) + evidencias_visuais
             artigo["verificacao_factual"] = verificacao
             validacao_fontes_final = avaliar_fontes_independentes(artigo["evidencias"])
             if not validacao_fontes_final["aprovada"]:
