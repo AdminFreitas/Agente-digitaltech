@@ -160,11 +160,7 @@ class RadarRepository:
                 indicadores = CAST(:indicadores AS JSONB),
                 limitacoes = CAST(:limitacoes AS JSONB),
                 verificacao_factual = CAST(:verificacao_factual AS JSONB),
-                status = :status,
-                published_at = CASE
-                    WHEN :status = 'aprovado' THEN COALESCE(published_at, NOW())
-                    ELSE NULL
-                END
+                status = :status
             WHERE id = :id
               AND (
                     status IN ('rascunho', 'erro_verificacao', 'rejeitado')
