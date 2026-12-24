@@ -479,6 +479,17 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     briefing.categoria = categoria
     briefing = _validar_e_fallback_briefing(briefing)
     briefing.evidencias = evidencias
+    urls_com_evidencia = {
+        str(item.get("url") or "").strip()
+        for item in evidencias
+        if isinstance(item, dict) and str(item.get("url") or "").strip()
+    }
+    # Links oficiais sugeridos só podem sobreviver se já estiverem entre as
+    # URLs efetivamente extraídas; o modelo não cria fontes por conta própria.
+    briefing.links_oficiais = [
+        link for link in briefing.links_oficiais
+        if isinstance(link, dict) and link.get("url") in urls_com_evidencia
+    ]
     campos_essenciais_ausentes = not all((
         briefing.pergunta_principal,
         briefing.angulo,
