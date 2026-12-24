@@ -239,5 +239,19 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
 
 
 
+    def test_classifica_blogs_oficiais_dos_fornecedores_como_fontes_primarias(self):
+        from services.source_reliability import classificar_confiabilidade
+
+        self.assertEqual(
+            classificar_confiabilidade("https://www.microsoft.com/security/blog")["nivel"],
+            "alta",
+        )
+        self.assertEqual(
+            classificar_confiabilidade("https://github.blog/security")["nivel"],
+            "alta",
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()
