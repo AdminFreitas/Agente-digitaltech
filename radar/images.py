@@ -12,7 +12,7 @@ import re
 import time
 import unicodedata
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -223,7 +223,55 @@ def _openverse_headers() -> dict[str, str]:
     return headers
 
 
-def _buscar_imagem_pexels(nome: str, consultas: list[str]) -> dict[str, str] | None:
+
+def _validar_url_imagem(url: str) -> bool:
+    """Confirma HTTPS público, redirecionamentos seguros e tipo raster real."""
+    permitidos = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"}
+    try:
+        from services.source_extractor import _validar_url_publica
+        atual = url
+        for _ in range(4):
+            if not _https_publica(atual):
+                return False
+            _validar_url_publica(atual)
+            response = requests.head(
+                atual, headers={"User-Agent": USER_AGENT},
+                allow_redirects=False, timeout=TIMEOUT,
+            )
+            if response.status_code in {301, 302, 303, 307, 308}:
+                destino = response.headers.get("Location")
+                response.close()
+                if not destino:
+                    return False
+                atual = urljoin(atual, destino)
+                continue
+            tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if response.status_code in {403, 405} or not tipo:
+                response.close()
+                if not _https_publica(atual):
+                    return False
+                _validar_url_publica(atual)
+                response = requests.get(
+                    atual, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
+                    allow_redirects=False, stream=True, timeout=TIMEOUT,
+                )
+                if response.status_code in {301, 302, 303, 307, 308}:
+                    destino = response.headers.get("Location")
+                    response.close()
+                    if not destino:
+                        return False
+                    atual = urljoin(atual, destino)
+                    continue
+                tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            valido = response.status_code in {200, 206} and tipo in permitidos
+            response.close()
+            return valido
+        return False
+    except Exception:
+        return False
+
+
+def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True) -> dict[str, str] | None:
     """Fallback Pexels gratuito e opcional, ativado somente com chave configurada."""
     api_key = os.getenv("PEXELS_API_KEY", "").strip()
     if not api_key:
@@ -252,6 +300,8 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str]) -> dict[str, str] | N
             width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
             if not corresponde or not url or min(width, height) < 320:
                 continue
+            if validar_url and not _validar_url_imagem(url):
+                continue
             return {
                 "produto": nome, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
                 "imagem_fonte": "Pexels",
@@ -264,7 +314,7 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str]) -> dict[str, str] | N
     return None
 
 
-def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[str, str]:
+def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
@@ -272,6 +322,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
     if not nome or not tokens:
         raise RadarImageError("item_visual_sem_identificacao")
 
+    validar_url = (http_get is requests.get) if validar_url is None else bool(validar_url)
     consultas = list(dict.fromkeys([consulta, nome]))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
@@ -340,17 +391,24 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
             if cobertura == len(tokens):
+                if validar_url and not _validar_url_imagem(url):
+                    print("[Radar Images] URL Openverse inacessível ou formato inválido.", flush=True)
+                    continue
                 return imagem
             if melhor is None or pontuacao > melhor[0]:
                 melhor = (pontuacao, imagem)
 
     if melhor is not None:
-        return melhor[1]
+        if not validar_url or _validar_url_imagem(melhor[1]["imagem_url"]):
+            return melhor[1]
+        print("[Radar Images] Melhor resultado Openverse reprovado na validação HTTP/formato.", flush=True)
 
     commons = _buscar_imagem_commons(nome, consultas, http_get=http_get)
     if commons is not None:
-        return commons
-    pexels = _buscar_imagem_pexels(nome, consultas)
+        if not validar_url or _validar_url_imagem(commons["imagem_url"]):
+            return commons
+        print("[Radar Images] Imagem Commons reprovada na validação HTTP/formato.", flush=True)
+    pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url)
     if pexels is not None:
         return pexels
     if erro_servico is not None:
@@ -358,7 +416,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
-def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get) -> list[dict[str, str]]:
+def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
     """Exige uma imagem correspondente para cada item visual declarado."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
         raise RadarImageError("lista_de_itens_visuais_invalida")
@@ -373,10 +431,28 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get) -> 
         if not nome or chave in nomes:
             raise RadarImageError("item_visual_vazio_ou_duplicado")
         nomes.add(chave)
-        try:
-            imagens.append(buscar_imagem_item(nome, consulta, http_get=http_get))
-        except RadarImageError:
-            raise
+        erro_final = None
+        imagem = None
+        for tentativa in range(1, 3):
+            consulta_tentativa = consulta if tentativa == 1 else f"{consulta} fotografia tecnologia"
+            try:
+                imagem = buscar_imagem_item(
+                    nome, consulta_tentativa, http_get=http_get, validar_url=validar_url
+                )
+                break
+            except RadarImageError as exc:
+                erro_final = exc
+                print(
+                    f"[Radar Images] Tentativa {tentativa}/2 reprovada | item={nome[:100]} | motivo={str(exc)[:180]}",
+                    flush=True,
+                )
+                if tentativa < 2:
+                    time.sleep(2 ** tentativa)
+        if imagem is None:
+            raise RadarImageError(
+                f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}"
+            )
+        imagens.append(imagem)
         except Exception as exc:
             raise RadarImageError("servico_de_imagens_indisponivel") from exc
     if len(imagens) != len(itens):
