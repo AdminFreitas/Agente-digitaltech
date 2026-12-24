@@ -1,0 +1,63 @@
+import unittest
+
+from pipeline.gerar_investigacoes import (
+    classificar_confiabilidade,
+    inferir_subcategoria,
+    normalizar_evidencias,
+    validar_corroboracao,
+)
+
+
+class InvestigacaoDigitalTests(unittest.TestCase):
+    def test_classifica_dominio_institucional_como_fonte_primaria(self):
+        resultado = classificar_confiabilidade("https://www.nist.gov/example")
+        self.assertEqual(resultado["nivel"], "alta")
+
+    def test_classifica_publicacao_secundaria_reconhecida(self):
+        resultado = classificar_confiabilidade("https://arstechnica.com/example")
+        self.assertEqual(resultado["nivel"], "media")
+
+    def test_dominio_desconhecido_nao_recebe_confiabilidade_inventada(self):
+        resultado = classificar_confiabilidade("https://unknown-example.invalid/article")
+        self.assertEqual(resultado["nivel"], "nao_verificada")
+
+    def test_normaliza_evidencias_sem_persistir_conteudo_integral(self):
+        entrada = [{
+            "url": "https://www.nist.gov/document",
+            "titulo": "Documento técnico",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Texto extraído de referência técnica. " * 100,
+        }]
+        fontes, evidencias = normalizar_evidencias(entrada)
+        self.assertEqual(len(fontes), 1)
+        self.assertEqual(len(evidencias), 1)
+        self.assertNotIn("conteudo_fonte", evidencias[0])
+        self.assertEqual(len(evidencias[0]["hash"]), 64)
+        self.assertLessEqual(len(evidencias[0]["trecho"]), 400)
+
+    def test_bloqueia_corroboracao_com_uma_unica_fonte(self):
+        fontes, _ = normalizar_evidencias([{
+            "url": "https://www.nist.gov/a",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Texto extraído.",
+        }])
+        resultado = validar_corroboracao(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("menos_de_duas_fontes_independentes", resultado["problemas"])
+
+    def test_exige_fonte_primaria_e_secundaria(self):
+        fontes, _ = normalizar_evidencias([
+            {"url": "https://www.nist.gov/a", "fonte_extraida": True, "conteudo_fonte": "Documento."},
+            {"url": "https://www.reuters.com/a", "fonte_extraida": True, "conteudo_fonte": "Reportagem."},
+        ])
+        self.assertTrue(validar_corroboracao(fontes)["aprovada"])
+
+    def test_nao_inventa_subcategoria_quando_tema_e_ambiguo(self):
+        self.assertIsNone(inferir_subcategoria("Um assunto tecnológico amplo sem contexto editorial."))
+
+    def test_classifica_subcategoria_com_sinal_especifico(self):
+        self.assertEqual(inferir_subcategoria("Análise de ransomware e botnet no submundo digital."), "submundo-digital")
+
+
+if __name__ == "__main__":
+    unittest.main()
