@@ -572,11 +572,18 @@ def _buscar_imagem_pexels(
                     "motivo": "url_inacessivel_ou_formato_invalido", "url": url,
                 })
                 continue
+            credito_url = _https_publica(photo.get("url"))
+            if not credito_url:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Pexels", "resultado": "reprovada",
+                    "motivo": "origem_da_imagem_nao_verificavel", "url": url,
+                })
+                continue
             return {
                 "produto": nome, "nome": nome, "consulta": consulta_contexto, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
                 "imagem_fonte": "Pexels",
                 "imagem_autor": str(photo.get("photographer") or "Autor não informado")[:180],
-                "imagem_credito_url": _https_publica(photo.get("url")) or "https://www.pexels.com/",
+                "imagem_credito_url": credito_url,
                 "imagem_licenca": "Pexels License",
                 "imagem_licenca_url": "https://www.pexels.com/license/",
                 "imagem_largura": str(width), "imagem_altura": str(height),
@@ -853,7 +860,13 @@ def buscar_imagem_item(
                 continue
 
             credito_url = _https_publica(item.get("foreign_landing_url"))
-            licenca_url = _https_publica(item.get("license_url"))
+            if not credito_url:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse", "resultado": "reprovada",
+                    "motivo": "origem_da_imagem_nao_verificavel",
+                    "url": url, "licenca": licenca, "licenca_url": licenca_url,
+                })
+                continue
             imagem = {
                 "produto": nome,
                 "nome": nome,
@@ -862,7 +875,7 @@ def buscar_imagem_item(
                 "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
                 "imagem_fonte": "Openverse",
                 "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
-                "imagem_credito_url": credito_url or "https://openverse.org/",
+                "imagem_credito_url": credito_url,
                 "imagem_licenca": licenca,
                 "imagem_licenca_url": licenca_url,
                 "imagem_largura": str(largura),
