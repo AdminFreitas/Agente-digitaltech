@@ -83,6 +83,7 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
         esperado = {"pergunta_principal": "Como verificar um domínio com fontes públicas?"}
         post.side_effect = [
             _resposta_tool("nvidia/nemotron-3.5-lightning:free", chamadas=False),
+            _resposta_tool("nvidia/nemotron-3.5-lightning:free", chamadas=False),
             _resposta_tool("google/gemma-4-26b-a4b-it:free", esperado),
         ]
 
@@ -94,8 +95,8 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
         )
 
         self.assertEqual(resultado["dados"], esperado)
-        self.assertEqual(post.call_count, 2)
-        self.assertEqual(post.call_args_list[1].kwargs["json"]["model"], "google/gemma-4-26b-a4b-it:free")
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(post.call_args_list[2].kwargs["json"]["model"], "google/gemma-4-26b-a4b-it:free")
 
 
 if __name__ == "__main__":
