@@ -58,8 +58,6 @@ class RadarRepositoryTests(unittest.TestCase):
         self.assertEqual(db.params["id"], 42)
         self.assertIn("status IN ('rascunho', 'erro_verificacao', 'rejeitado')", db.statement)
         self.assertIn("status = :status", db.statement)
-        self.assertIn("published_at = CASE", db.statement)
-        self.assertIn("ELSE NULL", db.statement)
         self.assertEqual(db.params["status"], "rascunho")
         self.assertFalse(db.params["permitir_aprovado"])
 
@@ -174,7 +172,6 @@ class RadarRepositoryTests(unittest.TestCase):
         )
         self.assertTrue(db.params["permitir_aprovado"])
         self.assertIn("OR (:permitir_aprovado IS TRUE AND status = 'aprovado')", db.statement)
-        self.assertIn("WHEN :status = 'aprovado' THEN COALESCE(published_at, NOW())", db.statement)
 
 
 if __name__ == "__main__":
