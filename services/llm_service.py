@@ -967,7 +967,6 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
                 print(f"[LLM] Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
                 _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
-                _registrar_sucesso_provedor(nome)
                 tempo_total = time.monotonic() - inicio
                 print(f"[LLM] {nome} respondeu em {tempo_total:.1f}s")
             except Exception as e:
@@ -987,11 +986,15 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
 
             try:
                 dados = _parsear_resposta(texto)
+                _registrar_sucesso_provedor(nome)
                 print(f"[LLM] ✅ Sucesso com {nome} | Titulo: {dados['titulo'][:60]}...")
                 return _montar_artigo(dados, categoria, nome)
             except ValueError as e:
                 print(f"[LLM] {nome} retornou resposta malformada: {e}")
+                _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): malformada — {e}")
+                # Resposta inválida não é repetida no mesmo provedor.
+                break
 
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
 
