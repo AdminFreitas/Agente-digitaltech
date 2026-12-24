@@ -16,7 +16,7 @@ DOMINIOS_PRIMARIOS = {
     "learn.microsoft.com", "docs.microsoft.com", "cloud.google.com",
     "aws.amazon.com", "developers.cloudflare.com", "microsoft.com",
     "github.blog", "cloudflare.com", "google.com", "googleblog.com",
-    "blog.google", "googleprojectzero.blogspot.com",
+    "blog.google", "googleprojectzero.blogspot.com", "letsencrypt.org",\n    "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",\n    "owasp.github.io", "certificate.transparency.dev",
 }
 DOMINIOS_SECUNDARIOS = {
     "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
