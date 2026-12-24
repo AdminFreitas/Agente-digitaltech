@@ -591,6 +591,8 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
                 "titulo": titulo,
                 "resumo": "Referência técnica primária selecionada por correspondência temática.",
                 "fonte": fonte,
+                "source_type": "official",
+                "source_role": "primary",
             })
 
     termos_osint = ("osint", "superfície de ataque", "superficie de ataque", "attack surface")
@@ -750,6 +752,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "titulo": titulo,
                     "resumo": resumo,
                     "fonte": fonte or "Google News RSS",
+                    "source_type": "rss",
+                    "source_role": "independent",
                 })
                 adicionados_feed += 1
 
@@ -775,6 +779,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "titulo": titulo,
                     "resumo": resumo,
                     "fonte": fonte or url_feed,
+                    "source_type": "rss",
+                    "source_role": "independent",
                 })
                 adicionados_feed += 1
 

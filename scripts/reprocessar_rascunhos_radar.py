@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
 from agents import revisor
+from agents.pesquisador import _descobrir_e_extrair_fontes
 from editorial.quality_gate import exigir_qualidade_editorial
 from radar.images import RadarImageError, buscar_imagens_radar
 
@@ -150,6 +152,29 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 novas = _extrair_evidencias(sinais)
                 evidencias = _mesclar_evidencias(registro.get("evidencias") or [], novas)
                 fontes = avaliar_fontes_independentes(evidencias)
+                erros_pesquisa = []
+                tentativas_pesquisa = 0
+
+                # Pesquisa novamente o tema quando as evidências registradas não bastam.
+                while not fontes["aprovada"] and tentativas_pesquisa < 3:
+                    tentativas_pesquisa += 1
+                    try:
+                        adicionais, erros_tentativa = _descobrir_e_extrair_fontes(
+                            str(registro.get("topic") or registro.get("title") or ""),
+                            max_fontes=6,
+                        )
+                        erros_pesquisa.extend(erros_tentativa or [])
+                        novas = _mesclar_evidencias(novas, adicionais)
+                        evidencias = _mesclar_evidencias(
+                            registro.get("evidencias") or [], novas
+                        )
+                        fontes = avaliar_fontes_independentes(evidencias)
+                    except Exception as exc:
+                        erros_pesquisa.append(
+                            f"tentativa_{tentativas_pesquisa}:{type(exc).__name__}"
+                        )
+                    if not fontes["aprovada"] and tentativas_pesquisa < 3:
+                        time.sleep(min(2 ** tentativas_pesquisa, 8))
 
                 if not fontes["aprovada"]:
                     verificacao = {
@@ -158,6 +183,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "aprovada": False,
                         "erro": "fontes_independentes_insuficientes",
                         "validacao_fontes": fontes,
+                        "tentativas_pesquisa": tentativas_pesquisa,
+                        "erros_pesquisa": erros_pesquisa[:12],
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
@@ -172,6 +199,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_fontes",
                         "problemas": fontes["problemas"],
+                        "tentativas_pesquisa": tentativas_pesquisa,
                     })
                     continue
 

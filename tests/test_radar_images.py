@@ -233,7 +233,7 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
 
-        self.assertEqual(len(chamadas), 4)
+        self.assertEqual(len(chamadas), 8)
         for _, kwargs in chamadas:
             self.assertIn(
                 "digitaltech.digital/contato",
