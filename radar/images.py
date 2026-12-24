@@ -28,7 +28,7 @@ _OPENVERSE_COOLDOWN_REASON = ""
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
-    "celular", "smartphone", "produto", "foto", "imagem", "oficial",
+    "celular", "produto", "foto", "imagem", "oficial",
     "the", "and", "for", "with", "photo", "image",
 }
 
@@ -70,14 +70,15 @@ def _corresponde_ao_item(
     if cobertura < minimo:
         return False, cobertura
     contexto = _tokens(consulta_contexto)
+    contexto_bruto = set(re.findall(r"[a-z0-9]+", _normalizar_texto(consulta_contexto)))
     termos_fisicos = {
         "hardware", "device", "phone", "smartphone", "tablet", "computer",
         "laptop", "monitor", "board", "chip", "sensor", "camera", "robot",
         "robotics",
     }
     descritores_foto_produto = {"product", "produto", "photo", "foto", "photograph"}
-    if contexto & descritores_foto_produto and not (
-        (contexto - tokens) & termos_fisicos
+    if contexto_bruto & descritores_foto_produto and not (
+        (contexto_bruto - tokens) & termos_fisicos
     ):
         return False, cobertura
     termos_contextuais = contexto & {
