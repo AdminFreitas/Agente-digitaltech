@@ -419,7 +419,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     elif any(t in contexto for t in ("robo", "robot", "robotica", "robotics", "automacao", "automation")):
         alternativas = [consulta, f"{nome} robot in operation", f"{nome} robotics", nome]
     else:
-        alternativas = [consulta, f"{nome} official technical image", nome]
+        alternativas = [consulta, nome]
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
