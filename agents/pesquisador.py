@@ -636,39 +636,85 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         for grupo in grupos_consulta
     )
 
-    feeds_consulta = []
+    consultas_google = []
     if consulta_google:
+        consultas_google.append(consulta_google)
+
+    # Fallback de recall: quando a consulta AND exata não retorna nada,
+    # tenta uma consulta OR com até três conceitos específicos do tema.
+    grupos_fallback = (grupos_prioritarios + grupos_secundarios)[:3]
+    if grupos_fallback:
+        consulta_fallback = " OR ".join(
+            "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
+            for grupo in grupos_fallback
+        )
+    else:
+        termos_fallback = _termos_busca_artigo(tema)[:3]
+        consulta_fallback = " OR ".join(f'"{termo}"' for termo in termos_fallback)
+        if not consulta_fallback:
+            consulta_fallback = f'"{tema.strip()[:120]}"'
+    if consulta_fallback and consulta_fallback not in consultas_google:
+        consultas_google.append(consulta_fallback)
+
+    print(
+        "[Investigação] "
+        f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
+        f"consulta_principal={consulta_google[:180]!r}"
+    )
+
+    # Tenta primeiro a consulta precisa. Só amplia a busca se ela não trouxer
+    # nenhum candidato; o fallback continua sujeito a extração e validação.
+    for indice_consulta, consulta in enumerate(consultas_google):
         url_google_news = (
-            "https://news.google.com/rss/search?q=" + quote_plus(consulta_google)
+            "https://news.google.com/rss/search?q=" + quote_plus(consulta)
             + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
         )
-        feeds_consulta.append((url_google_news, True))
-    feeds_consulta.extend((url, False) for url in FEEDS_NOTICIAS_TECH)
-
-    for url_feed, busca_especializada in feeds_consulta:
         try:
-            feed = _baixar_e_parsear_feed(url_feed, feedparser)
+            feed = _baixar_e_parsear_feed(url_google_news, feedparser)
         except Exception:
             erros.append("falha_na_descoberta_de_fontes")
             continue
-        limite_por_feed = 6 if busca_especializada else 3
         adicionados_feed = 0
-        for entrada in getattr(feed, "entries", [])[:30 if busca_especializada else 20]:
-            if adicionados_feed >= limite_por_feed:
+        for entrada in getattr(feed, "entries", [])[:30]:
+            if adicionados_feed >= 6:
                 break
             titulo = str(getattr(entrada, "title", "") or "").strip()
             resumo = str(getattr(entrada, "summary", "") or "").strip()
             url = str(getattr(entrada, "link", "") or "").strip()
-            texto = f"{titulo} {resumo}".lower()
-            if url.startswith(("http://", "https://")) and (
-                busca_especializada or (termos and any(t in texto for t in termos))
-            ):
+            if url.startswith(("http://", "https://")):
                 fonte = str(getattr(getattr(entrada, "source", {}), "title", "") or "").strip()
                 candidatos.append({
                     "url": url,
                     "titulo": titulo,
                     "resumo": resumo,
-                    "fonte": fonte or ("Google News RSS" if busca_especializada else url_feed),
+                    "fonte": fonte or "Google News RSS",
+                })
+                adicionados_feed += 1
+        if candidatos:
+            break
+
+    # Feeds diretos: fontes oficiais/institucionais aparecem antes da imprensa.
+    for url_feed in FEEDS_NOTICIAS_TECH:
+        try:
+            feed = _baixar_e_parsear_feed(url_feed, feedparser)
+        except Exception:
+            erros.append("falha_na_descoberta_de_fontes")
+            continue
+        adicionados_feed = 0
+        for entrada in getattr(feed, "entries", [])[:20]:
+            if adicionados_feed >= 3:
+                break
+            titulo = str(getattr(entrada, "title", "") or "").strip()
+            resumo = str(getattr(entrada, "summary", "") or "").strip()
+            url = str(getattr(entrada, "link", "") or "").strip()
+            texto = f"{titulo} {resumo}".lower()
+            if url.startswith(("http://", "https://")) and termos and any(t in texto for t in termos):
+                fonte = str(getattr(getattr(entrada, "source", {}), "title", "") or "").strip()
+                candidatos.append({
+                    "url": url,
+                    "titulo": titulo,
+                    "resumo": resumo,
+                    "fonte": fonte or url_feed,
                 })
                 adicionados_feed += 1
 
