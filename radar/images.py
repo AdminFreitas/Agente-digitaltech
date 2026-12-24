@@ -197,6 +197,11 @@ def _imagem_commons_de_paginas(
             continue
         info_list = page.get("imageinfo") or []
         if not info_list or not isinstance(info_list[0], dict):
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "resultado": "reprovada",
+                "motivo": "arquivo_sem_metadados_de_imagem",
+                "titulo": page.get("title"),
+            })
             continue
         info = info_list[0]
         largura, altura = int(info.get("width") or 0), int(info.get("height") or 0)
