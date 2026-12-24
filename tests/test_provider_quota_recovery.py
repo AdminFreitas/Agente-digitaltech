@@ -5,6 +5,11 @@ from services import llm_service
 
 
 class ProviderQuotaRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        llm_service._PERSISTENCIA_COOLDOWNS_CARREGADA = False
+
     @patch.object(llm_service, "GEMINI_KEY", "test-key")
     @patch("google.genai.Client")
     def test_gemini_output_token_budget_is_explicit(self, client_class):
