@@ -20,6 +20,7 @@ from repositories.noticia_repository import NoticiaRepository
 from agents import publisher
 import re
 import unicodedata
+from uuid import UUID
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
 from security.api_auth import validar_api_key
@@ -94,7 +95,7 @@ class SiteLeadWebhookInput(BaseModel):
     assunto: str = Field(..., min_length=2, max_length=120)
     mensagem: str = Field(..., min_length=5, max_length=2000)
     consentimento_contato: bool
-    idempotency_key: str = Field(..., min_length=36, max_length=36, pattern=r"^[0-9a-fA-F-]{36}$")
+    idempotency_key: UUID
 
 
 @app.post("/api/central/webhooks/site/lead", status_code=202, tags=["Integrações"])
@@ -117,11 +118,11 @@ def receber_lead_site(payload: SiteLeadWebhookInput, request: Request, db: Sessi
               (nome, email, assunto, mensagem, origem, status, consentimento_contato, idempotency_key)
             VALUES
               (:nome, :email, :assunto, :mensagem, 'site', 'novo', TRUE, CAST(:idempotency_key AS uuid))
-            ON CONFLICT (idempotency_key) DO NOTHING
+            ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
             RETURNING id
         """), {
             "nome": nome, "email": email, "assunto": assunto,
-            "mensagem": mensagem, "idempotency_key": payload.idempotency_key,
+            "mensagem": mensagem, "idempotency_key": str(payload.idempotency_key),
         }).scalar_one_or_none()
         if inserted is None:
             inserted = db.execute(text("""
