@@ -30,6 +30,10 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             payload["options"]["num_predict"],
             llm_service.OLLAMA_MAX_OUTPUT_TOKENS,
         )
+        self.assertEqual(
+            post.call_args.kwargs["timeout"],
+            llm_service.OLLAMA_TIMEOUT_SECONDS,
+        )
 
     def test_structured_json_fallback_includes_local_ollama(self):
         from unittest.mock import Mock
