@@ -27,6 +27,7 @@ def _resposta_tool(modelo, argumentos=None, chamadas=True):
 
 class OpenRouterStructuredOutputTests(unittest.TestCase):
     def setUp(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
         self.schema = {
             "type": "object",
             "properties": {"pergunta_principal": {"type": "string"}},
