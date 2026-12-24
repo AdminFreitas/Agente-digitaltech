@@ -83,8 +83,34 @@ def _carregar_fonte(tamanho: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFon
     return ImageFont.load_default()
 
 
+def _classificar_assunto_visual(assunto: str) -> str:
+    """Classifica o tema editorial para produzir uma ilustração específica, não genérica."""
+    texto = str(assunto or "").lower()
+    regras = (
+        ("RESEARCH", ("torrentfreak", "z-library", "citação", "citacao", "bibliografia", "referência inexistente")),
+        ("CODEHOST", ("cursor", "github", "hospedagem de código", "repositório", "repositorio")),
+        ("MATH", ("palomar", "lean", "matemática", "matematica", "prova formal", "formalização")),
+        ("RETRO", ("commodore", "c64", "agi-64", "sierra", "jogos clássicos", "retro")),
+        ("EMAIL", ("gmail", "email", "e-mail", "correio eletrônico")),
+        ("MEMORY", ("micron", "sk hynix", "memória ram", "memoria ram", "dram", "hbm", "semicondutor")),
+        ("HEALTH", ("neko health", "escaneamento corporal", "body scan", "biometria")),
+        ("GOVERNANCE", ("doj", "antitruste", "andreessen", "conselhos", "governança", "governanca")),
+        ("AI", ("modelo de linguagem", "modelos de linguagem", "llm", "inteligência artificial", "inteligencia artificial", "generativa", "gpt")),
+        ("PYTHON", ("python", "asyncio", "taskgroup", "programação assíncrona", "back-end python")),
+        ("CAREER", ("júnior", "junior", "carreira", "desenvolvedor", "habilidades profissionais")),
+        ("DATABASE", ("banco", "dados", "sql", "database", "postgresql")),
+        ("SECURITY", ("segurança", "ciber", "cyber", "proteção", "vulnerabilidade", "senha")),
+        ("NETWORK", ("rede", "network", "internet", "tcp", "dns")),
+        ("CLOUD", ("cloud", "nuvem", "kubernetes", "docker", "devops", "edge")),
+    )
+    for simbolo, termos in regras:
+        if any(termo in texto for termo in termos):
+            return simbolo
+    return "TECH"
+
+
 def _gerar_capa_local(titulo: str, tema: str, categoria: str) -> bytes:
-    """Cria arte editorial original localmente, sem IA, API externa ou cobrança."""
+    """Cria arte editorial original e temática localmente, sem API externa ou cobrança."""
     largura, altura = COVER_SIZE
     imagem = Image.new("RGB", COVER_SIZE)
     pixels = imagem.load()
@@ -99,40 +125,111 @@ def _gerar_capa_local(titulo: str, tema: str, categoria: str) -> bytes:
             pixels[x, y] = cor
 
     desenho = ImageDraw.Draw(imagem, "RGBA")
-    # Grade técnica discreta e formas abstratas, desenhadas localmente.
     for x in range(0, largura, 48):
         desenho.line((x, 0, x, altura), fill=(85, 150, 190, 24), width=1)
     for y in range(0, altura, 48):
         desenho.line((0, y, largura, y), fill=(85, 150, 190, 24), width=1)
 
     assunto = f"{categoria} {tema} {titulo}".lower()
-    if any(p in assunto for p in ("banco", "dados", "sql", "database")):
-        simbolo = "DATABASE"
+    simbolo = _classificar_assunto_visual(assunto)
+
+    if simbolo == "AI":
+        pontos = [(820, 190), (940, 145), (1060, 205), (850, 330), (1010, 365), (930, 485)]
+        for i, (x1, y1) in enumerate(pontos):
+            for x2, y2 in pontos[i + 1:]:
+                desenho.line((x1, y1, x2, y2), fill=(42, 211, 190, 95), width=4)
+        for x, y in pontos:
+            desenho.ellipse((x-22, y-22, x+22, y+22), fill=(42, 211, 190, 220), outline=(170, 255, 235, 220), width=3)
+        desenho.ellipse((895, 260, 985, 350), outline=(95, 170, 255, 210), width=5)
+    elif simbolo == "PYTHON":
+        desenho.rounded_rectangle((790, 165, 1100, 445), radius=28, outline=(42, 211, 190, 220), width=6, fill=(15, 60, 85, 70))
+        desenho.text((835, 220), "{ }", font=_carregar_fonte(105), fill=(110, 235, 215, 245))
+        desenho.line((835, 375, 1035, 375), fill=(95, 170, 255, 210), width=7)
+        desenho.line((835, 410, 980, 410), fill=(95, 170, 255, 160), width=7)
+    elif simbolo == "CAREER":
+        desenho.line((825, 440, 825, 190), fill=(42, 211, 190, 230), width=8)
+        desenho.line((825, 440, 1085, 440), fill=(42, 211, 190, 230), width=8)
+        for y in (390, 330, 270, 210):
+            desenho.line((825, y, 1020, y), fill=(95, 170, 255, 190), width=7)
+        desenho.line((1010, 250, 1080, 180), fill=(42, 211, 190, 240), width=9)
+        desenho.polygon([(1080, 180), (1045, 190), (1070, 215)], fill=(42, 211, 190, 240))
+    elif simbolo == "RETRO":
+        desenho.rounded_rectangle((770, 160, 1110, 435), radius=35, outline=(42, 211, 190, 230), width=8, fill=(10, 28, 52, 255))
+        desenho.rounded_rectangle((805, 190, 1075, 385), radius=12, outline=(95, 170, 255, 210), width=5)
+        for x, y in ((850, 235), (900, 270), (950, 235), (1000, 300), (875, 335), (1020, 235)):
+            desenho.rectangle((x, y, x+18, y+18), fill=(42, 211, 190, 220))
+        desenho.line((940, 435, 940, 475), fill=(42, 211, 190, 220), width=8)
+        desenho.line((860, 475, 1020, 475), fill=(42, 211, 190, 220), width=8)
+    elif simbolo == "EMAIL":
+        desenho.rounded_rectangle((780, 205, 1100, 420), radius=25, outline=(42, 211, 190, 230), width=7, fill=(18, 75, 100, 65))
+        desenho.line((790, 220, 940, 335, 1090, 220), fill=(105, 230, 210, 240), width=9)
+        desenho.line((790, 405, 900, 315), fill=(95, 170, 255, 180), width=6)
+        desenho.line((1090, 405, 980, 315), fill=(95, 170, 255, 180), width=6)
+    elif simbolo == "MEMORY":
+        desenho.rounded_rectangle((855, 205, 1040, 390), radius=22, outline=(42, 211, 190, 230), width=8, fill=(18, 75, 100, 100))
+        desenho.text((895, 255), "RAM", font=_carregar_fonte(45), fill=(130, 240, 220, 255))
+        for x in range(870, 1030, 35):
+            desenho.line((x, 175, x, 205), fill=(95, 170, 255, 220), width=7)
+            desenho.line((x, 390, x, 420), fill=(95, 170, 255, 220), width=7)
+        for y in range(220, 380, 35):
+            desenho.line((825, y, 855, y), fill=(95, 170, 255, 220), width=7)
+            desenho.line((1040, y, 1070, y), fill=(95, 170, 255, 220), width=7)
+    elif simbolo == "HEALTH":
+        desenho.ellipse((805, 150, 1085, 430), outline=(42, 211, 190, 130), width=6)
+        desenho.ellipse((850, 195, 1040, 385), outline=(95, 170, 255, 210), width=5)
+        desenho.rounded_rectangle((915, 235, 975, 350), radius=28, outline=(130, 240, 220, 240), width=5)
+        desenho.ellipse((920, 195, 970, 245), outline=(130, 240, 220, 240), width=5)
+        desenho.line((945, 265, 945, 330), fill=(42, 211, 190, 230), width=7)
+    elif simbolo == "GOVERNANCE":
+        desenho.line((945, 170, 945, 435), fill=(42, 211, 190, 220), width=8)
+        desenho.line((830, 240, 1060, 240), fill=(42, 211, 190, 220), width=8)
+        desenho.line((945, 435, 865, 465), fill=(95, 170, 255, 200), width=8)
+        desenho.line((945, 435, 1025, 465), fill=(95, 170, 255, 200), width=8)
+        for x in (850, 1040):
+            desenho.line((x, 240, x-35, 350), fill=(95, 170, 255, 210), width=5)
+            desenho.line((x, 240, x+35, 350), fill=(95, 170, 255, 210), width=5)
+            desenho.arc((x-55, 320, x+55, 385), 0, 180, fill=(130, 240, 220, 230), width=6)
+    elif simbolo == "CODEHOST":
+        pontos = [(820, 210), (1055, 210), (940, 335), (820, 455), (1055, 455)]
+        for a, b in ((0, 2), (1, 2), (2, 3), (2, 4)):
+            desenho.line((*pontos[a], *pontos[b]), fill=(42, 211, 190, 210), width=8)
+        for x, y in pontos:
+            desenho.ellipse((x-24, y-24, x+24, y+24), fill=(95, 170, 255, 235), outline=(170, 255, 235, 230), width=4)
+    elif simbolo == "MATH":
+        desenho.rounded_rectangle((790, 155, 1090, 450), radius=20, outline=(42, 211, 190, 180), width=5, fill=(18, 75, 100, 50))
+        desenho.text((835, 205), "∑  ∀  ∃", font=_carregar_fonte(42), fill=(130, 240, 220, 255))
+        desenho.text((840, 295), "x² + y²", font=_carregar_fonte(38), fill=(95, 170, 255, 235))
+        desenho.line((835, 370, 1045, 370), fill=(42, 211, 190, 210), width=5)
+        desenho.ellipse((1015, 390, 1065, 440), outline=(130, 240, 220, 230), width=5)
+    elif simbolo == "RESEARCH":
+        desenho.rounded_rectangle((805, 155, 1030, 455), radius=15, outline=(42, 211, 190, 210), width=6, fill=(18, 75, 100, 70))
+        for y in (225, 275, 325, 375):
+            desenho.line((845, y, 980, y), fill=(95, 170, 255, 180), width=7)
+        desenho.line((845, 275, 930, 275), fill=(255, 150, 120, 230), width=8)
+        desenho.ellipse((970, 330, 1100, 460), outline=(130, 240, 220, 245), width=9)
+        desenho.line((1070, 430, 1120, 480), fill=(130, 240, 220, 245), width=12)
+    elif simbolo == "DATABASE":
         for nivel in range(3):
             top = 185 + nivel * 70
             desenho.ellipse((790, top, 1080, top + 58), outline=(42, 211, 190, 210), width=5)
             desenho.arc((790, top, 1080, top + 105), 0, 180, fill=(42, 211, 190, 190), width=5)
             desenho.line((790, top + 29, 790, top + 78), fill=(42, 211, 190, 180), width=5)
             desenho.line((1080, top + 29, 1080, top + 78), fill=(42, 211, 190, 180), width=5)
-    elif any(p in assunto for p in ("segurança", "ciber", "cyber", "proteção", "vulnerabilidade")):
-        simbolo = "SECURITY"
+    elif simbolo == "SECURITY":
         desenho.polygon([(935, 125), (1080, 185), (1060, 370), (935, 465), (810, 370), (790, 185)], outline=(42, 211, 190, 220), fill=(20, 100, 125, 55))
         desenho.line([(865, 290), (920, 345), (1015, 235)], fill=(105, 235, 200, 240), width=18)
-    elif any(p in assunto for p in ("rede", "network", "internet", "tcp", "dns")):
-        simbolo = "NETWORK"
+    elif simbolo == "NETWORK":
         pontos = [(935, 155), (810, 260), (1060, 260), (850, 420), (1020, 420), (935, 315)]
-        for i, p in enumerate(pontos):
-            for q in pontos[i + 1:]:
-                desenho.line((*p, *q), fill=(42, 211, 190, 90), width=4)
+        for i, ponto in enumerate(pontos):
+            for outro in pontos[i + 1:]:
+                desenho.line((*ponto, *outro), fill=(42, 211, 190, 90), width=4)
         for x, y in pontos:
             desenho.ellipse((x - 18, y - 18, x + 18, y + 18), fill=(42, 211, 190, 220))
-    elif any(p in assunto for p in ("cloud", "nuvem", "kubernetes", "docker", "devops")):
-        simbolo = "CLOUD"
+    elif simbolo == "CLOUD":
         desenho.ellipse((805, 230, 970, 390), fill=(28, 150, 175, 85), outline=(42, 211, 190, 220), width=5)
         desenho.ellipse((900, 175, 1065, 390), fill=(28, 150, 175, 85), outline=(42, 211, 190, 220), width=5)
         desenho.rounded_rectangle((780, 300, 1090, 410), radius=55, fill=(28, 150, 175, 85), outline=(42, 211, 190, 220), width=5)
     else:
-        simbolo = "TECH"
         desenho.ellipse((800, 145, 1080, 425), outline=(42, 211, 190, 170), width=5)
         desenho.ellipse((850, 195, 1030, 375), outline=(85, 160, 230, 160), width=4)
         desenho.arc((820, 165, 1060, 405), 20, 300, fill=(42, 211, 190, 220), width=8)
@@ -159,7 +256,6 @@ def _gerar_capa_local(titulo: str, tema: str, categoria: str) -> bytes:
     output = io.BytesIO()
     imagem.save(output, format="JPEG", quality=90, optimize=True, progressive=True)
     return output.getvalue()
-
 
 def _validar_adequacao_tematica_local(titulo: str, tema: str, categoria: str) -> dict[str, Any]:
     """Valida localmente os metadados usados para compor a capa."""
