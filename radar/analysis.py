@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urlparse
 
 from radar.models import RadarSignal, TrendEvaluation
 from radar.evidence import dominio_registravel
