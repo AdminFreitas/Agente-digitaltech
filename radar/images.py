@@ -23,6 +23,8 @@ OPENVERSE_CLIENT_ID = os.getenv("OPENVERSE_CLIENT_ID", "").strip()
 OPENVERSE_CLIENT_SECRET = os.getenv("OPENVERSE_CLIENT_SECRET", "").strip()
 _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
+_OPENVERSE_COOLDOWN_UNTIL = 0.0
+_OPENVERSE_COOLDOWN_REASON = ""
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",

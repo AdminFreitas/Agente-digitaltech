@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import patch
+
+import radar.images as images
 
 from radar.images import (
     RadarImageError, _consultar_openverse, _corresponde_ao_item, _tokens,
@@ -7,6 +10,10 @@ from radar.images import (
 
 
 class RadarImagesTests(unittest.TestCase):
+    def setUp(self):
+        images._OPENVERSE_COOLDOWN_UNTIL = 0.0
+        images._OPENVERSE_COOLDOWN_REASON = ""
+
     def test_accepts_only_image_metadata_matching_the_exact_product(self):
         def fake_get(url, **kwargs):
             class Response:
@@ -238,7 +245,7 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
 
-        self.assertEqual(len(chamadas), 4)
+        self.assertEqual(len(chamadas), 2)
         for _, kwargs in chamadas:
             self.assertIn(
                 "digitaltech.digital/contato",
