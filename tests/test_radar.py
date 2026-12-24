@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 from agents import revisor
-from pipeline.gerar_radar import executar_radar
+from pipeline.gerar_radar import _extrair_evidencia_github, executar_radar
 from radar.images import RadarImageError
 from radar.models import RadarSignal
 from radar.analysis import avaliar_tendencia
@@ -124,9 +124,7 @@ class RadarTests(unittest.TestCase):
         ]
 
         with patch("pipeline.gerar_radar.requests.get", side_effect=respostas) as request:
-            evidencia = __import__(
-                "pipeline.gerar_radar", fromlist=["_extrair_evidencia_github"]
-            )._extrair_evidencia_github("https://github.com/acme/project")
+            evidencia = _extrair_evidencia_github("https://github.com/acme/project")
 
         self.assertTrue(evidencia["fonte_extraida"])
         self.assertEqual(evidencia["source_role"], "primaria")
