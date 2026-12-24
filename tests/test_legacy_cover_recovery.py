@@ -51,10 +51,19 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
                     self.assertEqual(aberta.size, COVER_SIZE)
                     self.assertEqual(aberta.format, "JPEG")
 
+    def test_allowlist_excludes_records_with_unresolved_editorial_errors(self):
+        from scripts.recuperar_capas_legadas import APPROVED
+
+        self.assertEqual(len(APPROVED["artigos"]), 3)
+        self.assertEqual(len(APPROVED["noticias"]), 7)
+        self.assertNotIn(31, APPROVED["noticias"])
+        self.assertNotIn(382, APPROVED["noticias"])
+
     def test_rejects_malformed_json_content_before_image_generation(self):
         with self.assertRaisesRegex(ValueError, "JSON/frontmatter bruto"):
             _validar_texto("artigos", {
                 "id": 7,
+                "slug": "como-funciona-o-cache-do-navegador",
                 "titulo": "Como funciona o cache do navegador",
                 "conteudo_md": '{"titulo":"conteúdo em JSON"}',
                 "resumo": "Resumo",
@@ -64,6 +73,7 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "domínio não confere"):
             _validar_texto("noticias", {
                 "id": 34,
+                "slug": "neko-health-startup-de-escaneamento-corporal-de-daniel-ek-abre-escritorio-nos-eu",
                 "titulo": "Neko Health abre escritório nos EUA",
                 "conteudo_md": "Conteúdo editorial " * 20,
                 "resumo": "Resumo",
@@ -73,6 +83,7 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
     def test_accepts_news_with_audited_primary_editorial_source(self):
         registro = {
             "id": 36,
+            "slug": "cursor-lanca-plataforma-de-hospedagem-de-codigo-para-concorrer-com-o-github",
             "titulo": "Cursor lança hospedagem de código para competir com GitHub",
             "conteudo_md": "Conteúdo editorial " * 20,
             "resumo": "Resumo",
