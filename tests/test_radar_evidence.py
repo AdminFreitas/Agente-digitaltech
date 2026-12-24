@@ -7,6 +7,7 @@ from radar.evidence import (
     compactar_evidencias_para_prompt,
     dominio_registravel,
     selecionar_sinais_para_pesquisa,
+    _mapa_grupos_proprietarios,
 )
 
 
@@ -74,6 +75,25 @@ class RadarEvidenceTests(unittest.TestCase):
         resultado = avaliar_fontes_independentes(fontes)
         self.assertTrue(resultado["aprovada"], resultado)
         self.assertEqual(resultado["total_dominios"], 2)
+
+    def test_domains_owned_by_same_group_do_not_count_as_independent(self):
+        fontes = [
+            evidencia("https://yahoo.com/technology", "rss", source_role="primary"),
+            evidencia("https://techcrunch.com/story", "rss", source_role="independent"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn(
+            "fontes_compartilham_dominio_ou_grupo_proprietario",
+            resultado["problemas"],
+        )
+
+    def test_default_owner_groups_include_github_google_and_publisher_groups(self):
+        grupos = _mapa_grupos_proprietarios()
+        self.assertEqual(grupos["github.com"], "github")
+        self.assertEqual(grupos["github.blog"], "github")
+        self.assertEqual(grupos["projectzero.google"], "google")
+        self.assertEqual(grupos["techcrunch.com"], "yahoo")
 
     def test_rss_sem_papel_explicito_nao_e_promovido_a_independente(self):
         fontes = [
