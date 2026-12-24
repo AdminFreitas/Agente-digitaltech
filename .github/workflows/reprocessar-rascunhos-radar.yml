@@ -1,0 +1,52 @@
+name: Reprocessar rascunhos do Radar Tech
+
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "IDs de radar_updates a reprocessar"
+        required: true
+        default: "2,4,5,6,8"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digitaltech-radar-draft-reprocessing
+  cancel-in-progress: false
+
+jobs:
+  reprocessar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: "openai/gpt-oss-120b"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: "gemini-3.6-flash"
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      FALLBACK_ORDER: "groq,openrouter,gemini"
+      RADAR_TIMEZONE: "America/Sao_Paulo"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Reprocessar somente os IDs solicitados
+        env:
+          RADAR_DRAFT_IDS: ${{ inputs.ids }}
+        run: |
+          set -euo pipefail
+          python scripts/reprocessar_rascunhos_radar.py --ids "$RADAR_DRAFT_IDS"
