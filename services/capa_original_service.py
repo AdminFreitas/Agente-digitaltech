@@ -87,17 +87,17 @@ def _classificar_assunto_visual(assunto: str) -> str:
     """Classifica o tema editorial para produzir uma ilustração específica, não genérica."""
     texto = str(assunto or "").lower()
     regras = (
-        ("AI", ("modelo de linguagem", "llm", "inteligência artificial", "inteligencia artificial", "generativa", "gpt")),
-        ("PYTHON", ("python", "asyncio", "taskgroup", "programação assíncrona", "back-end python")),
-        ("CAREER", ("júnior", "junior", "carreira", "desenvolvedor", "habilidades profissionais")),
+        ("RESEARCH", ("torrentfreak", "z-library", "citação", "citacao", "bibliografia", "referência inexistente")),
+        ("CODEHOST", ("cursor", "github", "hospedagem de código", "repositório", "repositorio")),
+        ("MATH", ("palomar", "lean", "matemática", "matematica", "prova formal", "formalização")),
         ("RETRO", ("commodore", "c64", "agi-64", "sierra", "jogos clássicos", "retro")),
         ("EMAIL", ("gmail", "email", "e-mail", "correio eletrônico")),
         ("MEMORY", ("micron", "sk hynix", "memória ram", "memoria ram", "dram", "hbm", "semicondutor")),
         ("HEALTH", ("neko health", "escaneamento corporal", "body scan", "biometria")),
         ("GOVERNANCE", ("doj", "antitruste", "andreessen", "conselhos", "governança", "governanca")),
-        ("CODEHOST", ("cursor", "github", "hospedagem de código", "repositório", "repositorio")),
-        ("MATH", ("palomar", "lean", "matemática", "matematica", "prova formal", "formalização")),
-        ("RESEARCH", ("torrentfreak", "z-library", "citação", "citacao", "bibliografia", "referência inexistente")),
+        ("AI", ("modelo de linguagem", "llm", "inteligência artificial", "inteligencia artificial", "generativa", "gpt")),
+        ("PYTHON", ("python", "asyncio", "taskgroup", "programação assíncrona", "back-end python")),
+        ("CAREER", ("júnior", "junior", "carreira", "desenvolvedor", "habilidades profissionais")),
         ("DATABASE", ("banco", "dados", "sql", "database", "postgresql")),
         ("SECURITY", ("segurança", "ciber", "cyber", "proteção", "vulnerabilidade", "senha")),
         ("NETWORK", ("rede", "network", "internet", "tcp", "dns")),
