@@ -839,12 +839,14 @@ def buscar_imagem_item(
                     })
                     print("[Radar Images] URL Openverse inacessível ou formato inválido.", flush=True)
                     continue
+                imagem["imagem_diagnosticos_alternativas"] = list(diagnosticos[:40])
                 return imagem
             if melhor is None or pontuacao > melhor[0]:
                 melhor = (pontuacao, imagem)
 
     if melhor is not None:
         if not validar_url or _validar_url_imagem(melhor[1]["imagem_url"]):
+            melhor[1]["imagem_diagnosticos_alternativas"] = list(diagnosticos[:40])
             return melhor[1]
         _adicionar_diagnostico(diagnosticos, {
             "fonte": "Openverse", "resultado": "reprovada",
@@ -859,6 +861,7 @@ def buscar_imagem_item(
     )
     if commons is not None:
         if not validar_url or _validar_url_imagem(commons["imagem_url"]):
+            commons["imagem_diagnosticos_alternativas"] = list(diagnosticos[:40])
             return commons
         _adicionar_diagnostico(diagnosticos, {
             "fonte": "Wikimedia Commons", "resultado": "reprovada",
@@ -876,6 +879,7 @@ def buscar_imagem_item(
         diagnosticos=diagnosticos,
     )
     if pexels is not None:
+        pexels["imagem_diagnosticos_alternativas"] = list(diagnosticos[:40])
         return pexels
     if erro_servico is not None:
         raise RadarImageError(
