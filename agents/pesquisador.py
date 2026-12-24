@@ -38,6 +38,7 @@ from typing import Any
 
 import requests
 
+from radar.evidence import compactar_evidencias_para_prompt
 from services.llm_service import gerar_texto, gerar_texto_com_metadados, gerar_json_com_metadados
 from services.source_extractor import extrair_conteudo_fonte
 from services.source_reliability import classificar_confiabilidade, dominio_registravel
@@ -413,8 +414,9 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
         ).to_dict()
 
     # 2. O briefing só é solicitado depois de as evidências estarem prontas.
+    evidencias_prompt = compactar_evidencias_para_prompt(evidencias, tema)
     prompt = (
-        _montar_prompt_briefing_com_evidencias(tema, categoria, evidencias)
+        _montar_prompt_briefing_com_evidencias(tema, categoria, evidencias_prompt)
         + "\n\nA saída deve ser enviada pela chamada da ferramenta estruturada "
         + "registrar_briefing_investigativo. Não escreva JSON, Markdown ou explicações "
         + "no texto da resposta. Use somente as evidências fornecidas."
