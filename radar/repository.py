@@ -139,6 +139,7 @@ class RadarRepository:
             "indicadores": json.dumps(update.indicadores, ensure_ascii=False),
             "limitacoes": json.dumps(update.limitacoes, ensure_ascii=False),
             "verificacao_factual": json.dumps(update.verificacao_factual, ensure_ascii=False),
+            "status": update.status,
         }
         row = self.db.execute(text("""
             UPDATE radar_updates
@@ -155,7 +156,8 @@ class RadarRepository:
                 periodo_analisado = CAST(:periodo_analisado AS JSONB),
                 indicadores = CAST(:indicadores AS JSONB),
                 limitacoes = CAST(:limitacoes AS JSONB),
-                verificacao_factual = CAST(:verificacao_factual AS JSONB)
+                verificacao_factual = CAST(:verificacao_factual AS JSONB),
+                status = :status
             WHERE id = :id AND status = 'rascunho'
             RETURNING id
         """), params).first()
