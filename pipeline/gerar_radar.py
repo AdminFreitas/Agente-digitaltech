@@ -132,6 +132,7 @@ def executar_radar(
                 })
 
             itens_visuais = artigo.get("itens_visuais") or []
+            diagnosticos_imagens: list[dict[str, Any]] = []
             if not itens_visuais:
                 imagens = []
                 resultado["atualizacoes_sem_imagem"] += 1
@@ -147,6 +148,7 @@ def executar_radar(
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
                     imagens = []
+                    diagnosticos_imagens = list(getattr(exc, "diagnosticos", []) or [])
                     resultado["atualizacoes_sem_imagem"] += 1
                     resultado.setdefault("avisos_imagens", []).append({
                         "topico": topic,
@@ -174,6 +176,7 @@ def executar_radar(
                 "imagem_altura": imagem.get("imagem_altura"),
                 "imagem_validacao_status": imagem.get("imagem_validacao_status", "aprovada"),
                 "imagem_validacao_motivo": imagem.get("imagem_validacao_motivo"),
+                "imagem_diagnosticos_alternativas": imagem.get("imagem_diagnosticos_alternativas") or [],
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
@@ -193,6 +196,7 @@ def executar_radar(
                     "aprovada": False,
                     "estado_visual": "reprovado",
                     "erro_visual": motivo_visual,
+                    "diagnosticos_imagens": diagnosticos_imagens,
                     "itens_visuais_tentados": artigo.get("itens_visuais") or [],
                     "publicacao_bloqueada": True,
                 }
