@@ -20,7 +20,10 @@ def _briefing_valido():
         "entidades": ["NIST"],
         "termos_relacionados": ["OSINT", "superfície de ataque"],
         "fontes_sugeridas": [],
-        "links_oficiais": [],
+        "links_oficiais": [
+            {"nome": "NIST", "url": "https://www.nist.gov/example"},
+            {"nome": "URL inventada", "url": "https://example.com/nao-evidenciada"},
+        ],
         "ferramentas": [],
         "riscos_verificacao": ["Resultados públicos podem estar desatualizados."],
         "oportunidades_imagem": [],
@@ -51,6 +54,10 @@ class PesquisaBriefingEstruturadoTests(unittest.TestCase):
         self.assertEqual(resultado["estado_pesquisa"], "ok")
         self.assertEqual(resultado["pergunta_principal"], _briefing_valido()["pergunta_principal"])
         self.assertEqual(resultado["evidencias"], self.evidencias)
+        self.assertEqual(
+            resultado["links_oficiais"],
+            [{"nome": "NIST", "url": "https://www.nist.gov/example"}],
+        )
         gerar_json.assert_called_once()
         self.assertEqual(
             gerar_json.call_args.kwargs["nome_funcao"],
