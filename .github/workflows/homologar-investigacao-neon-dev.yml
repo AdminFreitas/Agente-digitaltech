@@ -49,13 +49,20 @@ jobs:
 
           url = urlsplit(os.environ["DATABASE_URL"])
           expected_host = os.environ["EXPECTED_NEON_HOST"].lower()
+          # O Neon oferece endpoint direto e pooler com o mesmo identificador
+          # de endpoint. Ambos pertencem à mesma branch; nenhum outro host é aceito.
+          expected_hosts = {
+              expected_host,
+              expected_host.replace(".sa-east-1.", "-pooler.sa-east-1."),
+          }
           actual_host = (url.hostname or "").lower()
-          if actual_host != expected_host:
+          if actual_host not in expected_hosts:
               raise SystemExit(
                   "Destino recusado: NEON_DEV_DATABASE_URL não aponta para "
-                  "security-hardening-dev. Nenhuma conexão foi aberta."
+                  "o endpoint direto ou pooler de security-hardening-dev. "
+                  "Nenhuma conexão foi aberta."
               )
-          print("Destino de desenvolvimento confirmado pelo host Neon.")
+          print("Destino de desenvolvimento confirmado pelo endpoint Neon (direto ou pooler).")
           PY
 
       - name: Instalar dependências do agente e dos testes
