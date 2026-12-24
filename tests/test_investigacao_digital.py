@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import MagicMock
+
+from repositories.artigo_repository import ArtigoRepository
 
 from pipeline.gerar_investigacoes import (
     classificar_confiabilidade,
@@ -69,6 +72,54 @@ class InvestigacaoDigitalTests(unittest.TestCase):
 
     def test_classifica_subcategoria_com_sinal_especifico(self):
         self.assertEqual(inferir_subcategoria("Análise de ransomware e botnet no submundo digital."), "submundo-digital")
+
+
+
+class ArtigoPublicationImageGuardTests(unittest.TestCase):
+    def test_criar_bloqueia_status_publicado_sem_capa(self):
+        db = MagicMock()
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.criar(
+                slug="artigo-sem-capa",
+                titulo="Artigo sem capa",
+                categoria_id=1,
+                resumo="Resumo",
+                conteudo_markdown="Conteúdo",
+                status="publicado",
+            )
+        db.execute.assert_not_called()
+
+    def test_publicar_bloqueia_artigo_sem_capa(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (None,)
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.publicar(123)
+        self.assertEqual(db.execute.call_count, 1)
+        db.commit.assert_not_called()
+
+    def test_atualizar_bloqueia_transicao_para_publicado_sem_capa(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (None,)
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.atualizar(123, {"status": "publicado"})
+        self.assertEqual(db.execute.call_count, 1)
+        db.commit.assert_not_called()
+
+    def test_atualizar_permite_publicacao_com_capa(self):
+        db = MagicMock()
+        repo = ArtigoRepository(db)
+        repo.atualizar(
+            123,
+            {
+                "status": "publicado",
+                "imagem_url": "https://digitaltech.digital/imagens/capa.jpg",
+            },
+        )
+        db.execute.assert_called_once()
+        db.commit.assert_called_once()
 
 
 if __name__ == "__main__":
