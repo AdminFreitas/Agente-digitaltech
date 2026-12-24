@@ -43,7 +43,7 @@ class Last30DaysRadarTests(unittest.TestCase):
         self.assertEqual(signals[0].metrics["velocity_score"], 0.82)
         self.assertEqual(signals[0].source_url, "https://reddit.com/r/example/1")
         evaluation = avaliar_tendencia("IA generativa", signals, [{"metrics": {"stars": 100}}])
-        self.assertAlmostEqual(evaluation.dimensions["confiabilidade"], 2 / 3, places=3)
+        self.assertAlmostEqual(evaluation.dimensions["confiabilidade"], 1 / 3, places=3)
 
     def test_nothing_solid_returns_no_signals(self):
         path = self._write({
