@@ -366,14 +366,17 @@ def _metadados_licenca_autor(html: str, url_final: str) -> tuple[str | None, str
         percorrer(estruturado)
 
     for candidato in candidatos_licenca:
-        url_licenca = urljoin(url_final, str(candidato or "").strip())
+        url_licenca = str(candidato or "").strip()
         try:
             parsed = urlsplit(url_licenca)
         except ValueError:
             continue
-        if parsed.scheme.lower() != "https" or not parsed.hostname:
+        if (
+            parsed.scheme.lower() != "https"
+            or parsed.hostname not in {"creativecommons.org", "www.creativecommons.org"}
+        ):
             continue
-        licenca = _normalizar_licenca_cc(url_licenca) or _normalizar_licenca_cc(str(candidato))
+        licenca = _normalizar_licenca_cc(url_licenca)
         if licenca:
             return licenca, url_licenca, str(autor).strip() if autor else None
     return None, None, str(autor).strip() if autor else None
