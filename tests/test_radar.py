@@ -166,7 +166,7 @@ class RadarTests(unittest.TestCase):
         }
         evidencias = [
             {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Evidence one with enough extracted technical detail to validate the source independently."},
-            {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Evidence two with enough independent editorial context to validate the source."},
+            {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Evidence two with enough independent editorial context to validate the source thoroughly."},
         ]
         revisado = {
             "titulo": generated["titulo"],
