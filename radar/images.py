@@ -138,12 +138,15 @@ def _https_publica(value: Any) -> str | None:
     return value.strip()
 
 
-def _licenca_commons(value: Any) -> str | None:
+def _licenca_commons(value: Any, url: str | None = None) -> str | None:
     texto = _normalizar_texto(str(value or ""))
+    url_normalizada = _normalizar_texto(str(url or ""))
     if "noncommercial" in texto or "-nc" in texto:
         return None
-    if "cc0" in texto or "public domain" in texto or texto in {"pdm", "pd"}:
-        return "cc0" if "cc0" in texto else "pdm"
+    if "/publicdomain/zero/" in url_normalizada or "cc0" in texto:
+        return "cc0"
+    if "/publicdomain/mark/" in url_normalizada or "public domain" in texto or texto in {"pdm", "pd"}:
+        return "pdm"
     if "by-sa" in texto or "attribution share alike" in texto:
         return "by-sa"
     if "by-nd" in texto or "attribution no derivatives" in texto:
@@ -230,8 +233,10 @@ def _imagem_commons_de_paginas(
                 "titulo": titulo, "descricao": descricao[:180], "url": url_candidata,
             })
             continue
-        licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
         licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
+        licenca = _licenca_commons(
+            (metadata.get("LicenseShortName") or {}).get("value"), licenca_url
+        )
         if (
             licenca not in LICENCAS_PERMITIDAS
             or not _licenca_cc_url_verificavel(licenca_url, licenca)
