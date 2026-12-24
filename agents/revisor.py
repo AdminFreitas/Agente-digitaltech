@@ -47,7 +47,7 @@ _SCHEMA_VERIFICACAO_FACTUAL = {
 
 
 def _gerar_resposta_verificacao(prompt: str) -> str:
-    """Prefere tool calling com schema; mantém fallback textual estritamente validado."""
+    """Usa tool calling estruturado quando OpenRouter está configurado; sem chave, usa parser textual validado."""
     if OPENROUTER_KEY:
         resultado = gerar_json_com_metadados(
             prompt=prompt,
