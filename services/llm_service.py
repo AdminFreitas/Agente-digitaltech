@@ -930,7 +930,10 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         segundos = 5 * 60
     if segundos:
         _PROVEDOR_COOLDOWNS[nome_normalizado] = time.monotonic() + segundos
-        _persistir_cooldown_provedor(nome_normalizado, segundos, estado, erro)
+        # Ollama é efêmero no runner: cada workflow recria o serviço local.
+        # Seu cooldown vale apenas para a execução atual, não para a próxima.
+        if nome_normalizado not in {"ollama", "ollama local"}:
+            _persistir_cooldown_provedor(nome_normalizado, segundos, estado, erro)
         print(f"[LLM] Provedor {nome} em cooldown por {segundos}s após falha de cota/serviço.")
 
 
