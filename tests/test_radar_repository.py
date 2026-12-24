@@ -56,7 +56,7 @@ class RadarRepositoryTests(unittest.TestCase):
 
         self.assertEqual(result, 42)
         self.assertEqual(db.params["id"], 42)
-        self.assertIn("WHERE id = :id AND status = 'rascunho'", db.statement)
+        self.assertIn("WHERE id = :id AND status IN ('rascunho', 'erro_verificacao', 'rejeitado')", db.statement)
         self.assertIn("status = :status", db.statement)
         self.assertEqual(db.params["status"], "rascunho")
 
