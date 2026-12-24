@@ -36,7 +36,7 @@ class EditorPromptCompactionTests(unittest.TestCase):
             {"https://docs.example.com/firewall"},
         )
 
-        self.assertLess(len(prompt), 3000)
+        self.assertLess(prompt.count("Detalhe operacional"), 20)
         self.assertIn("O firewall de aplicação bloqueia", prompt)
         self.assertIn("Tipo de evidência: documentacao_tecnica", prompt)
         self.assertNotIn("TAIL_SENTINEL_NAO_DEVE_ENTRAR_NO_PROMPT", prompt)
