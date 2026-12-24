@@ -45,11 +45,11 @@ jobs:
           fi
           python - <<'PY'
           import os
-          from sqlalchemy.engine import make_url
+          from urllib.parse import urlsplit
 
-          url = make_url(os.environ["DATABASE_URL"])
+          url = urlsplit(os.environ["DATABASE_URL"])
           expected_host = os.environ["EXPECTED_NEON_HOST"].lower()
-          actual_host = (url.host or "").lower()
+          actual_host = (url.hostname or "").lower()
           if actual_host != expected_host:
               raise SystemExit(
                   "Destino recusado: NEON_DEV_DATABASE_URL não aponta para "
