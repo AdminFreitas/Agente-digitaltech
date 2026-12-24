@@ -40,7 +40,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
                             },
                         }],
                     }
-                }})
+                }}})
             raise AssertionError(url)
 
         with patch.object(images, "OPENVERSE_CLIENT_ID", ""), patch.object(

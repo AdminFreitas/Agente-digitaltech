@@ -617,7 +617,7 @@ def _erro_transitorio(erro: Exception) -> bool:
     # TPM/RPM: avançar para outro provedor, sem repetir chamada que consome cota.
     if "429" in mensagem and any(token in mensagem for token in (
         "tokens per minute", "tokens-per-minute", " tpm",
-        "requests per minute", "rate limit", "rate_limit",
+        "requests per minute", "requests-per-minute", " rpm",
     )):
         return False
     marcadores = (

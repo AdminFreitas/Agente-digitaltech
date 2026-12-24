@@ -151,6 +151,9 @@ def _buscar_imagem_commons(
             if not info_list or not isinstance(info_list[0], dict):
                 continue
             info = info_list[0]
+            largura, altura = int(info.get("width") or 0), int(info.get("height") or 0)
+            if min(largura, altura) < 320:
+                continue
             mime = str(info.get("mime") or "").lower()
             if mime and not mime.startswith("image/"):
                 continue

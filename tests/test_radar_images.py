@@ -185,6 +185,8 @@ class RadarImagesTests(unittest.TestCase):
                                     "imageinfo": [{
                                         "thumburl": "https://thumb.wikimedia.org/example.jpg",
                                         "mime": "image/svg+xml",
+                                        "width": 1200,
+                                        "height": 800,
                                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi5.jpg",
                                         "extmetadata": {
                                             "ImageDescription": {"value": "Raspberry Pi5 8GB"},
