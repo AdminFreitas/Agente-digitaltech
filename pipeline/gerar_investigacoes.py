@@ -290,3 +290,46 @@ def gerar_e_processar_investigacao(
         "corroboracao": corroboracao,
         "publicacao": resultado if resultado.get("status") == "publicado" else None,
     }
+
+def selecionar_subcategoria_rotativa(dia_semana: int) -> str:
+    """Distribui as cinco editorias em rotação determinística de segunda a sexta."""
+    if not isinstance(dia_semana, int):
+        raise TypeError("dia_semana_deve_ser_inteiro")
+    slugs = tuple(SUBCATEGORIAS)
+    return slugs[dia_semana % len(slugs)]
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Gera e publica uma pauta de Investigação Digital com validação editorial."
+    )
+    parser.add_argument("--subcategoria", choices=tuple(SUBCATEGORIAS))
+    parser.add_argument("--tema", help="Tema específico; se omitido, o pesquisador sugere uma pauta.")
+    parser.add_argument(
+        "--publicar",
+        action="store_true",
+        help="Publica somente após todas as validações factuais, editoriais e de imagem.",
+    )
+    args = parser.parse_args()
+
+    subcategoria_slug = args.subcategoria or selecionar_subcategoria_rotativa(
+        datetime.now(timezone.utc).weekday()
+    )
+    if args.tema:
+        tema = args.tema.strip()
+    else:
+        with _sessao_curta() as db:
+            temas_recentes = ArtigoRepository(db).listar_titulos_recentes(limite=150)
+        tema = pesquisador.sugerir_tema(
+            f"Investigação Digital — {SUBCATEGORIAS[subcategoria_slug]}",
+            temas_recentes=temas_recentes,
+        )
+
+    resultado = gerar_e_processar_investigacao(
+        tema=tema,
+        subcategoria_slug=subcategoria_slug,
+        publicar_imediatamente=args.publicar,
+    )
+    print(resultado, flush=True)
