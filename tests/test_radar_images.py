@@ -477,6 +477,68 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(images._OPENVERSE_OAUTH_COOLDOWN_UNTIL, 3700.0)
 
 
+    def test_rejected_openverse_candidate_keeps_license_reason_in_diagnostics(self):
+        candidato = {
+            "url": "https://images.example.org/nestjs.jpg",
+            "title": "NestJS logo",
+            "alt": "NestJS framework logo",
+            "license": "by-nc",
+            "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+            "width": 1200,
+            "height": 800,
+        }
+        with patch.object(images, "_consultar_openverse", return_value=[candidato]), patch.object(
+            images, "_buscar_imagem_commons", return_value=None
+        ), patch.object(images, "_buscar_imagem_pexels", return_value=None):
+            with self.assertRaises(images.RadarImageError) as contexto:
+                images.buscar_imagem_item(
+                    "NestJS", "NestJS framework logo", validar_url=False
+                )
+
+        self.assertTrue(contexto.exception.diagnosticos)
+        self.assertTrue(any(
+            item.get("fonte") == "Openverse"
+            and item.get("motivo") == "licenca_ausente_nao_permitida_ou_url_nao_verificavel"
+            and item.get("licenca") == "by-nc"
+            for item in contexto.exception.diagnosticos
+        ))
+
+    def test_original_source_license_rejection_is_attached_to_accepted_fallback(self):
+        evidencias = [{
+            "source_role": "primary",
+            "source_name": "Projeto oficial",
+            "url": "https://github.com/example/project",
+            "imagem_url": "https://github.com/example/project/social.png",
+            "imagem_licenca": None,
+            "imagem_licenca_url": None,
+            "imagem_alt": "Projeto oficial",
+            "imagem_largura": 1200,
+            "imagem_altura": 800,
+        }]
+        imagem_fallback = {
+            "imagem_url": "https://images.example.org/project.png",
+            "imagem_fonte": "Openverse",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            "imagem_validacao_motivo": "correspondencia_semantica",
+        }
+        with patch.object(images, "_buscar_imagem_original_da_fonte", return_value=None), patch.object(
+            images, "buscar_imagem_item", return_value=imagem_fallback
+        ):
+            resultado = images.buscar_imagens_radar(
+                [{"nome": "Projeto", "consulta": "Projeto software interface screenshot"}],
+                validar_url=False,
+                evidencias_fontes=evidencias,
+            )
+
+        diagnosticos = resultado[0]["imagem_diagnosticos_alternativas"]
+        self.assertTrue(any(
+            item.get("fonte") == "Projeto oficial"
+            and item.get("motivo") == "licenca_ausente_ou_nao_verificavel"
+            for item in diagnosticos
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
 
