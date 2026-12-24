@@ -25,16 +25,28 @@ class ResearchBriefingRecoveryTests(unittest.TestCase):
         self.assertEqual(briefing.pontos_chave, ["ponto verificável"])
 
     def test_briefing_incompleto_gera_uma_nova_tentativa_sem_burlar_validacao(self):
-        incompleto = json.dumps({
+        briefing_valido = {
+            "intencao_busca": "investigativa",
             "pergunta_principal": "Como o recurso funciona?",
             "angulo": "Explicação prática baseada nas fontes",
-            "pontos_chave": [],
-        }, ensure_ascii=False)
-        completo = json.dumps({
-            "pergunta_principal": "Como o recurso funciona?",
-            "angulo": "Explicação prática baseada nas fontes",
-            "pontos_chave": ["A fonte documenta o recurso", "A implementação possui limites"],
-        }, ensure_ascii=False)
+            "publico_alvo": "Profissionais de tecnologia",
+            "nivel_tecnico": "intermediario",
+            "pontos_chave": [
+                "A fonte documenta o recurso",
+                "A implementação possui limites",
+                "A verificação exige contexto adicional",
+            ],
+            "perguntas_secundarias": [],
+            "entidades": [],
+            "termos_relacionados": [],
+            "fontes_sugeridas": [],
+            "links_oficiais": [],
+            "ferramentas": [],
+            "riscos_verificacao": [],
+            "oportunidades_imagem": [],
+            "oportunidades_link": [],
+        }
+        incompleto = {**briefing_valido, "pontos_chave": []}
         evidencias = [{
             "url": "https://example.com/docs",
             "titulo": "Documentação oficial",
@@ -45,17 +57,17 @@ class ResearchBriefingRecoveryTests(unittest.TestCase):
         with patch.object(pesquisador, "_descobrir_e_extrair_fontes", return_value=(evidencias, [])):
             with patch.object(
                 pesquisador,
-                "gerar_texto_com_metadados",
+                "gerar_json_com_metadados",
                 side_effect=[
-                    {"texto": incompleto, "provedor": "groq"},
-                    {"texto": completo, "provedor": "openrouter"},
+                    {"dados": incompleto, "provedor": "OpenRouter"},
+                    {"dados": briefing_valido, "provedor": "OpenRouter"},
                 ],
             ) as gerar:
                 resultado = pesquisador.pesquisar_tema("Recurso técnico", "Tecnologia")
         self.assertEqual(gerar.call_count, 2)
-        self.assertEqual(gerar.call_args_list[1].kwargs["provedores_excluidos"], {"groq"})
+        self.assertIn("pontos_chave", gerar.call_args_list[1].kwargs["prompt"])
         self.assertEqual(resultado["estado_pesquisa"], "ok")
-        self.assertEqual(len(resultado["pontos_chave"]), 2)
+        self.assertEqual(len(resultado["pontos_chave"]), 3)
         self.assertEqual(resultado["evidencias"], evidencias)
 
 
