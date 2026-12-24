@@ -40,6 +40,7 @@ OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 GROK_MODEL         = os.getenv("GROK_MODEL", "grok-4.1-fast")
 GEMINI_MODEL       = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+GEMINI_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "1600")), 2048))
 HUGGINGFACE_MODEL  = os.getenv("HUGGINGFACE_MODEL", "Qwen/Qwen3-8B")
 OPENAI_MODEL       = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 ANTHROPIC_MODEL    = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001")
@@ -204,6 +205,10 @@ def _tentar_gemini(prompt: str) -> str:
         resp = client.models.generate_content(
             model=GEMINI_MODEL,
             contents=prompt,
+            config={
+                "max_output_tokens": GEMINI_MAX_OUTPUT_TOKENS,
+                "temperature": 0.7,
+            },
         )
     if not resp.text:
         raise RuntimeError("Resposta vazia do Gemini")

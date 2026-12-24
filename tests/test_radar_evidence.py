@@ -38,7 +38,7 @@ class RadarEvidenceTests(unittest.TestCase):
             "NestJS AI validação de tokens configuração segura",
         )
 
-        self.assertLessEqual(len(resultado[0]["conteudo_fonte"]), 1800)
+        self.assertLessEqual(len(resultado[0]["conteudo_fonte"]), 700)
         self.assertIn("NestJS AI", resultado[0]["conteudo_fonte"])
         self.assertTrue(resultado[0]["conteudo_truncado_para_prompt"])
         self.assertEqual(len(fonte["conteudo_fonte"]), len(conteudo))
@@ -55,7 +55,7 @@ class RadarEvidenceTests(unittest.TestCase):
     def test_imagens_editoriais_nao_sao_contabilizadas_como_fontes(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://revista-tech.example.org/noticia", "rss"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
             {
                 "tipo": "imagem_item_visual",
                 "imagem_url": "https://images.example.org/photo.jpg",
@@ -69,16 +69,38 @@ class RadarEvidenceTests(unittest.TestCase):
     def test_exige_fonte_primaria_e_confirmacao_independente(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://revista-tech.example.org/noticia", "rss"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertTrue(resultado["aprovada"], resultado)
         self.assertEqual(resultado["total_dominios"], 2)
 
+    def test_rss_sem_papel_explicito_nao_e_promovido_a_independente(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github"),
+            evidencia("https://reuters.com/technology/example", "rss"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fonte_independente_extraida_ausente", resultado["problemas"])
+
+    def test_rss_explicitamente_nao_classificado_nao_vira_fonte_independente(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary"),
+            evidencia(
+                "https://unknown-blog.example/article",
+                "rss",
+                source_role="unclassified",
+            ),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fonte_independente_extraida_ausente", resultado["problemas"])
+
     def test_dois_dominios_de_fontes_secundarias_nao_substituem_fonte_primaria(self):
         fontes = [
-            evidencia("https://revista-a.example.org/noticia", "rss"),
-            evidencia("https://revista-b.example.net/noticia", "rss"),
+            evidencia("https://revista-a.example.org/noticia", "rss", source_role="independent"),
+            evidencia("https://revista-b.example.net/noticia", "rss", source_role="independent"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertFalse(resultado["aprovada"])
@@ -87,7 +109,7 @@ class RadarEvidenceTests(unittest.TestCase):
     def test_distribuidor_de_press_release_nao_conta_como_independente(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://www.prnewswire.com/release", "rss"),
+            evidencia("https://www.prnewswire.com/release", "rss", source_role="independent"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertFalse(resultado["aprovada"])

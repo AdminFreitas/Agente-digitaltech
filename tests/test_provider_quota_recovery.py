@@ -5,6 +5,18 @@ from services import llm_service
 
 
 class ProviderQuotaRecoveryTests(unittest.TestCase):
+    @patch.object(llm_service, "GEMINI_KEY", "test-key")
+    @patch("google.genai.Client")
+    def test_gemini_output_token_budget_is_explicit(self, client_class):
+        client = client_class.return_value.__enter__.return_value
+        client.models.generate_content.return_value.text = "resposta"
+        self.assertEqual(llm_service._tentar_gemini("prompt"), "resposta")
+        config = client.models.generate_content.call_args.kwargs["config"]
+        self.assertEqual(
+            config["max_output_tokens"],
+            llm_service.GEMINI_MAX_OUTPUT_TOKENS,
+        )
+
     def test_daily_gemini_quota_is_not_retried(self):
         self.assertFalse(llm_service._erro_transitorio(
             RuntimeError("HTTP 429 RESOURCE_EXHAUSTED: daily quota exceeded")

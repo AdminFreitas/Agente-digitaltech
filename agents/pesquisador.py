@@ -544,6 +544,16 @@ def _termos_busca_artigo(tema: str) -> list[str]:
     return termos
 
 
+def _papel_fonte_por_url(url: str) -> str:
+    """Não classifica automaticamente qualquer RSS como fonte independente."""
+    nivel = classificar_confiabilidade(url).get("nivel", "nao_verificada")
+    if nivel == "alta":
+        return "primary"
+    if nivel == "media":
+        return "independent"
+    return "unclassified"
+
+
 def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5) -> list[dict]:
     """Prioriza uma fonte primária e uma secundária de domínios distintos."""
     avaliadas = []
@@ -753,7 +763,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "resumo": resumo,
                     "fonte": fonte or "Google News RSS",
                     "source_type": "rss",
-                    "source_role": "independent",
+                    "source_role": _papel_fonte_por_url(url),
                 })
                 adicionados_feed += 1
 
@@ -780,7 +790,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "resumo": resumo,
                     "fonte": fonte or url_feed,
                     "source_type": "rss",
-                    "source_role": "independent",
+                    "source_role": _papel_fonte_por_url(url),
                 })
                 adicionados_feed += 1
 

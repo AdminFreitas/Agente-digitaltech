@@ -15,7 +15,7 @@ except ImportError:  # mantém o módulo importável em ambientes mínimos
 
 MAX_RESEARCH_SOURCES = 8
 MIN_EXTRACTED_CHARS = 80
-MAX_PROMPT_SOURCE_CHARS = 900
+MAX_PROMPT_SOURCE_CHARS = 700
 
 _STOPWORDS_PROMPT = {
     "para", "com", "que", "uma", "por", "dos", "das", "the", "and", "with",
@@ -149,11 +149,14 @@ def _papel_fonte(evidencia: dict[str, Any], host: str) -> str:
         return "primaria"
     if papel in {"independent", "independente", "fonte_independente"}:
         return "independente"
+    # Um papel explícito desconhecido não pode cair no fallback permissivo de RSS.
+    if papel:
+        return ""
     tipo = str(evidencia.get("source_type") or "").strip().lower()
     if tipo == "github" and host == "github.com":
         return "primaria"
-    if tipo in {"rss", "last30days", "hackernews"}:
-        return "independente"
+    # RSS, agregadores e fóruns não são confirmação independente por padrão.
+    # O coletor deve atribuir explicitamente o papel após classificar o domínio.
     return ""
 
 

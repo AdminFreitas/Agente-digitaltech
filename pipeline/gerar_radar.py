@@ -15,6 +15,7 @@ from config.database import SessionLocal
 from agents import revisor
 from services.llm_service import gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
+from services.source_reliability import classificar_confiabilidade
 from radar.analysis import avaliar_tendencia
 from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
@@ -171,6 +172,8 @@ def executar_radar(
                 "imagem_licenca_url": imagem["imagem_licenca_url"],
                 "imagem_largura": imagem.get("imagem_largura"),
                 "imagem_altura": imagem.get("imagem_altura"),
+                "imagem_validacao_status": imagem.get("imagem_validacao_status", "aprovada"),
+                "imagem_validacao_motivo": imagem.get("imagem_validacao_motivo"),
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
@@ -395,13 +398,21 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
             imagem = extrair_og_image_segura(sinal.source_url)
         except Exception:
             imagem = {}
+        papel_fonte = (sinal.raw or {}).get("source_role") or (sinal.raw or {}).get("papel_fonte")
+        if not papel_fonte:
+            nivel_fonte = classificar_confiabilidade(sinal.source_url).get("nivel")
+            papel_fonte = (
+                "primary" if nivel_fonte == "alta"
+                else "independent" if nivel_fonte == "media"
+                else "unclassified"
+            )
         evidencias.append({
             "url": sinal.source_url,
             "titulo": sinal.title,
             "resumo": sinal.summary,
             "fonte": sinal.source_name,
             "source_type": sinal.source_type,
-            "source_role": (sinal.raw or {}).get("source_role") or (sinal.raw or {}).get("papel_fonte"),
+            "source_role": papel_fonte,
             "source_name": sinal.source_name,
             "metrics": sinal.metrics,
             **extraido,

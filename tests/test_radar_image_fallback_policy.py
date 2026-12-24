@@ -126,7 +126,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertTrue(any("fotografia tecnologia" in consulta for consulta in consultas))
 
-    def test_openverse_refreshes_invalid_oauth_token_once(self):
+    def test_openverse_falls_back_to_anonymous_after_invalid_oauth_token(self):
         class TokenResponse:
             def __init__(self, token):
                 self.token = token
@@ -164,7 +164,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
                 validar_url=False,
             )
 
-        self.assertEqual(headers_seen, ["Bearer token-1", "Bearer token-2"])
+        self.assertEqual(headers_seen, ["Bearer token-1", None])
         self.assertEqual(result["imagem_fonte"], "Openverse")
 
 

@@ -349,5 +349,56 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(len(chamadas), 1)
 
 
+    def test_bearer_401_falls_back_to_anonymous_openverse_request(self):
+        from radar.images import _consultar_openverse
+
+        class Response:
+            def __init__(self, status_code, payload=None):
+                self.status_code = status_code
+                self.headers = {}
+                self.payload = payload or {"results": []}
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    error = images.requests.HTTPError(f"HTTP {self.status_code}")
+                    error.response = self
+                    raise error
+            def json(self):
+                return self.payload
+
+        chamadas = []
+        def fake_get(url, **kwargs):
+            chamadas.append(kwargs)
+            return Response(401) if len(chamadas) == 1 else Response(200, {"results": []})
+
+        with patch("radar.images._openverse_headers", side_effect=[
+            {"Accept": "application/json", "Authorization": "Bearer invalid"},
+            {"Accept": "application/json"},
+        ]), patch("radar.images._OPENVERSE_COOLDOWN_UNTIL", 0.0), patch("radar.images.time.sleep"):
+            resultado = _consultar_openverse("tema visual", fake_get)
+
+        self.assertEqual(resultado, {"results": []})
+        self.assertEqual(len(chamadas), 2)
+        self.assertIn("Authorization", chamadas[0]["headers"])
+        self.assertNotIn("Authorization", chamadas[1]["headers"])
+        self.assertEqual(chamadas[0]["params"]["page_size"], 20)
+
+    def test_expands_image_queries_using_the_content_visual_context(self):
+        chamadas = []
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+            chamadas.append(termo) or {"results": []}
+        )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
+            "radar.images._buscar_imagem_pexels", return_value=None
+        ):
+            with self.assertRaises(RadarImageError):
+                buscar_imagem_item(
+                    "Stylus",
+                    "Stylus graphic design software interface screenshot",
+                    validar_url=False,
+                )
+
+        self.assertIn("Stylus graphic design software interface screenshot", chamadas)
+        self.assertIn("Stylus interface screenshot", chamadas)
+        self.assertIn("Stylus software screen", chamadas)
+
 if __name__ == "__main__":
     unittest.main()
