@@ -12,6 +12,7 @@ import re
 import unicodedata
 import time
 from datetime import date
+from typing import Any
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -290,7 +291,16 @@ def _tentar_groq(prompt: str) -> str:
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]
     except httpx.HTTPStatusError as e:
-        raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:200]}")
+        headers = e.response.headers
+        reset = (
+            headers.get("Retry-After")
+            or headers.get("x-ratelimit-reset-tokens")
+            or headers.get("x-ratelimit-reset-requests")
+            or ""
+        )
+        raise RuntimeError(
+            f"HTTP {e.response.status_code}: {e.response.text[:200]} Retry-After: {reset}"
+        )
 
 
 def _tentar_grok(prompt: str) -> str:
@@ -654,6 +664,46 @@ def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
 
 
 _PROVEDOR_COOLDOWNS: dict[str, float] = {}
+_ESTADO_PROVEDORES: dict[str, dict[str, Any]] = {}
+
+
+def _estado_provedor(nome: str) -> dict[str, Any]:
+    chave = nome.strip().lower()
+    return _ESTADO_PROVEDORES.setdefault(chave, {
+        "requisicoes": 0,
+        "sucessos": 0,
+        "falhas": 0,
+        "caracteres_prompt": 0,
+        "estado": "disponivel",
+        "ultimo_erro": None,
+    })
+
+
+def _registrar_inicio_provedor(nome: str, prompt: str = "") -> None:
+    estado = _estado_provedor(nome)
+    estado["requisicoes"] += 1
+    estado["caracteres_prompt"] += len(str(prompt or ""))
+
+
+def _registrar_sucesso_provedor(nome: str) -> None:
+    estado = _estado_provedor(nome)
+    estado["sucessos"] += 1
+    estado["estado"] = "disponivel"
+    estado["ultimo_erro"] = None
+
+
+def obter_estado_provedores() -> dict[str, dict[str, Any]]:
+    """Retorna métricas locais do workflow, sem estimar tokens ou custo."""
+    agora = time.monotonic()
+    return {
+        nome: {
+            **estado,
+            "cooldown_restante_segundos": max(
+                0, int(_PROVEDOR_COOLDOWNS.get(nome, 0.0) - agora)
+            ),
+        }
+        for nome, estado in _ESTADO_PROVEDORES.items()
+    }
 
 
 def _provedor_em_cooldown(nome: str) -> bool:
@@ -662,12 +712,26 @@ def _provedor_em_cooldown(nome: str) -> bool:
 
 def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
     headers = getattr(resposta, "headers", {}) if resposta is not None else {}
-    retry_after = headers.get("Retry-After") if headers else None
-    if retry_after:
-        try:
-            return max(1, min(24 * 60 * 60, int(float(retry_after))))
-        except (TypeError, ValueError):
-            pass
+    for nome_header in (
+        "Retry-After", "x-ratelimit-reset-tokens",
+        "x-ratelimit-reset-requests", "retry-after-ms",
+    ):
+        valor = headers.get(nome_header) if headers else None
+        if not valor:
+            continue
+        correspondencia_header = re.search(
+            r"(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hr|hours)?",
+            str(valor), re.IGNORECASE,
+        )
+        if not correspondencia_header:
+            continue
+        quantidade = float(correspondencia_header.group(1))
+        unidade = (correspondencia_header.group(2) or "s").lower()
+        fator = 0.001 if unidade == "ms" else (
+            3600 if unidade in {"h", "hr", "hours"} else
+            60 if unidade in {"m", "min", "minutes"} else 1
+        )
+        return max(1, min(24 * 60 * 60, int(quantidade * fator + 0.999)))
     correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", mensagem, re.IGNORECASE)
     if correspondencia:
         return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
@@ -687,6 +751,10 @@ def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
 
 
 def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
+    estado = _estado_provedor(nome)
+    estado["falhas"] += 1
+    estado["ultimo_erro"] = str(erro)[:240]
+    estado["estado"] = "cota_excedida" if _erro_limite_provedor(erro) else "indisponivel"
     mensagem = str(erro).lower()
     resposta = getattr(erro, "response", None)
     corpo_resposta = getattr(resposta, "text", "") if resposta is not None else ""
@@ -698,7 +766,8 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         cota_diaria = any(token in mensagem for token in (
             "resource_exhausted", "quota exceeded", "quota_exceeded",
             "daily quota", "free-models-per-day", "per day", "per-day",
-            "insufficient_quota", "limit: 0",
+            "perday", "per_day", "requests_per_day", "daily_limit",
+            "daily limit", "insufficient_quota", "limit: 0",
         ))
         segundos = retry or (24 * 60 * 60 if cota_diaria and (
             "gemini" in nome_normalizado or "openrouter" in nome_normalizado
@@ -738,7 +807,9 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
             inicio = time.monotonic()
             try:
                 print(f"[LLM] Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
+                _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
+                _registrar_sucesso_provedor(nome)
                 tempo_total = time.monotonic() - inicio
                 print(f"[LLM] {nome} respondeu em {tempo_total:.1f}s")
             except Exception as e:
@@ -780,8 +851,10 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
         for tentativa in range(1, tentativas_por_provedor + 1):
             try:
                 print(f"[LLM] (gerar_texto) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
+                _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
                 if texto and texto.strip():
+                    _registrar_sucesso_provedor(nome)
                     return texto.strip()
                 raise RuntimeError("resposta vazia")
             except Exception as e:
@@ -914,9 +987,11 @@ Solicitação:
         prompt_atual = prompt_json
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
+                _registrar_inicio_provedor(nome, prompt_atual)
                 texto = funcao(prompt_atual)
                 dados = _extrair_json_objeto(texto)
                 _validar_schema_json(dados, schema)
+                _registrar_sucesso_provedor(nome)
                 modelo_real = MODELO_POR_PROVEDOR.get(nome, "")
                 tempo_ms = int((time.monotonic() - inicio_total) * 1000)
                 print(f"[LLM] JSON estruturado validado com {nome} ({modelo_real or 'modelo configurado'})")
@@ -1001,6 +1076,7 @@ def gerar_json_com_metadados(
         prompt_atual = prompt
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
+                _registrar_inicio_provedor("OpenRouter", prompt_atual)
                 resposta = httpx.post(
                     f"{base_url}/chat/completions",
                     headers={
@@ -1051,6 +1127,7 @@ def gerar_json_com_metadados(
                     raise ValueError("argumentos estruturados não formam um objeto JSON")
                 _validar_schema_json(dados, schema)
 
+                _registrar_sucesso_provedor("OpenRouter")
                 modelo_real = payload.get("model") or modelo
                 MODELO_POR_PROVEDOR["OpenRouter"] = modelo_real
                 tempo_ms = int((time.monotonic() - inicio_total) * 1000)
@@ -1123,9 +1200,11 @@ def gerar_texto_com_metadados(
             try:
                 print(f"[LLM] (gerar_texto_com_metadados) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
                 inicio = time.monotonic()
+                _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
                 tempo_ms = int((time.monotonic() - inicio) * 1000)
                 if texto and texto.strip():
+                    _registrar_sucesso_provedor(nome)
                     return {
                         "texto": texto.strip(),
                         "provedor": nome,
