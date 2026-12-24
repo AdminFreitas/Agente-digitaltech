@@ -15,7 +15,7 @@ except ImportError:  # mantém o módulo importável em ambientes mínimos
 
 MAX_RESEARCH_SOURCES = 8
 MIN_EXTRACTED_CHARS = 80
-MAX_PROMPT_SOURCE_CHARS = 900
+MAX_PROMPT_SOURCE_CHARS = 700
 
 _STOPWORDS_PROMPT = {
     "para", "com", "que", "uma", "por", "dos", "das", "the", "and", "with",
