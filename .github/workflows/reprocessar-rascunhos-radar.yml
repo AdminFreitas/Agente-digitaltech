@@ -1,6 +1,12 @@
 name: Reprocessar e publicar Radar Tech
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/reprocessar-rascunhos-radar.yml"
+      - "scripts/reprocessar_rascunhos_radar.py"
   workflow_dispatch:
     inputs:
       ids:
