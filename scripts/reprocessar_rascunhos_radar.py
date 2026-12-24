@@ -144,7 +144,9 @@ def _verificacao_base_reprocessamento(registro: dict[str, Any]) -> dict[str, Any
         "tentativas_pesquisa", "erros_pesquisa", "publicacao_bloqueada",
         "qualidade_editorial", "afirmacoes", "claims", "fontes",
         "fontes_validas", "fontes_independentes", "fontes_primarias",
-        "resumo_verificacao", "justificativa", "validacao_factual",
+        "fontes_consultadas", "fontes_reprovadas", "evidencias",
+        "sources", "source_urls", "resumo_verificacao", "justificativa",
+        "validacao_factual",
     )
     for campo in campos_transitorios:
         verificacao.pop(campo, None)
