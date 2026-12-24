@@ -1,5 +1,7 @@
 import logging
 import os
+import time
+from threading import Lock
 from datetime import datetime, date
 from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -29,6 +31,11 @@ from crm_sales import router as sales_router
 logger = logging.getLogger("digitaltech")
 logging.basicConfig(level=logging.INFO)
 
+# Evita consultas repetidas ao Neon para exibir o indicador de saúde do painel.
+_PAINEL_HEALTH_CACHE_TTL = 300
+_PAINEL_HEALTH_CACHE = {"checked_at": -1e12, "banco": "não verificado"}
+_PAINEL_HEALTH_CACHE_LOCK = Lock()
+
 
 def slugify(value: str) -> str:
     """Gera um slug a partir de um título. Mesma lógica do slugify() do front-end."""
@@ -50,7 +57,7 @@ app.include_router(sales_router)
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
     path = request.url.path
-    publico = path in {"/health", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status", "/api/auth/logout", "/login"}
+    publico = path in {"/health", "/ready", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status", "/api/auth/logout", "/login"}
     administrativo = (
         path.startswith("/api/")
         or path == "/artigos" or path.startswith("/artigos/")
@@ -616,22 +623,33 @@ def admin_login_page():
 
 
 @app.get("/health", tags=["Sistema"])
-def health_check(db: Session = Depends(get_db)):
-    """Health check do Render: só responde 200 quando o PostgreSQL aceita SELECT 1."""
+def health_check():
+    """Liveness do Render: confirma apenas que o processo HTTP está respondendo."""
+    return {
+        "status": "ok",
+        "database": "not_checked",
+        "versao": "2.2.0",
+        "projeto": "DigitalTech ADS",
+    }
+
+
+@app.get("/ready", tags=["Sistema"])
+def readiness_check(db: Session = Depends(get_db)):
+    """Readiness sob demanda: verifica o PostgreSQL sem ser chamada pelo Render em loop."""
     try:
         db.execute(text("SELECT 1"))
         return {
-            "status": "ok",
+            "status": "ready",
             "database": "ok",
             "versao": "2.2.0",
             "projeto": "DigitalTech ADS",
         }
     except Exception:
-        logger.exception("Health check: falha na conexão com o Neon")
+        logger.exception("Readiness check: falha na conexão com o Neon")
         return JSONResponse(
             status_code=503,
             content={
-                "status": "error",
+                "status": "not_ready",
                 "database": "unavailable",
                 "versao": "2.2.0",
                 "projeto": "DigitalTech ADS",
@@ -1157,13 +1175,29 @@ def painel_categorias(db: Session = Depends(get_db)):
 def painel_health():
     if SessionLocal is None:
         return {"agente": "online", "api": "ok", "banco": "não configurado", "ia": "não verificado", "github": "não verificado"}
-    try:
-        with SessionLocal() as db:
-            db.execute(text("SELECT 1"))
-        banco = "ok"
-    except Exception:
-        banco = "erro"
-    return {"agente": "online", "api": "ok", "banco": banco, "ia": "não verificado", "github": "não verificado"}
+
+    agora = time.monotonic()
+    if agora - _PAINEL_HEALTH_CACHE["checked_at"] >= _PAINEL_HEALTH_CACHE_TTL:
+        with _PAINEL_HEALTH_CACHE_LOCK:
+            agora = time.monotonic()
+            if agora - _PAINEL_HEALTH_CACHE["checked_at"] >= _PAINEL_HEALTH_CACHE_TTL:
+                try:
+                    with SessionLocal() as db:
+                        db.execute(text("SELECT 1"))
+                    banco = "ok"
+                except Exception:
+                    logger.exception("Painel health: falha na conexão com o Neon")
+                    banco = "erro"
+                _PAINEL_HEALTH_CACHE["banco"] = banco
+                _PAINEL_HEALTH_CACHE["checked_at"] = time.monotonic()
+
+    return {
+        "agente": "online",
+        "api": "ok",
+        "banco": _PAINEL_HEALTH_CACHE["banco"],
+        "ia": "não verificado",
+        "github": "não verificado",
+    }
 
 
 if os.path.isdir(_PANEL_STATIC_DIR):
