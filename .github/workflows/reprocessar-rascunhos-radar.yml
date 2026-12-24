@@ -40,7 +40,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: "gemini-3.6-flash"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      FALLBACK_ORDER: "groq,openrouter,gemini"
+      FALLBACK_ORDER: "groq,gemini"
       RADAR_TIMEZONE: "America/Sao_Paulo"
     steps:
       - uses: actions/checkout@v4
