@@ -1,6 +1,6 @@
 """Imagens editoriais do Radar Tech, com busca específica por item visual.
 
-Este módulo é exclusivo do Radar Tech; a recuperação é limitada; somente ativos acessíveis, pertinentes e licenciados podem ser aprovados. Não altera o serviço de imagens dos
+Este módulo é exclusivo do Radar Tech; a recuperação é limitada; somente ativos com origem, licença e validação técnica registradas podem ser aprovados. Não altera o serviço de imagens dos
 artigos/notícias. Usa a API pública e gratuita do Openverse; não usa geração
 de imagem nem chaves de serviços pagos. Se o Openverse falhar, consulta o Wikimedia Commons e valida licença/atribuição.
 """
