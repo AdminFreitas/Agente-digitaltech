@@ -475,6 +475,15 @@ def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
         return False
     if not all(token in tokens_consulta for token in tokens_nome):
         return False
+    contexto_fisico = {
+        "placa", "board", "chip", "hardware", "device", "phone", "smartphone",
+        "tablet", "computer", "laptop", "monitor", "sensor", "camera", "robot",
+    }
+    descritores_foto_produto = {"produto", "product", "foto", "photo", "photograph"}
+    if tokens_consulta & descritores_foto_produto and not (
+        (tokens_consulta - set(tokens_nome)) & contexto_fisico
+    ):
+        return False
     descritores_visuais = {
         "logo", "logotipo", "interface", "screenshot", "captura", "dashboard",
         "painel", "placa", "board", "chip", "hardware", "produto", "product",

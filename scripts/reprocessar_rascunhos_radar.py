@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -122,6 +124,98 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
 
 
 
+_STOPWORDS_RELEVANCIA = {
+    "the", "and", "for", "with", "from", "that", "this", "com", "para",
+    "uma", "um", "por", "dos", "das", "que", "como", "sobre", "novo",
+    "nova", "novos", "novas", "tecnologia", "tecnologias", "digital",
+    "tech", "radar", "atualizacao", "noticia", "projeto", "projetos",
+    "ferramenta", "ferramentas", "sistema", "sistemas", "software",
+    "aplicacao", "aplicativo", "app", "api", "github", "repository",
+    "repo", "source", "open", "opensource", "ai", "ia", "inteligencia",
+    "artificial", "generativa", "cybersecurity", "security", "seguranca",
+    "technology", "tool", "tools", "platform", "plataforma", "dados",
+    "data", "desenvolvimento", "development", "developer", "developers",
+    "framework", "library", "biblioteca", "research", "pesquisa",
+    "analysis", "analise", "feature", "features", "uso", "usos",
+    "new", "emerging", "emergente", "emergentes", "latest", "recent",
+    "recently", "today", "hoje", "year", "2026",
+}
+
+
+def _tokens_relevancia(texto: str) -> set[str]:
+    normalizado = unicodedata.normalize("NFKD", str(texto or ""))
+    normalizado = "".join(char for char in normalizado if not unicodedata.combining(char)).lower()
+    return {
+        token for token in re.findall(r"[a-z0-9]{3,}", normalizado)
+        if token not in _STOPWORDS_RELEVANCIA
+    }
+
+
+def _filtrar_evidencias_por_relevancia(
+    contexto: str, evidencias: list[Any]
+) -> list[Any]:
+    """Remove fontes antigas ou novas que não se relacionam ao conteúdo específico."""
+    tokens_alvo = _tokens_relevancia(contexto)
+    if not tokens_alvo:
+        return list(evidencias or [])
+    aprovadas = []
+    removidas = 0
+    for evidencia in evidencias or []:
+        if isinstance(evidencia, dict):
+            url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "")
+            campos = (
+                evidencia.get("titulo"), evidencia.get("title"), evidencia.get("resumo"),
+                evidencia.get("descricao"), evidencia.get("snippet"),
+                evidencia.get("conteudo_fonte"), evidencia.get("texto"),
+                evidencia.get("url"), evidencia.get("url_canonica_fonte"),
+            )
+        else:
+            url = str(getattr(evidencia, "source_url", "") or "")
+            campos = (
+                getattr(evidencia, "title", ""), getattr(evidencia, "summary", ""),
+                getattr(evidencia, "source_name", ""), getattr(evidencia, "source_url", ""),
+                getattr(evidencia, "topic", ""),
+            )
+        if not url:
+            aprovadas.append(evidencia)
+            continue
+        texto = " ".join(str(valor) for valor in campos if valor)
+        if tokens_alvo.intersection(_tokens_relevancia(texto)):
+            aprovadas.append(evidencia)
+        else:
+            removidas += 1
+    if removidas:
+        print(f"[RADAR] Evidências sem relação com o conteúdo removidas: {removidas}", flush=True)
+    return aprovadas
+
+
+def _fontes_anteriores_auditoria(registro: dict[str, Any]) -> list[dict[str, str]]:
+    anteriores = []
+    vistos = set()
+    for item in list(registro.get("fontes") or []) + list(registro.get("evidencias") or []):
+        if isinstance(item, str):
+            url, titulo = item, ""
+        elif isinstance(item, dict):
+            url = str(item.get("url_canonica_fonte") or item.get("url") or "")
+            titulo = str(item.get("titulo") or item.get("title") or "")
+        else:
+            continue
+        if url and url not in vistos:
+            vistos.add(url)
+            anteriores.append({"url": url[:1000], "titulo": titulo[:300]})
+    return anteriores[:30]
+
+
+def _verificacao_base_reprocessamento(registro: dict[str, Any]) -> dict[str, Any]:
+    base = dict(registro.get("verificacao_factual") or {})
+    for chave in (
+        "erro", "erro_visual", "validacao_fontes", "tentativas_pesquisa",
+        "erros_pesquisa", "publicacao_bloqueada",
+    ):
+        base.pop(chave, None)
+    return base
+
+
 def _consulta_pesquisa_registro(registro: dict[str, Any]) -> str:
     """Combina o título específico com a categoria, sem deixar o tema genérico dominar."""
     titulo = str(registro.get("title") or "").strip()
@@ -143,9 +237,12 @@ def _pesquisar_fontes_com_retry(
     tema: str,
     evidencias_iniciais: list[dict],
     max_tentativas: int = 3,
+    contexto_relevancia: str = "",
 ) -> tuple[list[dict], dict[str, Any], list[str], int]:
     """Repete pesquisa e extração quando a evidência não cumpre o mínimo editorial."""
-    evidencias = list(evidencias_iniciais or [])
+    evidencias = _filtrar_evidencias_por_relevancia(
+        contexto_relevancia, list(evidencias_iniciais or [])
+    ) if contexto_relevancia else list(evidencias_iniciais or [])
     fontes = avaliar_fontes_independentes(evidencias)
     erros = []
     tentativas = 0
@@ -157,6 +254,10 @@ def _pesquisar_fontes_com_retry(
             )
             erros.extend(erros_tentativa or [])
             evidencias = _mesclar_evidencias(evidencias, adicionais)
+            if contexto_relevancia:
+                evidencias = _filtrar_evidencias_por_relevancia(
+                    contexto_relevancia, evidencias
+                )
             fontes = avaliar_fontes_independentes(evidencias)
         except Exception as exc:
             erros.append(f"tentativa_{tentativas}:{type(exc).__name__}")
@@ -221,10 +322,19 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 continue
 
             try:
+                verificacao_base = _verificacao_base_reprocessamento(registro)
+                fontes_anteriores = _fontes_anteriores_auditoria(registro)
+                contexto_relevancia = " ".join(str(registro.get(campo) or "") for campo in (
+                    "title", "resumo", "descricao"
+                ))
                 evidencias_para_falha = _remover_anexos_visuais_antigos(
                     registro.get("evidencias") or []
                 )
+                evidencias_para_falha = _filtrar_evidencias_por_relevancia(
+                    contexto_relevancia, evidencias_para_falha
+                )
                 sinais = _sinais_das_fontes_registradas(registro, agora)
+                sinais = _filtrar_evidencias_por_relevancia(contexto_relevancia, sinais)
                 consultas = list(dict.fromkeys([
                     str(registro.get("title") or ""),
                     str(registro.get("topic") or ""),
@@ -246,19 +356,27 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     evidencias_para_falha, novas
                 )
                 evidencias_iniciais = _remover_anexos_visuais_antigos(evidencias_iniciais)
+                evidencias_iniciais = _filtrar_evidencias_por_relevancia(
+                    contexto_relevancia, evidencias_iniciais
+                )
                 evidencias_para_falha = evidencias_iniciais
                 evidencias, fontes, erros_pesquisa, tentativas_pesquisa = (
                     _pesquisar_fontes_com_retry(
                         _consulta_pesquisa_registro(registro),
                         evidencias_iniciais,
                         max_tentativas=3,
+                        contexto_relevancia=contexto_relevancia,
                     )
+                )
+                evidencias = _filtrar_evidencias_por_relevancia(
+                    contexto_relevancia, evidencias
                 )
                 evidencias_para_falha = evidencias
 
                 if not fontes["aprovada"]:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "erro": "fontes_independentes_insuficientes",
@@ -288,7 +406,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 )
                 if not avaliacao.approved_for_editorial:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "erro": "sinal_sem_base_editorial_suficiente",
@@ -322,7 +441,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "estado_visual": "reprovado",
@@ -384,6 +504,10 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     artigo_para_revisao, briefing=briefing_prompt
                 )
                 verificacao = revisado.get("verificacao_factual") or {}
+                verificacao = {
+                    **verificacao,
+                    "fontes_anteriores": fontes_anteriores,
+                }
                 artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
                 artigo["resumo"] = revisado.get("resumo") or artigo.get("resumo", "")
                 corpo = (
@@ -456,6 +580,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     **verificacao,
                     "estado": "ok",
                     "aprovada": True,
+                    "publicacao_bloqueada": False,
                     "estado_editorial": "aprovado",
                     "qualidade_editorial": qualidade,
                     "validacao_fontes": fontes_finais,
@@ -478,7 +603,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 repo.rollback()
                 try:
                     verificacao_erro = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "erro_reprocessamento": type(exc).__name__,

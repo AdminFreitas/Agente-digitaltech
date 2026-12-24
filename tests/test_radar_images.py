@@ -27,10 +27,10 @@ class RadarImagesTests(unittest.TestCase):
                     ]}
             return Response()
 
-        result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra product photo", fake_get)
+        result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra smartphone product photo", fake_get)
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
         self.assertEqual(result["nome"], "Samsung Galaxy S26 Ultra")
-        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra product photo")
+        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra smartphone product photo")
         self.assertEqual(result["imagem_url"], "https://img.example/phone.jpg")
         self.assertEqual(result["imagem_largura"], "1200")
         self.assertEqual(result["imagem_altura"], "800")
@@ -65,10 +65,10 @@ class RadarImagesTests(unittest.TestCase):
             return Response()
 
         items = [
-            {"nome": "Phone Alpha", "consulta": "Phone Alpha product photo"},
-            {"nome": "Phone Beta", "consulta": "Phone Beta product photo"},
-            {"nome": "Phone Gamma", "consulta": "Phone Gamma product photo"},
-            {"nome": "Phone Delta", "consulta": "Phone Delta product photo"},
+            {"nome": "Phone Alpha", "consulta": "Phone Alpha smartphone product photo"},
+            {"nome": "Phone Beta", "consulta": "Phone Beta smartphone product photo"},
+            {"nome": "Phone Gamma", "consulta": "Phone Gamma smartphone product photo"},
+            {"nome": "Phone Delta", "consulta": "Phone Delta smartphone product photo"},
         ]
         images = buscar_imagens_radar(items, http_get=fake_get)
         self.assertEqual(len(images), 4)
@@ -104,13 +104,14 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/galaxy.jpg",
                         "title": "Galaxy S26 Ultra front view",
+                        "alt": "Galaxy S26 Ultra smartphone",
                         "license": "by", "width": 1200, "height": 800,
                     }]}
             return Response()
 
         result = buscar_imagem_item(
             "Samsung Galaxy S26 Ultra",
-            "Samsung Galaxy S26 Ultra official product photo",
+            "Samsung Galaxy S26 Ultra smartphone official product photo",
             fake_get,
         )
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
@@ -250,7 +251,7 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
 
-        self.assertEqual(len(chamadas), 4)
+        self.assertEqual(len(chamadas), 7)
         for _, kwargs in chamadas:
             self.assertIn(
                 "digitaltech.digital/contato",
@@ -347,6 +348,59 @@ class RadarImagesTests(unittest.TestCase):
                 _consultar_openverse("GlowGuide AI app interface", fake_get)
 
         self.assertEqual(len(chamadas), 1)
+
+    def test_commons_logo_direct_lookup_finds_svg_thumbnail(self):
+        chamadas = []
+
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return self.payload
+
+        def fake_get(url, **kwargs):
+            params = kwargs.get("params", {})
+            chamadas.append((url, kwargs))
+            if "openverse" in url:
+                return Response({"results": []})
+            if params.get("titles") == "File:NestJS.svg":
+                return Response({"query": {"pages": {"123": {
+                    "title": "File:NestJS.svg",
+                    "imageinfo": [{
+                        "mime": "image/svg+xml",
+                        "width": 1280,
+                        "height": 1236,
+                        "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/n/NestJS.svg/1200px-NestJS.svg.png",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:NestJS.svg",
+                        "extmetadata": {
+                            "LicenseShortName": {"value": "Public domain"},
+                            "LicenseUrl": {"value": "https://creativecommons.org/publicdomain/mark/1.0/"},
+                            "Artist": {"value": "NestJS"},
+                            "ImageDescription": {"value": "English: NestJS logo"},
+                        },
+                    }],
+                }}}})
+            return Response({"query": {"pages": {}}})
+
+        resultado = buscar_imagem_item(
+            "NestJS", "NestJS framework logo", fake_get, validar_url=False
+        )
+        self.assertEqual(resultado["imagem_fonte"], "Wikimedia Commons")
+        self.assertEqual(resultado["imagem_licenca"], "pdm")
+        self.assertTrue(any(
+            kwargs.get("params", {}).get("titles") == "File:NestJS.svg"
+            for _, kwargs in chamadas
+        ))
+
+    def test_rejects_stylus_product_photo_without_hardware_context(self):
+        corresponde, _ = _corresponde_ao_item(
+            _tokens("Stylus"),
+            _tokens("Samsung smartphone and stylus close-up"),
+            "Stylus product photo",
+        )
+        self.assertFalse(corresponde)
 
 
 if __name__ == "__main__":
