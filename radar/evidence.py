@@ -130,17 +130,19 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
             fontes_invalidas += 1
             continue
         atual = por_dominio.get(dominio)
-        if atual is None or (papel == "primaria" and atual["papel"] != "primaria"):
+        if atual is None:
             por_dominio[dominio] = {
                 "dominio": dominio,
                 "url": url,
-                "papel": papel,
+                "papeis": {papel},
                 "grupo_proprietario": grupos.get(dominio, dominio),
                 "source_type": evidencia.get("source_type"),
             }
+        else:
+            atual["papeis"].add(papel)
 
-    primarias = [item for item in por_dominio.values() if item["papel"] == "primaria"]
-    independentes = [item for item in por_dominio.values() if item["papel"] == "independente"]
+    primarias = [item for item in por_dominio.values() if "primaria" in item["papeis"]]
+    independentes = [item for item in por_dominio.values() if "independente" in item["papeis"]]
     pares = [
         (primaria, independente)
         for primaria in primarias
