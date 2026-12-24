@@ -8,6 +8,7 @@ from services.source_extractor import (
 )
 
 
+# O fallback deve operar sem stealth, proxy ou acesso a redes privadas.
 class ObscuraFallbackTests(unittest.TestCase):
     @patch("services.source_extractor.subprocess.run")
     @patch("services.source_extractor.shutil.which", return_value="/usr/bin/obscura")
