@@ -8,6 +8,7 @@ from pipeline.gerar_investigacoes import (
     inferir_subcategoria,
     normalizar_evidencias,
     validar_corroboracao,
+    selecionar_subcategoria_rotativa,
 )
 
 
@@ -66,6 +67,17 @@ class InvestigacaoDigitalTests(unittest.TestCase):
         self.assertEqual(resultado["dominios_independentes"], 1)
         self.assertIn("menos_de_duas_fontes_independentes", resultado["problemas"])
         self.assertIn("sem_corroboração_secundaria_independente", resultado["problemas"])
+
+    def test_rotacao_cobre_as_cinco_subcategorias_sem_repetir(self):
+        slugs = [selecionar_subcategoria_rotativa(dia) for dia in range(5)]
+        self.assertEqual(len(set(slugs)), 5)
+        self.assertEqual(set(slugs), set((
+            "submundo-digital",
+            "arquivos-ocultos",
+            "teorias-sob-investigacao",
+            "laboratorio-hacker",
+            "fronteiras-da-tecnologia",
+        )))
 
     def test_nao_inventa_subcategoria_quando_tema_e_ambiguo(self):
         self.assertIsNone(inferir_subcategoria("Um assunto tecnológico amplo sem contexto editorial."))
