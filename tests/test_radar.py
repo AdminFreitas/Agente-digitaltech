@@ -181,7 +181,7 @@ class RadarTests(unittest.TestCase):
     def test_comparable_history_allows_only_verified_update(self):
         repo = FakeRepository(historico_comparavel())
         generated = {
-            "titulo": "Ferramentas de desenvolvimento em crescimento",
+            "titulo": "Sinal emergente em ferramentas de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "descricao": CORPO_RADAR_VALIDO,
@@ -213,11 +213,12 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
+        self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
 
     def test_missing_specific_image_does_not_block_approved_blog_update(self):
         repo = FakeRepository(historico_comparavel())
         generated = {
-            "titulo": "Ferramenta Acme ganha atenção",
+            "titulo": "Acme Tool no Radar",
             "resumo": RESUMO_RADAR_VALIDO,
             "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
@@ -322,7 +323,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(llm.call_count, 2)  # uma tentativa e um retry
 
     def test_factual_rejection_is_persisted_as_rejected_and_not_approved(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         generated = {"titulo": "Atualização", "resumo": "R", "descricao": "D",
                      "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
                      "fontes": [], "periodo_analisado": {}, "indicadores": {}, "limitacoes": []}
