@@ -479,7 +479,7 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_rejected_openverse_candidate_keeps_license_reason_in_diagnostics(self):
         candidato = {
-            "url": "https://images.example.org/nestjs.jpg",
+            "url": "https://example.com/nestjs.jpg",
             "title": "NestJS logo",
             "alt": "NestJS framework logo",
             "license": "by-nc",
