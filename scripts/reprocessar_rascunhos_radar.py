@@ -219,6 +219,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "aprovada": False,
                         "estado_visual": "reprovado",
                         "erro_visual": str(exc),
+                        "itens_visuais_tentados": artigo.get("itens_visuais") or [],
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }

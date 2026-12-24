@@ -17,7 +17,7 @@ import requests
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
-USER_AGENT = "DigitalTechRadar/1.1 (https://digitaltech.digital/contato)"
+USER_AGENT = "DigitalTechRadar/1.2 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
@@ -124,10 +124,20 @@ def _buscar_imagem_commons(
             )
             response.raise_for_status()
             payload = response.json()
-        except Exception:
+        except Exception as exc:
+            print(
+                f"[Radar Images] Wikimedia Commons falhou | consulta={termo[:100]} | "
+                f"erro={type(exc).__name__}: {str(exc)[:180]}",
+                flush=True,
+            )
             continue
 
         pages = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
+        if not pages:
+            print(
+                f"[Radar Images] Wikimedia Commons sem resultados | consulta={termo[:100]}",
+                flush=True,
+            )
         for page in pages.values() if isinstance(pages, dict) else []:
             if not isinstance(page, dict):
                 continue
@@ -192,9 +202,19 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             payload = response.json()
         except Exception as exc:
             erro_servico = exc
+            print(
+                f"[Radar Images] Openverse falhou | consulta={termo[:100]} | "
+                f"erro={type(exc).__name__}: {str(exc)[:180]}",
+                flush=True,
+            )
             continue
 
         results = payload.get("results", []) if isinstance(payload, dict) else []
+        if not results:
+            print(
+                f"[Radar Images] Openverse sem resultados | consulta={termo[:100]}",
+                flush=True,
+            )
         for item in results:
             if not isinstance(item, dict):
                 continue
@@ -240,7 +260,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
     if commons is not None:
         return commons
     if erro_servico is not None:
-        raise RadarImageError("servicos_de_imagens_indisponiveis") from erro_servico
+        raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
