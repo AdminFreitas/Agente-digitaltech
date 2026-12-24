@@ -69,7 +69,7 @@ class RadarEvidenceTests(unittest.TestCase):
     def test_exige_fonte_primaria_e_confirmacao_independente(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://revista-tech.example.org/noticia", "rss"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertTrue(resultado["aprovada"], resultado)
