@@ -268,7 +268,7 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             llm_service.time, "time", return_value=1000
         ), patch.object(llm_service.time, "monotonic", return_value=50):
             llm_service._registrar_falha_provedor(
-                "Gemini", RuntimeError("HTTP 429 daily quota exceeded")
+                "Gemini", RuntimeError("HTTP 429 daily quota exceeded?key=secretvalue Bearer token123")
             )
 
         payload = json.loads(session.params["valor"])
@@ -276,6 +276,8 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         self.assertEqual(payload["provider"], "gemini")
         self.assertEqual(payload["estado"], "cota_excedida")
         self.assertEqual(payload["cooldown_until_epoch"], 1000 + 24 * 60 * 60)
+        self.assertNotIn("secretvalue", payload["ultimo_erro"])
+        self.assertNotIn("token123", payload["ultimo_erro"])
         self.assertIn("ON CONFLICT", session.sql)
         self.assertTrue(session.committed)
         llm_service._PROVEDOR_COOLDOWNS.clear()
