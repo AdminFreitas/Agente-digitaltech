@@ -77,7 +77,13 @@ def executar_radar(
             # Um sinal novo autoriza reavaliar o tópico, mas a análise usa
             # todos os sinais coletados nesta execução para contar domínios
             # independentes. O histórico deduplicado não é uma série temporal.
-            avaliacao = avaliar_tendencia(topic, sinais, historico, False)
+            possui_recente = getattr(repo, "possui_atualizacao_recente", None)
+            atualizacao_recente = (
+                bool(possui_recente(topic, agora - timedelta(hours=24)))
+                if callable(possui_recente)
+                else False
+            )
+            avaliacao = avaliar_tendencia(topic, sinais, historico, atualizacao_recente)
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
