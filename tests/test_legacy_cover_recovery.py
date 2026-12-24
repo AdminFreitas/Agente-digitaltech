@@ -5,6 +5,7 @@ from PIL import Image
 from services.capa_original_service import (
     COVER_SIZE,
     _classificar_assunto_visual,
+    _classificar_contexto_visual,
     _gerar_capa_local,
     _normalizar_gerada,
 )
@@ -29,6 +30,28 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
         for assunto, esperado in casos.items():
             with self.subTest(assunto=assunto):
                 self.assertEqual(_classificar_assunto_visual(assunto), esperado)
+
+    def test_title_subject_overrides_secondary_body_keywords(self):
+        self.assertEqual(
+            _classificar_contexto_visual(
+                "Como modelos de linguagem mudaram o desenvolvimento em 2026",
+                "O texto também discute GitHub e hospedagem de código.",
+                "Tecnologia",
+            ),
+            "AI",
+        )
+        self.assertEqual(
+            _classificar_contexto_visual(
+                "Projeto Palomar: Registro de Matemática Verificada em Lean",
+                "Repositórios públicos no GitHub são parte da infraestrutura.",
+                "Pesquisa",
+            ),
+            "MATH",
+        )
+
+    def test_image_credit_fits_the_stricter_articles_column(self):
+        from scripts.recuperar_capas_legadas import IMAGE_SOURCE
+        self.assertLessEqual(len(IMAGE_SOURCE), 50)
 
     def test_approved_visuals_generate_valid_1200_by_630_jpeg(self):
         casos = [
