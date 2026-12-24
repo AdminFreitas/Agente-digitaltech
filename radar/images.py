@@ -279,6 +279,25 @@ def _buscar_imagem_commons(
     return None
 
 
+def _segundos_retry_http(valor: Any, padrao: int) -> int:
+    """Interpreta Retry-After em segundos, minutos, horas ou milissegundos."""
+    if not valor:
+        return max(1, int(padrao))
+    correspondencia = re.search(
+        r"(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hr|hours)?",
+        str(valor), re.IGNORECASE,
+    )
+    if not correspondencia:
+        return max(1, int(padrao))
+    quantidade = float(correspondencia.group(1))
+    unidade = (correspondencia.group(2) or "s").lower()
+    fator = 0.001 if unidade == "ms" else (
+        3600 if unidade in {"h", "hr", "hours"} else
+        60 if unidade in {"m", "min", "minutes"} else 1
+    )
+    return max(1, min(3600, int(quantidade * fator + 0.999)))
+
+
 def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
     """Usa OAuth2 opcional; após falha de autenticação, mantém fallback anônimo."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT, _OPENVERSE_OAUTH_COOLDOWN_UNTIL
@@ -313,12 +332,9 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
         status = getattr(resposta, "status_code", None)
         detalhe = str(getattr(resposta, "text", "") or "").replace("\n", " ")[:160]
         retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
-        try:
-            espera = min(3600, max(60, int(float(retry_after)))) if retry_after else (
-                3600 if status in {401, 403} else 60
-            )
-        except (TypeError, ValueError):
-            espera = 3600 if status in {401, 403} else 60
+        espera = _segundos_retry_http(
+            retry_after, 3600 if status in {401, 403} else 60
+        )
         _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + espera
         print(
             f"[Radar Images] OAuth Openverse indisponível | status={status or 'não informado'} | "
@@ -464,9 +480,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             )
             if transitorio and tentativa < 2:
                 try:
-                    espera = min(30, max(0, int(float(retry_after)))) if retry_after else 2 ** tentativa
-                except (TypeError, ValueError):
-                    espera = 2 ** tentativa
+                    espera = min(30, _segundos_retry_http(retry_after, 2 ** tentativa))
                 time.sleep(espera)
                 continue
             if status in {401, 403}:
