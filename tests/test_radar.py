@@ -209,7 +209,7 @@ class RadarTests(unittest.TestCase):
             patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
 
@@ -240,7 +240,7 @@ class RadarTests(unittest.TestCase):
             patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
@@ -294,7 +294,7 @@ class RadarTests(unittest.TestCase):
                   side_effect=RadarImageError("imagem específica ausente")),
             patch("agents.revisor.gerar_texto", side_effect=responder_llm),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
@@ -339,7 +339,7 @@ class RadarTests(unittest.TestCase):
              patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \
              patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=imagens), \
              patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
         self.assertEqual(result["atualizacoes_rejeitadas"], 1)
         self.assertEqual(repo.updates[0].status, "rejeitado")
