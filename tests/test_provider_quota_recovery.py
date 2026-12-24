@@ -93,6 +93,15 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         self.assertEqual(gemini.call_count, 1)
         llm_service._PROVEDOR_COOLDOWNS.clear()
 
+    def test_retry_after_header_text_is_respected(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=500):
+            llm_service._registrar_falha_provedor(
+                "Groq", RuntimeError("HTTP 429: Rate limit. Retry-After: 23")
+            )
+            self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["groq"], 523)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

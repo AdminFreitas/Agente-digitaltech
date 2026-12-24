@@ -618,10 +618,7 @@ def _erro_transitorio(erro: Exception) -> bool:
     )):
         return False
     # TPM/RPM: avançar para outro provedor, sem repetir chamada que consome cota.
-    if "429" in mensagem and any(token in mensagem for token in (
-        "tokens per minute", "tokens-per-minute", " tpm",
-        "requests per minute", "requests-per-minute", " rpm",
-    )):
+    if "429" in mensagem:
         return False
     marcadores = (
         "408", "409", "425", "429", "500", "502", "503", "504",
@@ -656,29 +653,67 @@ def _provedor_em_cooldown(nome: str) -> bool:
     return time.monotonic() < _PROVEDOR_COOLDOWNS.get(nome.strip().lower(), 0.0)
 
 
+def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
+    headers = getattr(resposta, "headers", {}) if resposta is not None else {}
+    retry_after = headers.get("Retry-After") if headers else None
+    if retry_after:
+        try:
+            return max(1, min(24 * 60 * 60, int(float(retry_after))))
+        except (TypeError, ValueError):
+            pass
+    correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", mensagem, re.IGNORECASE)
+    if correspondencia:
+        return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
+    correspondencia = re.search(r"retryDelay[^0-9]{0,20}(\d+)\s*s", mensagem, re.IGNORECASE)
+    if correspondencia:
+        return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
+    correspondencia = re.search(
+        r"retry\s+in\s+(\d+)\s*(s|sec|seconds|m|min|minutes|h|hr|hours)",
+        mensagem, re.IGNORECASE,
+    )
+    if correspondencia:
+        valor = int(correspondencia.group(1))
+        unidade = correspondencia.group(2).lower()
+        fator = 3600 if unidade in {"h", "hr", "hours"} else 60 if unidade in {"m", "min", "minutes"} else 1
+        return max(1, min(24 * 60 * 60, valor * fator))
+    return None
+
+
 def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
     mensagem = str(erro).lower()
     resposta = getattr(erro, "response", None)
     corpo_resposta = getattr(resposta, "text", "") if resposta is not None else ""
     mensagem = f"{mensagem} {str(corpo_resposta).lower()}"
+    nome_normalizado = nome.strip().lower()
     segundos = 0
-    if any(token in mensagem for token in (
-        "resource_exhausted", "quota exceeded", "quota_exceeded",
-        "daily quota", "free-models-per-day", "per day", "per-day",
-        "insufficient_quota", "limit: 0",
+    if "429" in mensagem:
+        retry = _segundos_retry_informados(mensagem, resposta)
+        cota_diaria = any(token in mensagem for token in (
+            "resource_exhausted", "quota exceeded", "quota_exceeded",
+            "daily quota", "free-models-per-day", "per day", "per-day",
+            "insufficient_quota", "limit: 0",
+        ))
+        segundos = retry or (24 * 60 * 60 if cota_diaria and (
+            "gemini" in nome_normalizado or "openrouter" in nome_normalizado
+        ) else 60)
+    elif any(token in mensagem for token in (
+        "http 401", "http 403", "unauthorized", "invalid api key", "permission denied",
     )):
-        segundos = 24 * 60 * 60
-    elif "429" in mensagem and any(token in mensagem for token in (
-        "tokens per minute", "tokens-per-minute", " tpm",
-        "requests per minute", "requests-per-minute", " rpm",
-    )):
-        segundos = 60
-    elif any(token in mensagem for token in ("http 401", "http 403", "unauthorized", "invalid api key")):
         segundos = 60 * 60
     if segundos:
-        _PROVEDOR_COOLDOWNS[nome.strip().lower()] = time.monotonic() + segundos
-        print(f"[LLM] Provedor {nome} temporariamente suspenso por {segundos}s nesta execução.")
+        _PROVEDOR_COOLDOWNS[nome_normalizado] = time.monotonic() + segundos
+        print(f"[LLM] Provedor {nome} em cooldown por {segundos}s após falha de cota/serviço.")
 
+
+def _erro_limite_provedor(erro: Exception) -> bool:
+    mensagem = str(erro).lower()
+    resposta = getattr(erro, "response", None)
+    corpo = getattr(resposta, "text", "") if resposta is not None else ""
+    mensagem = f"{mensagem} {str(corpo).lower()}"
+    return "429" in mensagem or any(token in mensagem for token in (
+        "resource_exhausted", "quota exceeded", "quota_exceeded",
+        "daily quota", "free-models-per-day", "insufficient_quota",
+    ))
 
 
 PROVEDORES = _construir_fallback_chain()
@@ -752,7 +787,6 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
                     _aguardar_retry(tentativa, e)
                     continue
                 break
-
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
 
 def _extrair_json_objeto(texto: str) -> dict:
@@ -885,6 +919,8 @@ Solicitação:
                 detalhe = f"{nome} tentativa {tentativa}: {type(exc).__name__}: {str(exc)[:240]}"
                 erros.append(detalhe)
                 print(f"[LLM] Fallback JSON {detalhe}")
+                if _erro_limite_provedor(exc):
+                    break
                 if _erro_limite_provedor(exc):
                     break
                 if tentativa < max(1, int(tentativas_por_modelo)):
