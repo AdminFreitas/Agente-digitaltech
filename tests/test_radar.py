@@ -323,7 +323,12 @@ class RadarTests(unittest.TestCase):
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=evidencias),
             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
-            patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=imagens),
+            patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=[{
+                "produto": "Acme Tool", "imagem_url": "https://img.example/acme.jpg",
+                "imagem_alt": "Acme Tool", "imagem_fonte": "Openverse",
+                "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            }]),
             patch("agents.revisor.gerar_texto", side_effect=responder_llm),
         ):
             result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
