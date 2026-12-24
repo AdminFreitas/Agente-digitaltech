@@ -312,7 +312,7 @@ window.addEventListener('crm:authenticated', async () => {
 window.addEventListener('DOMContentLoaded', async () => {
     if (!(await fetch('/api/auth/status',{credentials:'same-origin'}).then(r=>r.ok?r.json():{authenticated:false}).catch(()=>({authenticated:false}))).authenticated) return;
     await loadStateFromAPI();
-    setInterval(checkHealthReal, 30000);
+    // Uma checagem ao abrir o painel; polling a cada 30s mantinha o Neon acordado.
     checkHealthReal();
 });
 /* Telas ainda sem endpoint ou integração operacional: não exibir dados de demonstração. */
