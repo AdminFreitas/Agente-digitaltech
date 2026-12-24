@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from radar.evidence import (
     avaliar_fontes_independentes,
+    compactar_evidencias_para_prompt,
     dominio_registravel,
     selecionar_sinais_para_pesquisa,
 )
@@ -20,6 +21,28 @@ def evidencia(url, tipo, conteudo=None, **extra):
 
 
 class RadarEvidenceTests(unittest.TestCase):
+    def test_compacta_contexto_para_llm_sem_alterar_evidencia_completa(self):
+        conteudo = (
+            "Introdução geral sem relação direta com o tema. " * 120
+            + "\nA integração NestJS AI corrige a validação de tokens e documenta a configuração segura do serviço."
+        )
+        fonte = evidencia(
+            "https://github.com/acme/nestjs-ai",
+            "github",
+            conteudo=conteudo,
+            source_role="primary",
+        )
+
+        resultado = compactar_evidencias_para_prompt(
+            [fonte],
+            "NestJS AI validação de tokens configuração segura",
+        )
+
+        self.assertLessEqual(len(resultado[0]["conteudo_fonte"]), 1800)
+        self.assertIn("NestJS AI", resultado[0]["conteudo_fonte"])
+        self.assertTrue(resultado[0]["conteudo_truncado_para_prompt"])
+        self.assertEqual(len(fonte["conteudo_fonte"]), len(conteudo))
+
     def test_subdominios_nao_contam_como_dominios_independentes(self):
         fontes = [
             evidencia("https://docs.acme.com/guide", "github", source_role="primary"),

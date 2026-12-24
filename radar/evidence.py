@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -13,6 +14,63 @@ except ImportError:  # mantém o módulo importável em ambientes mínimos
 
 MAX_RESEARCH_SOURCES = 8
 MIN_EXTRACTED_CHARS = 80
+MAX_PROMPT_SOURCE_CHARS = 1800
+
+_STOPWORDS_PROMPT = {
+    "para", "com", "que", "uma", "por", "dos", "das", "the", "and", "with",
+    "from", "this", "that", "about", "into", "use", "using", "when", "will",
+    "your", "their", "does", "not", "are", "was", "has", "have", "can",
+    "all", "our", "also", "more", "than", "over", "under", "through",
+}
+
+
+def compactar_evidencias_para_prompt(
+    evidencias: list[dict[str, Any]],
+    texto_referencia: str = "",
+    limite_por_fonte: int = MAX_PROMPT_SOURCE_CHARS,
+) -> list[dict[str, Any]]:
+    """Reduz o texto enviado ao LLM sem alterar as evidências completas persistidas."""
+    limite = max(300, int(limite_por_fonte))
+    termos_referencia = {
+        termo for termo in re.findall(r"[a-z0-9À-ÿ][a-z0-9À-ÿ._+-]{2,}", str(texto_referencia).casefold())
+        if len(termo) > 3 and termo not in _STOPWORDS_PROMPT
+    }
+    compactadas: list[dict[str, Any]] = []
+    for evidencia in evidencias or []:
+        if not isinstance(evidencia, dict):
+            continue
+        item = dict(evidencia)
+        conteudo = str(item.get("conteudo_fonte") or "")
+        if not conteudo or len(conteudo) <= limite:
+            compactadas.append(item)
+            continue
+
+        sentencas = [
+            trecho.strip()
+            for trecho in re.split(r"(?<=[.!?])\s+|\n+", conteudo)
+            if trecho.strip()
+        ]
+        selecionadas = set(range(min(1, len(sentencas))))
+        pontuadas = []
+        for indice, sentenca in enumerate(sentencas):
+            termos = {
+                termo for termo in re.findall(r"[a-z0-9À-ÿ][a-z0-9À-ÿ._+-]{2,}", sentenca.casefold())
+                if len(termo) > 3 and termo not in _STOPWORDS_PROMPT
+            }
+            pontuacao = len(termos & termos_referencia)
+            if pontuacao:
+                pontuadas.append((pontuacao, indice))
+
+        for _, indice in sorted(pontuadas, key=lambda par: (-par[0], par[1])):
+            candidato = "\n".join(sentencas[i] for i in sorted(selecionadas | {indice}))
+            if len(candidato) <= limite:
+                selecionadas.add(indice)
+
+        trecho = "\n".join(sentencas[i] for i in sorted(selecionadas))
+        item["conteudo_fonte"] = (trecho or conteudo[:limite])[:limite]
+        item["conteudo_truncado_para_prompt"] = True
+        compactadas.append(item)
+    return compactadas
 
 # Plataformas de discussão, redes sociais e distribuidores de comunicados não
 # contam como confirmação editorial independente por si só.

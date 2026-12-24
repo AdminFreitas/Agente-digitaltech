@@ -112,7 +112,7 @@ def _buscar_imagem_commons(
                     "format": "json",
                     "maxlag": 5,
                     "generator": "search",
-                    "gsrsearch": f"filetype:bitmap {termo}",
+                    "gsrsearch": termo,
                     "gsrnamespace": 6,
                     "gsrlimit": 40,
                     "prop": "imageinfo",
@@ -145,6 +145,9 @@ def _buscar_imagem_commons(
             if not info_list or not isinstance(info_list[0], dict):
                 continue
             info = info_list[0]
+            mime = str(info.get("mime") or "").lower()
+            if mime and not mime.startswith("image/"):
+                continue
             metadata = info.get("extmetadata") or {}
             titulo = _texto_metadata(page.get("title", "").removeprefix("File:"))
             descricao = _texto_metadata(
