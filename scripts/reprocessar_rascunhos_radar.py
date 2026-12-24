@@ -227,10 +227,38 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     })
                     continue
 
-                qualidade = exigir_qualidade_editorial(
-                    "radar", artigo.get("titulo", ""), artigo.get("resumo", ""),
-                    corpo, evidencias_finais,
-                )
+                try:
+                    qualidade = exigir_qualidade_editorial(
+                        "radar", artigo.get("titulo", ""), artigo.get("resumo", ""),
+                        corpo, evidencias_finais,
+                    )
+                except ValueError as exc:
+                    motivo = str(exc)
+                    verificacao = {
+                        **verificacao,
+                        "estado": "ok",
+                        "aprovada": False,
+                        "estado_editorial": "reprovado",
+                        "erro_editorial": motivo,
+                        "validacao_fontes": fontes_finais,
+                        "reprocessamento_em": agora.isoformat(),
+                        "publicacao_bloqueada": True,
+                    }
+                    salvo = _salvar_rascunho(
+                        repo, registro, agora=agora, evidencias=evidencias_finais,
+                        verificacao=verificacao,
+                        limitacoes=list(dict.fromkeys(
+                            list(registro.get("limitacoes") or []) + [motivo]
+                        )),
+                    )
+                    repo.commit()
+                    resultado["reprocessados"].append({
+                        "id": salvo, "status": "rascunho",
+                        "resultado": "bloqueado_por_qualidade_editorial",
+                        "motivo": motivo,
+                    })
+                    continue
+
                 verificacao = {
                     **verificacao,
                     "estado": "ok",
