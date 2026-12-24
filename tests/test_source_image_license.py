@@ -12,8 +12,8 @@ class SourceImageLicenseTests(unittest.TestCase):
           <meta property="og:image:alt" content="NestJS framework logo">
           <meta property="og:image:width" content="1200">
           <meta property="og:image:height" content="800">
-          <meta name="author" content="NestJS Team">
-          <link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
+          <meta property="og:image:author" content="NestJS Team">
+          <meta property="og:image:license" content="https://creativecommons.org/licenses/by/4.0/">
         </head></html>
         """
         with patch.object(
@@ -61,7 +61,7 @@ class SourceImageLicenseTests(unittest.TestCase):
         html = """
         <html><head>
           <meta property="og:image" content="https://docs.example.org/project.png">
-          <link rel="license" href="https://creativecommons.org/licenses/by-nc/4.0/">
+          <meta property="og:image:license" content="https://creativecommons.org/licenses/by-nc/4.0/">
         </head></html>
         """
         with patch.object(
