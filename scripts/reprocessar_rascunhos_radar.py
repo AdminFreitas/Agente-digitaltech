@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config.database import SessionLocal
 from pipeline.gerar_radar import _extrair_evidencias, _gerar_atualizacao
 from radar.analysis import avaliar_tendencia
-from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt
+from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt, enriquecer_classificacao_evidencias
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
