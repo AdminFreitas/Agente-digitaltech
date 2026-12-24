@@ -375,13 +375,12 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         with patch.object(llm_service, "_persistir_cooldown_provedor") as persist, patch.object(
             llm_service.time, "monotonic", return_value=50
         ):
-            segundos = llm_service._registrar_falha_provedor(
+            llm_service._registrar_falha_provedor(
                 "Ollama local", RuntimeError("connection refused")
             )
 
-        self.assertEqual(segundos, 5 * 60)
+        self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["ollama local"], 50 + 5 * 60)
         persist.assert_not_called()
-        self.assertIn("ollama local", llm_service._PROVEDOR_COOLDOWNS)
 
 
     def test_invalid_json_moves_to_next_free_provider_without_retrying_same_one(self):
