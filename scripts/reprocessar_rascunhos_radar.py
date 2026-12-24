@@ -381,6 +381,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "estado_visual": "reprovado",
                         "erro": "imagem_nao_aprovada",
                         "erro_visual": str(exc),
+                        "diagnosticos_imagens": list(getattr(exc, "diagnosticos", []) or []),
                         "itens_visuais_tentados": artigo.get("itens_visuais") or [],
                         "validacao_fontes": fontes,
                         "tentativas_pesquisa": tentativas_pesquisa,
@@ -419,6 +420,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "imagem_altura": imagem.get("imagem_altura"),
                     "imagem_validacao_status": imagem.get("imagem_validacao_status", "aprovada"),
                     "imagem_validacao_motivo": imagem.get("imagem_validacao_motivo"),
+                    "imagem_diagnosticos_alternativas": imagem.get("imagem_diagnosticos_alternativas") or [],
                 } for imagem in imagens]
                 novas = _mesclar_evidencias(evidencias, anexos_visuais)
                 evidencias_para_falha = novas
