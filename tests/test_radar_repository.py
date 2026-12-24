@@ -56,9 +56,10 @@ class RadarRepositoryTests(unittest.TestCase):
 
         self.assertEqual(result, 42)
         self.assertEqual(db.params["id"], 42)
-        self.assertIn("WHERE id = :id AND status IN ('rascunho', 'erro_verificacao', 'rejeitado')", db.statement)
+        self.assertIn("status IN ('rascunho', 'erro_verificacao', 'rejeitado')", db.statement)
         self.assertIn("status = :status", db.statement)
         self.assertEqual(db.params["status"], "rascunho")
+        self.assertFalse(db.params["permitir_aprovado"])
 
     def test_busca_registros_por_ids_exatos_sem_paginacao(self):
         class Result:
@@ -128,6 +129,49 @@ class RadarRepositoryTests(unittest.TestCase):
         repo.salvar_sinal(signal)
 
         self.assertEqual(db.params["external_id"], "")
+
+    def test_atualizar_aprovado_exige_permissao_explicita_de_reprocessamento(self):
+        class Result:
+            def first(self):
+                return (4,)
+
+        class UpdateDB:
+            def __init__(self):
+                self.statement = ""
+                self.params = {}
+
+            def execute(self, statement, params):
+                self.statement = str(statement)
+                self.params = params
+                return Result()
+
+        from radar.models import RadarUpdate
+
+        db = UpdateDB()
+        repo = RadarRepository(db)
+        update = RadarUpdate(
+            topic="generative ai",
+            title="Atualização revalidada",
+            resumo="Resumo com evidências.",
+            descricao="Conteúdo revalidado.",
+            categoria="Radar Tech",
+            classificacao="sinal_emergente",
+            justificativa_editorial="Reprocessamento explícito.",
+            evidencias=[],
+            fontes=[],
+            data_atualizacao=datetime.now(timezone.utc),
+            periodo_analisado={},
+            indicadores={},
+            limitacoes=[],
+            verificacao_factual={"estado": "ok", "aprovada": True},
+            status="aprovado",
+        )
+
+        self.assertEqual(
+            repo.atualizar_rascunho_por_id(4, update, permitir_aprovado=True), 4
+        )
+        self.assertTrue(db.params["permitir_aprovado"])
+        self.assertIn("OR (:permitir_aprovado IS TRUE AND status = 'aprovado')", db.statement)
 
 
 if __name__ == "__main__":
