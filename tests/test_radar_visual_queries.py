@@ -54,5 +54,20 @@ class RadarVisualQueryTests(unittest.TestCase):
         ))
 
 
+    def test_rejects_ambiguous_product_photo_for_software_tool(self):
+        self.assertFalse(_item_visual_valido(
+            "Stylus",
+            "Stylus product photo",
+            "A atualização descreve o Stylus como ferramenta de software.",
+        ))
+
+    def test_accepts_physical_product_photo_with_hardware_context(self):
+        self.assertTrue(_item_visual_valido(
+            "ESP32",
+            "ESP32 development board product photo",
+            "O ESP32 é uma placa de desenvolvimento usada no protótipo.",
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
