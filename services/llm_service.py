@@ -30,6 +30,7 @@ COHERE_KEY      = os.getenv("COHERE_API_KEY")
 TOGETHER_KEY    = os.getenv("TOGETHER_API_KEY")
 KIMI_KEY        = os.getenv("KIMI_API_KEY") or os.getenv("MOONSHOT_API_KEY")
 OPENROUTER_KEY  = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 
 # ── Configuracoes Ollama ───────────────────────────────────────────────────
 OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
