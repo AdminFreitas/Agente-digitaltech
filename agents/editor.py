@@ -298,6 +298,11 @@ Regras editoriais obrigatorias:
 - O titulo deve ser claro, especifico e sem clickbait.
 - Nunca invente fatos.
 - Toda afirmação factual deve ser sustentada pelas evidências extraídas acima.
+- Respeite o papel e o tipo de evidência informados para cada fonte.
+- Documentação técnica comprova somente o que descreve; não comprova, por si só, adoção comercial ou uso em produção.
+- Demonstrações, protótipos, exemplos e playgrounds comprovam apenas que a demonstração existe; não os trate como implantação em produção.
+- Estudos de caso e declarações de clientes publicados pelo fornecedor são declarações comerciais, não confirmação independente.
+- Um número isolado de estrelas, downloads, instalações ou usuários é um retrato pontual, não crescimento. Crescimento exige valores comparáveis, períodos identificados e metodologia compatível.
 - Se uma informação não estiver nas evidências, omita-a ou indique que não foi verificada.
 - Nunca invente URLs.
 - So utilize URLs presentes na lista fornecida.
@@ -403,6 +408,11 @@ Regras editoriais obrigatorias:
 - Explique quem pode ser afetado.
 - Acrescente apenas contexto que possa ser sustentado pelo material.
 - Use prioritariamente o conteúdo extraído acima; o resumo RSS é apenas apoio.
+- Respeite o papel e o tipo de evidência informados para cada fonte.
+- Documentação técnica não comprova, por si só, adoção comercial ou uso em produção.
+- Demonstrações e protótipos não comprovam implantação em produção.
+- Declarações comerciais do próprio fornecedor não são confirmação independente.
+- Um número isolado de usuários, downloads ou estrelas não comprova crescimento; crescimento exige valores comparáveis e períodos identificados.
 - Se o conteúdo extraído não sustentar uma informação, não a apresente como fato.
 - NAO invente informacao.
 - Se o material for curto, o texto tambem deve ser curto.
