@@ -217,6 +217,11 @@ class RadarImagesTests(unittest.TestCase):
 
         result = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer", fake_get, validar_url=False)
         self.assertEqual(result["imagem_fonte"], "Wikimedia Commons")
+        parametros_commons = next(
+            kwargs["params"] for url, kwargs in chamadas if "commons.wikimedia.org" in url
+        )
+        self.assertIn("size", parametros_commons["iiprop"])
+        self.assertIn("mime", parametros_commons["iiprop"])
         self.assertEqual(result["imagem_licenca"], "by-sa")
         self.assertEqual(result["imagem_url"], "https://thumb.wikimedia.org/example.jpg")
         self.assertIn("commons.wikimedia.org/wiki/File", result["imagem_credito_url"])

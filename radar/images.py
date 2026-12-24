@@ -142,7 +142,7 @@ def _buscar_imagem_commons(
                     "gsrnamespace": 6,
                     "gsrlimit": 40,
                     "prop": "imageinfo",
-                    "iiprop": "url|extmetadata",
+                    "iiprop": "url|size|mime|extmetadata",
                     "iiurlwidth": 1200,
                 },
                 headers={"Accept": "application/json", "User-Agent": USER_AGENT},
