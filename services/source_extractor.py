@@ -158,6 +158,13 @@ def _extrair_com_obscura(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict |
     Usa somente o modo normal do Obscura; não ativa stealth, proxy ou acesso
     a redes privadas. A validação de URL existente é executada antes do processo.
     """
+    # Um navegador externo pode resolver DNS e seguir redirecionamentos
+    # independentemente do socket validado por _baixar_html_seguro. Até existir
+    # isolamento de rede por requisição (incluindo redirects e DNS pinning),
+    # o fallback permanece explicitamente desativado.
+    if os.getenv("OBSCURA_ENABLED", "false").strip().lower() not in {"1", "true", "yes"}:
+        return None
+
     binario = os.getenv("OBSCURA_BIN", "obscura").strip() or "obscura"
     executavel = shutil.which(binario)
     if not executavel:
