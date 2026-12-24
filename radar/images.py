@@ -25,6 +25,7 @@ _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 _OPENVERSE_COOLDOWN_UNTIL = 0.0
 _OPENVERSE_COOLDOWN_REASON = ""
+_OPENVERSE_OAUTH_COOLDOWN_UNTIL = 0.0
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
@@ -279,10 +280,14 @@ def _buscar_imagem_commons(
 
 
 def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
-    """Usa OAuth2 opcional; sem credenciais ou após rejeição usa acesso anônimo."""
-    global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
+    """Usa OAuth2 opcional; após falha de autenticação, mantém fallback anônimo."""
+    global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT, _OPENVERSE_OAUTH_COOLDOWN_UNTIL
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-    if not usar_oauth or not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET):
+    if (
+        not usar_oauth
+        or time.monotonic() < _OPENVERSE_OAUTH_COOLDOWN_UNTIL
+        or not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET)
+    ):
         return headers
     if _OPENVERSE_TOKEN and time.time() < _OPENVERSE_TOKEN_EXPIRES_AT - 60:
         headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
@@ -304,7 +309,16 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
         _OPENVERSE_TOKEN_EXPIRES_AT = time.time() + max(300, int(payload.get("expires_in", 36000)))
         headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
     except Exception as exc:
-        print(f"[Radar Images] OAuth Openverse indisponível | tipo={type(exc).__name__}", flush=True)
+        resposta = getattr(exc, "response", None)
+        status = getattr(resposta, "status_code", None)
+        detalhe = str(getattr(resposta, "text", "") or "").replace("\n", " ")[:160]
+        _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + 3600
+        print(
+            f"[Radar Images] OAuth Openverse indisponível | status={status or 'não informado'} | "
+            f"tipo={type(exc).__name__} | detalhe={detalhe or 'sem corpo'}; "
+            "usando acesso anônimo por 1h",
+            flush=True,
+        )
     return headers
 
 
@@ -404,7 +418,7 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 
 def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
-    global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
+    global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT, _OPENVERSE_OAUTH_COOLDOWN_UNTIL
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
     if time.monotonic() < _OPENVERSE_COOLDOWN_UNTIL:
         raise RuntimeError(f"openverse_em_cooldown:{_OPENVERSE_COOLDOWN_REASON}")
@@ -432,6 +446,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 # sem bearer. O Openverse documenta acesso anônimo como suportado.
                 _OPENVERSE_TOKEN = None
                 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
+                _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + 3600
                 usar_oauth = False
                 print("[Radar Images] Openverse rejeitou o bearer; repetindo uma vez sem autenticação.", flush=True)
                 continue
