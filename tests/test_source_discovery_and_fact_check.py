@@ -253,5 +253,48 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
 
 
 
+    @patch("agents.pesquisador.extrair_conteudo_fonte")
+    @patch("agents.pesquisador._baixar_e_parsear_feed")
+    def test_usa_busca_or_quando_consulta_exata_nao_retorna_resultados(self, parse_feed, extrair):
+        from agents.pesquisador import _descobrir_e_extrair_fontes
+
+        entrada = SimpleNamespace(
+            title="Análise sobre roteadores expostos",
+            summary="Pesquisa técnica sobre vulnerabilidades em redes domésticas",
+            link="https://reuters.com/security/router-exposure",
+            source=SimpleNamespace(title="Reuters"),
+        )
+        consultas_google = []
+
+        def parse_por_url(url, _feedparser=None):
+            if "news.google.com/rss/search" in url:
+                consultas_google.append(parse_qs(urlparse(url).query)["q"][0])
+                if len(consultas_google) == 1:
+                    return SimpleNamespace(entries=[])
+                return SimpleNamespace(entries=[entrada])
+            return SimpleNamespace(entries=[])
+
+        parse_feed.side_effect = parse_por_url
+        extrair.return_value = {
+            "fonte_extraida": True,
+            "conteudo_fonte": "A reportagem descreve a exposição de roteadores.",
+            "titulo_fonte": "Análise sobre roteadores expostos",
+            "url_canonica_fonte": "https://reuters.com/security/router-exposure",
+        }
+
+        evidencias, erros = _descobrir_e_extrair_fontes(
+            "Como investigar vulnerabilidades de roteadores expostos em redes domésticas",
+            max_fontes=1,
+        )
+
+        self.assertEqual(len(consultas_google), 2)
+        self.assertNotEqual(consultas_google[0], consultas_google[1])
+        self.assertIn(" OR ", consultas_google[1])
+        self.assertEqual(len(evidencias), 1)
+        self.assertEqual(evidencias[0]["url_canonica_fonte"], "https://reuters.com/security/router-exposure")
+        self.assertEqual(erros, [])
+
+
+
 if __name__ == "__main__":
     unittest.main()
