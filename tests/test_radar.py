@@ -6,6 +6,7 @@ from agents import revisor
 from pipeline.gerar_radar import executar_radar
 from radar.images import RadarImageError
 from radar.models import RadarSignal
+from radar.analysis import avaliar_tendencia
 from radar.sources import SourceCollection
 
 
@@ -54,24 +55,66 @@ class FakeCollector:
         return SourceCollection(signals=self.signals)
 
 
-def sinal(stars=150):
+def sinal(stars=150, *, source_type="github", external_id="1", source_url="https://github.com/acme/tool"):
     agora = datetime.now(timezone.utc)
     return RadarSignal(
         topic="developer tools",
-        title="acme/tool",
+        title=external_id,
         summary="Ferramenta técnica",
-        source_type="github",
-        source_name="GitHub public API",
-        source_url="https://github.com/acme/tool",
+        source_type=source_type,
+        source_name="GitHub public API" if source_type == "github" else "Independent RSS",
+        source_url=source_url,
         observed_at=agora,
         period_start=agora,
         period_end=agora,
         metrics={"stars": stars},
-        external_id="1",
+        external_id=external_id,
     )
 
 
+def sinais_com_independencia():
+    return [
+        sinal(150, external_id="1", source_url="https://github.com/acme/tool"),
+        sinal(250, external_id="2", source_url="https://github.com/acme/tool-two"),
+        sinal(12, source_type="rss", external_id="rss-1", source_url="https://independent.example.org/acme-tool"),
+    ]
+
+
+def historico_comparavel():
+    return [
+        {"source_type": "github", "external_id": "1", "source_url": "https://github.com/acme/tool", "metrics": {"stars": 100}},
+        {"source_type": "github", "external_id": "2", "source_url": "https://github.com/acme/tool-two", "metrics": {"stars": 200}},
+    ]
+
 class RadarTests(unittest.TestCase):
+
+    def test_unrelated_repositories_do_not_create_historical_growth(self):
+        agora = datetime.now(timezone.utc)
+        sinais = [
+            sinal(300, external_id="repo-a", source_url="https://github.com/acme/repo-a"),
+            sinal(500, external_id="repo-b", source_url="https://github.com/acme/repo-b"),
+            sinal(25, source_type="rss", external_id="news-a", source_url="https://independent.example.org/topic"),
+        ]
+        historico = [
+            {"source_type": "github", "external_id": "old-repo-a", "source_url": "https://github.com/other/repo-a", "metrics": {"stars": 10}, "observed_at": agora},
+            {"source_type": "github", "external_id": "old-repo-b", "source_url": "https://github.com/other/repo-b", "metrics": {"stars": 20}, "observed_at": agora},
+        ]
+        avaliacao = avaliar_tendencia("developer tools", sinais, historico)
+        self.assertEqual(avaliacao.classification, "sinal_emergente")
+        self.assertEqual(avaliacao.dimensions["crescimento"], 0.0)
+        self.assertTrue(avaliacao.approved_for_editorial)
+        self.assertTrue(any("histórico comparável" in item for item in avaliacao.limitations))
+
+    def test_multiple_github_repositories_are_not_independent_sources(self):
+        sinais = [
+            sinal(150, external_id="repo-a", source_url="https://github.com/acme/repo-a"),
+            sinal(200, external_id="repo-b", source_url="https://github.com/acme/repo-b"),
+        ]
+        avaliacao = avaliar_tendencia("developer tools", sinais, [])
+        self.assertEqual(avaliacao.classification, "evidencia_insuficiente")
+        self.assertFalse(avaliacao.approved_for_editorial)
+        self.assertTrue(any("fontes independentes" in item for item in avaliacao.limitations))
+
     def test_first_snapshot_does_not_claim_growth_or_generate_update(self):
         repo = FakeRepository()
         with patch("pipeline.gerar_radar._gerar_atualizacao") as generate:
@@ -132,13 +175,13 @@ class RadarTests(unittest.TestCase):
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
-        self.assertIn("sem histórico comparável", repo.updates[0].limitacoes)
+        self.assertTrue(any("sem histórico comparável" in item for item in repo.updates[0].limitacoes))
         self.assertEqual(repo.updates[0].status, "aprovado")
 
     def test_comparable_history_allows_only_verified_update(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         generated = {
-            "titulo": "Ferramentas de desenvolvimento em crescimento",
+            "titulo": "Sinal emergente em ferramentas de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "descricao": CORPO_RADAR_VALIDO,
@@ -166,14 +209,16 @@ class RadarTests(unittest.TestCase):
             patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
+        self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
+        self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
 
     def test_missing_specific_image_does_not_block_approved_blog_update(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         generated = {
-            "titulo": "Ferramenta Acme ganha atenção",
+            "titulo": "Acme Tool no Radar",
             "resumo": RESUMO_RADAR_VALIDO,
             "descricao": CORPO_RADAR_VALIDO,
             "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
@@ -197,7 +242,7 @@ class RadarTests(unittest.TestCase):
             patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
@@ -206,7 +251,7 @@ class RadarTests(unittest.TestCase):
         self.assertTrue(repo.updates[0].verificacao_factual["aprovada"])
 
     def test_radar_description_reaches_real_factual_verifier(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         descricao = (
             "Acme Tool é um projeto público de desenvolvimento. O repositório disponibiliza código e documentação para consulta. "
             "Esses elementos confirmam a existência do projeto, mas não demonstram adoção ampla, popularidade ou crescimento contínuo. "
@@ -251,7 +296,7 @@ class RadarTests(unittest.TestCase):
                   side_effect=RadarImageError("imagem específica ausente")),
             patch("agents.revisor.gerar_texto", side_effect=responder_llm),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
@@ -278,7 +323,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(llm.call_count, 2)  # uma tentativa e um retry
 
     def test_factual_rejection_is_persisted_as_rejected_and_not_approved(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         generated = {"titulo": "Atualização", "resumo": "R", "descricao": "D",
                      "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
                      "fontes": [], "periodo_analisado": {}, "indicadores": {}, "limitacoes": []}
@@ -296,7 +341,7 @@ class RadarTests(unittest.TestCase):
              patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated), \
              patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=imagens), \
              patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado):
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
         self.assertEqual(result["atualizacoes_rejeitadas"], 1)
         self.assertEqual(repo.updates[0].status, "rejeitado")

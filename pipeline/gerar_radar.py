@@ -74,9 +74,10 @@ def executar_radar(
                     "motivo": "nenhuma_evidencia_nova_desde_a_ultima_coleta",
                 })
                 continue
-            # A presença de evidências novas permite atualizar o registro
-            # vigente no mesmo dia; sem sinais novos, o tópico já foi bloqueado acima.
-            avaliacao = avaliar_tendencia(topic, sinais_novos, historico, False)
+            # Um sinal novo autoriza reavaliar o tópico, mas a análise usa
+            # todos os sinais coletados nesta execução para contar domínios
+            # independentes. O histórico deduplicado não é uma série temporal.
+            avaliacao = avaliar_tendencia(topic, sinais, historico, False)
             if not avaliacao.approved_for_editorial:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
@@ -96,6 +97,12 @@ def executar_radar(
                     "motivo": str(exc),
                 })
                 continue
+            # A classificação e as limitações são determinadas pelo avaliador,
+            # nunca pelo texto livre retornado pelo modelo.
+            artigo["classificacao"] = avaliacao.classification
+            artigo["justificativa_editorial"] = avaliacao.rationale
+            artigo["limitacoes"] = list(avaliacao.limitations)
+
             if artigo.get("aviso_visual"):
                 resultado.setdefault("avisos_imagens", []).append({
                     "topico": topic,

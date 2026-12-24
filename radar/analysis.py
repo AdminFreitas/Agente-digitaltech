@@ -26,11 +26,12 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
     sinais = normalizar_sinais(sinais)
     if not sinais:
         return TrendEvaluation(topic, "evidencia_insuficiente", 0.0, {}, "Nenhum sinal válido.", False, False, ["sem sinais"], False)
+
     limitacoes: list[str] = []
     fontes = set()
     dominios_independentes = set()
-    # Fontes diretas são contadas por domínio, evitando tratar vários itens
-    # do mesmo agregador como confirmações independentes.
+    # Fontes diretas são contadas por domínio. Vários repositórios do mesmo
+    # provedor não são confirmações independentes.
     for sinal in sinais:
         if sinal.source_type == "last30days":
             plataformas = sinal.metrics.get("sources", []) if isinstance(sinal.metrics, dict) else []
@@ -49,46 +50,56 @@ def avaliar_tendencia(topic: str, sinais: list[RadarSignal], historico: list[dic
         if host:
             dominios_independentes.add(host)
     fontes.update(dominios_independentes)
-    qualidade = min(1.0, sum(0.8 if s.source_type == "github" else 0.6 for s in sinais) / len(sinais))
-    recencia = min(1.0, len(sinais) / 5.0)
-    history_available = bool(historico)
+
+    # radar_signals mantém uma ocorrência por entidade para deduplicação,
+    # não uma série de snapshots. Portanto, o histórico atual não comprova
+    # crescimento temporal; não comparar médias de projetos diferentes.
     crescimento = 0.0
-    if not history_available:
-        limitacoes.append("sem histórico comparável; crescimento, popularidade ou consolidação não podem ser afirmados")
-    else:
-        atual = _media_metric(sinais, "stars")
-        anterior = _media_metric(historico, "stars")
-        if anterior and atual is not None:
-            crescimento = max(-1.0, min(1.0, (atual - anterior) / max(anterior, 1)))
-        else:
-            limitacoes.append("métrica comparável ausente")
-    confiabilidade = min(1.0, len(fontes) / 3.0)
-    relevancia = 1.0 if any(s.source_type == "github" for s in sinais) else 0.65
-    score = round(qualidade * .25 + recencia * .15 + max(crescimento, 0) * .30 + confiabilidade * .15 + relevancia * .15, 3)
-    novidade = not atualizacoes_recentes
-    if not history_available:
-        # Primeira coleta pode produzir somente um sinal emergente, nunca
-        # uma tendência. Exige sinais múltiplos e domínios independentes.
-        if len(sinais) >= 2 and len(dominios_independentes) >= 2 and score >= .40:
-            classificacao = "sinal_emergente"
-        else:
-            classificacao = "evidencia_insuficiente"
-    elif crescimento >= .25:
-        classificacao = "tendencia_em_crescimento"
-    elif len(fontes) >= 3 and score >= .65:
-        classificacao = "tendencia_consolidada"
-    elif score >= .45:
-        classificacao = "tendencia_identificada"
-    else:
-        classificacao = "hipotese_em_observacao"
+    comparacoes = 0
+    limitacoes.append(
+        "sem histórico comparável de snapshots temporais; crescimento não calculado"
+    )
+    if historico:
+        limitacoes.append(
+            "o histórico atual contém registros deduplicados, não observações periódicas"
+        )
+    if len(dominios_independentes) < 2:
+        limitacoes.append(
+            "menos de duas fontes independentes; vários sinais do mesmo domínio não confirmam tendência"
+        )
     if atualizacoes_recentes:
         limitacoes.append("atualização recente já registrada sem novas evidências")
-    aprovada = novidade and (
-        (history_available and score >= .55 and classificacao != "hipotese_em_observacao")
-        or (not history_available and classificacao == "sinal_emergente")
+
+    qualidade = min(1.0, sum(0.8 if s.source_type == "github" else 0.6 for s in sinais) / len(sinais))
+    recencia = min(1.0, len(sinais) / 5.0)
+    confiabilidade = min(1.0, len(fontes) / 3.0)
+    relevancia = 1.0 if any(s.source_type == "github" for s in sinais) else 0.65
+    score = round(qualidade * .25 + recencia * .15 + confiabilidade * .15 + relevancia * .15, 3)
+    novidade = not atualizacoes_recentes
+
+    # Sem snapshots reais, o nível máximo permitido é sinal emergente.
+    if len(sinais) >= 2 and len(dominios_independentes) >= 2 and score >= .40:
+        classificacao = "sinal_emergente"
+    else:
+        classificacao = "evidencia_insuficiente"
+
+    aprovada = novidade and classificacao == "sinal_emergente"
+    rationale = (
+        f"{len(sinais)} sinal(is), {len(fontes)} fonte(s), "
+        f"{len(dominios_independentes)} domínio(s) independente(s), "
+        "crescimento não calculado sem snapshots temporais, "
+        f"score={score}."
     )
-    rationale = f"{len(sinais)} sinal(is), {len(fontes)} fonte(s), score={score}, crescimento={crescimento:.3f}."
-    return TrendEvaluation(topic, classificacao, score, {"qualidade": qualidade, "recencia": recencia, "crescimento": crescimento, "confiabilidade": confiabilidade, "relevancia": relevancia}, rationale, history_available, novidade, limitacoes, aprovada)
+    dimensions = {
+        "qualidade": qualidade,
+        "recencia": recencia,
+        "crescimento": crescimento,
+        "confiabilidade": confiabilidade,
+        "relevancia": relevancia,
+        "comparacoes_historicas": float(comparacoes),
+        "dominios_independentes": float(len(dominios_independentes)),
+    }
+    return TrendEvaluation(topic, classificacao, score, dimensions, rationale, False, novidade, limitacoes, aprovada)
 
 
 def _media_metric(items: list[Any], key: str) -> float | None:
