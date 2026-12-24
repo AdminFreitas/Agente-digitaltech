@@ -374,7 +374,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
 
                 if not fontes["aprovada"]:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "erro": "fontes_independentes_insuficientes",
@@ -404,7 +405,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 )
                 if not avaliacao.approved_for_editorial:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "erro": "sinal_sem_base_editorial_suficiente",
@@ -438,7 +440,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "estado_visual": "reprovado",
@@ -500,6 +503,10 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     artigo_para_revisao, briefing=briefing_prompt
                 )
                 verificacao = revisado.get("verificacao_factual") or {}
+                verificacao = {
+                    **verificacao,
+                    "fontes_anteriores": fontes_anteriores,
+                }
                 artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
                 artigo["resumo"] = revisado.get("resumo") or artigo.get("resumo", "")
                 corpo = (
@@ -572,6 +579,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     **verificacao,
                     "estado": "ok",
                     "aprovada": True,
+                    "publicacao_bloqueada": False,
                     "estado_editorial": "aprovado",
                     "qualidade_editorial": qualidade,
                     "validacao_fontes": fontes_finais,
@@ -594,7 +602,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 repo.rollback()
                 try:
                     verificacao_erro = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **verificacao_base,
+                        "fontes_anteriores": fontes_anteriores,
                         "estado": "erro",
                         "aprovada": False,
                         "erro_reprocessamento": type(exc).__name__,

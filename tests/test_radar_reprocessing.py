@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts.reprocessar_rascunhos_radar import (
@@ -166,6 +167,30 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertNotIn("validacao_fontes", base)
         self.assertNotIn("publicacao_bloqueada", base)
         self.assertIn("imagens_reprovadas", base)
+
+    def test_relevance_filter_supports_radar_signal_objects(self):
+        sinais = [
+            SimpleNamespace(
+                source_url="https://github.com/bee-san/pyWhat",
+                title="pyWhat repository",
+                summary="File format identification tool",
+                source_name="GitHub",
+                topic="cybersecurity",
+            ),
+            SimpleNamespace(
+                source_url="https://www.tomshardware.com/gpuscope",
+                title="GPUScope browser extension",
+                summary="Browser security research",
+                source_name="Tom's Hardware",
+                topic="cybersecurity",
+            ),
+        ]
+        filtrados = _filtrar_evidencias_por_relevancia(
+            "pyWhat: ferramenta para identificar formatos e padrões em arquivos e texto",
+            sinais,
+        )
+        self.assertEqual(len(filtrados), 1)
+        self.assertEqual(filtrados[0].source_name, "GitHub")
 
 
 if __name__ == "__main__":
