@@ -729,7 +729,7 @@ def gerar_json_com_metadados(
 
     import httpx
 
-    base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
+    base_url = OPENROUTER_BASE_URL.rstrip("/")
     erros = []
     inicio_total = time.monotonic()
     ferramentas = [{
