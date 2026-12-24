@@ -185,6 +185,7 @@ def executar_radar(
                     "aprovada": False,
                     "estado_visual": "reprovado",
                     "erro_visual": motivo_visual,
+                    "itens_visuais_tentados": artigo.get("itens_visuais") or [],
                     "publicacao_bloqueada": True,
                 }
                 update_id = repo.salvar_atualizacao(
@@ -445,6 +446,8 @@ Responda somente JSON válido com exatamente estas chaves:
 IMAGEM É OBRIGATÓRIA PARA PUBLICAÇÃO NO SITE:
 - Retorne pelo menos um item_visual diretamente relacionado ao assunto central da atualização.
 - O nome do item deve aparecer literalmente no corpo_markdown e a consulta deve identificar o assunto com precisão.
+- Prefira nomes curtos e visualmente pesquisáveis (marca, tecnologia, produto, modelo ou logotipo público), com 1 a 3 termos relevantes.
+- Evite nomes internos de repositórios, slugs ou conceitos abstratos quando não houver referência visual pública; escolha um componente técnico representativo que esteja explicitamente citado no corpo.
 - Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas ou imagens decorativas.
 - Se não houver imagem específica adequada, descreva um item visual alternativo realmente representativo do assunto; nunca declare que a imagem existe. O código fará a busca e validará a correspondência e a licença.
 - Uma atualização sem imagem válida não pode ser aprovada nem publicada.
