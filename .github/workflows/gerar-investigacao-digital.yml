@@ -1,6 +1,11 @@
 name: Gerar Investigação Digital
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/gerar-investigacao-digital.yml"
   schedule:
     # Uma pauta por dia útil; a subcategoria é escolhida em rotação.
     - cron: "17 12 * * 1-5"
