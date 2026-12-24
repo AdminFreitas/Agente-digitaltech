@@ -66,9 +66,9 @@ class RadarImagesTests(unittest.TestCase):
 
         items = [
             {"nome": "Phone Alpha", "consulta": "Phone Alpha smartphone product photo"},
-            {"nome": "Phone Beta", "consulta": "Phone Beta product photo"},
-            {"nome": "Phone Gamma", "consulta": "Phone Gamma product photo"},
-            {"nome": "Phone Delta", "consulta": "Phone Delta product photo"},
+            {"nome": "Phone Beta", "consulta": "Phone Beta smartphone product photo"},
+            {"nome": "Phone Gamma", "consulta": "Phone Gamma smartphone product photo"},
+            {"nome": "Phone Delta", "consulta": "Phone Delta smartphone product photo"},
         ]
         images = buscar_imagens_radar(items, http_get=fake_get)
         self.assertEqual(len(images), 4)
@@ -104,13 +104,14 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/galaxy.jpg",
                         "title": "Galaxy S26 Ultra front view",
+                        "alt": "Galaxy S26 Ultra smartphone",
                         "license": "by", "width": 1200, "height": 800,
                     }]}
             return Response()
 
         result = buscar_imagem_item(
             "Samsung Galaxy S26 Ultra",
-            "Samsung Galaxy S26 Ultra official product photo",
+            "Samsung Galaxy S26 Ultra smartphone official product photo",
             fake_get,
         )
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")

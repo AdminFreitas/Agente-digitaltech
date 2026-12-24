@@ -108,8 +108,8 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
                     if "fotografia tecnologia" in termo:
                         return {"results": [{
                             "url": "https://img.example/phone-alpha.jpg",
-                            "title": "Phone Alpha",
-                            "alt": "Phone Alpha device",
+                            "title": "Phone Alpha smartphone",
+                            "alt": "Phone Alpha smartphone device",
                             "license": "by",
                             "width": 1200,
                             "height": 800,
@@ -144,8 +144,8 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
                 return FakeResponse(401, {"detail": "invalid token"})
             return FakeResponse(200, {"results": [{
                 "url": "https://images.example/phone-alpha.jpg",
-                "title": "Phone Alpha device",
-                "alt": "Phone Alpha device",
+                "title": "Phone Alpha smartphone device",
+                "alt": "Phone Alpha smartphone device",
                 "license": "by",
                 "width": 1200,
                 "height": 800,
