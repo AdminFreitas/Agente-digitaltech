@@ -193,5 +193,11 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
         self.assertGreater(images._OPENVERSE_OAUTH_COOLDOWN_UNTIL, 0)
 
 
+    def test_openverse_retry_after_parses_units(self):
+        self.assertEqual(images._segundos_retry_http("2.5s", 1), 3)
+        self.assertEqual(images._segundos_retry_http("1m", 1), 60)
+        self.assertEqual(images._segundos_retry_http("500ms", 1), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
