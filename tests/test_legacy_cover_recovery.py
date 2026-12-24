@@ -1,0 +1,86 @@
+import io
+import unittest
+from PIL import Image
+
+from services.capa_original_service import (
+    COVER_SIZE,
+    _classificar_assunto_visual,
+    _gerar_capa_local,
+    _normalizar_gerada,
+)
+from scripts.recuperar_capas_legadas import _validar_texto
+
+
+class LegacyCoverRecoveryTests(unittest.TestCase):
+    def test_each_approved_legacy_topic_has_a_specific_visual_classifier(self):
+        casos = {
+            "Como modelos de linguagem mudaram o desenvolvimento em 2026": "AI",
+            "Padrões assíncronos que todo back-end Python deveria usar": "PYTHON",
+            "Saindo do júnior: as habilidades que ninguém te ensina": "CAREER",
+            "AGI-64 Restaura jogos Sierra para Commodore 64": "RETRO",
+            "Gmail pode ter envolvimento em recebimento errôneo de emails": "EMAIL",
+            "Micron e SK Hynix: expansão de memória RAM": "MEMORY",
+            "Neko Health abre escritório nos EUA": "HEALTH",
+            "DOJ investiga Andreessen Horowitz": "GOVERNANCE",
+            "Cursor lança hospedagem de código para competir com GitHub": "CODEHOST",
+            "Projeto Palomar: matemática verificada em Lean": "MATH",
+            "TorrentFreak: citação inexistente em pesquisa": "RESEARCH",
+        }
+        for assunto, esperado in casos.items():
+            with self.subTest(assunto=assunto):
+                self.assertEqual(_classificar_assunto_visual(assunto), esperado)
+
+    def test_approved_visuals_generate_valid_1200_by_630_jpeg(self):
+        casos = [
+            ("Como modelos de linguagem mudaram o desenvolvimento em 2026", "IA e desenvolvimento", "Tecnologia"),
+            ("Padrões assíncronos que todo back-end Python deveria usar", "asyncio e TaskGroup", "Programação"),
+            ("Saindo do júnior: as habilidades que ninguém te ensina", "carreira de desenvolvedor", "Carreira"),
+            ("AGI-64 Restaura jogos Sierra para Commodore 64", "jogos retro", "Games"),
+            ("Gmail pode ter envolvimento em recebimento errôneo de emails", "entrega de emails", "Internet"),
+            ("Micron e SK Hynix: expansão de memória RAM", "chips de memória HBM", "Hardware"),
+            ("Neko Health abre escritório nos EUA", "escaneamento corporal", "Tecnologia"),
+            ("DOJ investiga Andreessen Horowitz", "governança corporativa", "Mercado"),
+            ("Cursor lança hospedagem de código para competir com GitHub", "repositórios de código", "Desenvolvimento"),
+            ("Projeto Palomar: matemática verificada em Lean", "provas formais", "Pesquisa"),
+            ("TorrentFreak: citação inexistente em pesquisa", "bibliografia e checagem de fontes", "Investigação"),
+        ]
+        for titulo, tema, categoria in casos:
+            with self.subTest(titulo=titulo):
+                imagem = _normalizar_gerada(_gerar_capa_local(titulo, tema, categoria))
+                with Image.open(io.BytesIO(imagem)) as aberta:
+                    self.assertEqual(aberta.size, COVER_SIZE)
+                    self.assertEqual(aberta.format, "JPEG")
+
+    def test_rejects_malformed_json_content_before_image_generation(self):
+        with self.assertRaisesRegex(ValueError, "JSON/frontmatter bruto"):
+            _validar_texto("artigos", {
+                "id": 7,
+                "titulo": "Como funciona o cache do navegador",
+                "conteudo_md": '{"titulo":"conteúdo em JSON"}',
+                "resumo": "Resumo",
+            })
+
+    def test_rejects_news_source_from_unreviewed_domain(self):
+        with self.assertRaisesRegex(ValueError, "domínio não confere"):
+            _validar_texto("noticias", {
+                "id": 34,
+                "titulo": "Neko Health abre escritório nos EUA",
+                "conteudo_md": "Conteúdo editorial " * 20,
+                "resumo": "Resumo",
+                "url_fonte": "https://example.org/fonte",
+            })
+
+    def test_accepts_news_with_audited_primary_editorial_source(self):
+        registro = {
+            "id": 36,
+            "titulo": "Cursor lança hospedagem de código para competir com GitHub",
+            "conteudo_md": "Conteúdo editorial " * 20,
+            "resumo": "Resumo",
+            "url_fonte": "https://techcrunch.com/2026/08/18/cursor-origin/",
+        }
+        _validar_texto("noticias", registro)
+        self.assertIn("Conteúdo editorial", registro["tema_visual"])
+
+
+if __name__ == "__main__":
+    unittest.main()
