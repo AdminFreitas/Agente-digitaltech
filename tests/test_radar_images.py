@@ -359,7 +359,7 @@ class RadarImagesTests(unittest.TestCase):
                 self.payload = payload or {"results": []}
             def raise_for_status(self):
                 if self.status_code >= 400:
-                    error = requests.HTTPError(f"HTTP {self.status_code}")
+                    error = images.requests.HTTPError(f"HTTP {self.status_code}")
                     error.response = self
                     raise error
             def json(self):
