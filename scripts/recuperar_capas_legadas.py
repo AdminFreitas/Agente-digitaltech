@@ -123,12 +123,12 @@ def _validar_texto(tipo: str, registro: dict) -> None:
     titulo = str(registro.get("titulo") or "").strip()
     corpo = str(registro.get("conteudo_md") or "").strip()
     resumo = str(registro.get("resumo") or "").strip()
-    if not titulo or len(corpo) < 180:
-        raise ValueError(f"{tipo} {registro['id']}: título/corpo insuficiente.")
     if corpo.startswith("{") or corpo.startswith("---"):
         raise ValueError(
             f"{tipo} {registro['id']}: corpo parece JSON/frontmatter bruto; revisão editorial necessária."
         )
+    if not titulo or len(corpo) < 180:
+        raise ValueError(f"{tipo} {registro['id']}: título/corpo insuficiente.")
     if tipo == "noticias":
         url = str(registro.get("url_fonte") or "").strip()
         if not _host_permitido(url, EXPECTED_SOURCE_HOSTS[registro["id"]]):
