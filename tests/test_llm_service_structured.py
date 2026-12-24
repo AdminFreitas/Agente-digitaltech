@@ -106,7 +106,7 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
         erro = httpx.HTTPStatusError("HTTP 429", request=request, response=response)
 
         with patch("httpx.post", side_effect=erro), patch.object(
-            llm_service, "GROQ_API_KEY", "test-groq-key"
+            llm_service, "GROQ_KEY", "test-groq-key"
         ), patch.object(
             llm_service, "PROVEDORES", [("Groq", lambda _: json.dumps(esperado))]
         ):
