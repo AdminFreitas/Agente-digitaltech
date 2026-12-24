@@ -162,7 +162,8 @@ def _texto_metadata(value: Any) -> str:
 
 
 def _imagem_commons_de_paginas(
-    pages: Any, nome: str, tokens: set[str], consulta_contexto: str
+    pages: Any, nome: str, tokens: set[str], consulta_contexto: str,
+    diagnosticos: list[dict[str, Any]] | None = None,
 ) -> dict[str, str] | None:
     if not isinstance(pages, dict):
         return None
@@ -174,13 +175,24 @@ def _imagem_commons_de_paginas(
             continue
         info = info_list[0]
         largura, altura = int(info.get("width") or 0), int(info.get("height") or 0)
+        titulo = _texto_metadata(str(page.get("title") or "").removeprefix("File:"))
+        url_candidata = info.get("thumburl") or info.get("url")
         if min(largura, altura) < 320:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "resultado": "reprovada",
+                "motivo": "dimensoes_minimas_nao_atendidas", "titulo": titulo,
+                "largura": largura, "altura": altura, "url": url_candidata,
+            })
             continue
         mime = str(info.get("mime") or "").lower()
         if mime and not mime.startswith("image/"):
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "resultado": "reprovada",
+                "motivo": "formato_nao_imagem", "titulo": titulo,
+                "mime": mime, "url": url_candidata,
+            })
             continue
         metadata = info.get("extmetadata") or {}
-        titulo = _texto_metadata(str(page.get("title") or "").removeprefix("File:"))
         descricao = _texto_metadata(
             (metadata.get("ImageDescription") or {}).get("value")
             or (metadata.get("ObjectName") or {}).get("value")
@@ -190,12 +202,29 @@ def _imagem_commons_de_paginas(
             tokens, _tokens(titulo + " " + descricao), consulta_contexto
         )
         if not corresponde:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "resultado": "reprovada",
+                "motivo": "correspondencia_semantica_reprovada",
+                "titulo": titulo, "descricao": descricao[:180], "url": url_candidata,
+            })
             continue
         licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
         if licenca not in LICENCAS_PERMITIDAS:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "resultado": "reprovada",
+                "motivo": "licenca_ausente_ou_nao_permitida",
+                "titulo": titulo, "licenca": licenca or "não informada",
+                "licenca_original": (metadata.get("LicenseShortName") or {}).get("value"),
+                "url": url_candidata,
+            })
             continue
-        image_url = _https_publica(info.get("thumburl") or info.get("url"))
+        image_url = _https_publica(url_candidata)
         if not image_url:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "resultado": "reprovada",
+                "motivo": "url_nao_https_publica", "titulo": titulo,
+                "licenca": licenca, "url": url_candidata,
+            })
             continue
         credito_url = _https_publica(info.get("descriptionurl"))
         licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
@@ -224,6 +253,7 @@ def _buscar_imagem_commons(
     consultas: list[str],
     http_get=requests.get,
     consulta_contexto: str = "",
+    diagnosticos: list[dict[str, Any]] | None = None,
 ) -> dict[str, str] | None:
     """Busca por assunto e tenta título exato para logos SVG indexados."""
     tokens = _tokens(nome)
@@ -250,15 +280,23 @@ def _buscar_imagem_commons(
             response.raise_for_status()
             payload = response.json()
             pages = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
-            imagem = _imagem_commons_de_paginas(pages, nome, tokens, consulta_contexto)
+            imagem = _imagem_commons_de_paginas(pages, nome, tokens, consulta_contexto, diagnosticos)
             if imagem:
                 return imagem
             if not pages:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Wikimedia Commons", "consulta": termo,
+                    "resultado": "sem_resultados", "motivo": "nenhum_arquivo_compativel",
+                })
                 print(
                     f"[Radar Images] Wikimedia Commons sem resultados | consulta={termo[:100]}",
                     flush=True,
                 )
         except Exception as exc:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Wikimedia Commons", "consulta": termo,
+                "resultado": "erro", "motivo": f"{type(exc).__name__}: {str(exc)[:160]}",
+            })
             print(
                 f"[Radar Images] Wikimedia Commons falhou | consulta={termo[:100]} | "
                 f"erro={type(exc).__name__}: {str(exc)[:180]}",
