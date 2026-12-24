@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from app import app, health_check, management_overview, painel_listar_conteudos
+from app import app, health_check, readiness_check, management_overview, painel_listar_conteudos
 
 
 class ManagementOverviewTests(unittest.TestCase):
@@ -48,10 +48,15 @@ class ManagementOverviewTests(unittest.TestCase):
         ):
             self.assertIn("FROM " + table, sql)
 
-    def test_health_check_verifies_database_connection(self):
-        db = Mock()
-        response = health_check(db)
+    def test_health_check_is_liveness_without_database_query(self):
+        response = health_check()
         self.assertEqual(response["status"], "ok")
+        self.assertEqual(response["database"], "not_checked")
+
+    def test_readiness_check_verifies_database_connection(self):
+        db = Mock()
+        response = readiness_check(db)
+        self.assertEqual(response["status"], "ready")
         self.assertEqual(response["database"], "ok")
         db.execute.assert_called_once()
 
