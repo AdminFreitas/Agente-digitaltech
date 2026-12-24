@@ -575,6 +575,64 @@ def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5)
     return [item[0] for item in selecionadas[:max(1, int(max_fontes))]]
 
 
+def _fontes_primarias_tematicas(tema: str) -> list[dict]:
+    """Inclui referências técnicas oficiais quando o tema exige esse domínio."""
+    texto = str(tema or "").lower()
+    fontes = []
+    vistos = set()
+
+    def adicionar(url: str, titulo: str, fonte: str) -> None:
+        if url not in vistos:
+            vistos.add(url)
+            fontes.append({
+                "url": url,
+                "titulo": titulo,
+                "resumo": "Referência técnica primária selecionada por correspondência temática.",
+                "fonte": fonte,
+            })
+
+    termos_osint = ("osint", "superfície de ataque", "superficie de ataque", "attack surface")
+    if any(termo in texto for termo in termos_osint):
+        adicionar(
+            "https://owasp.github.io/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/04-Attack_Surface_Identification",
+            "OWASP Web Security Testing Guide — Attack Surface Identification",
+            "OWASP",
+        )
+
+    termos_certificados = (
+        "certificado", "certificados", "certificate", "certificates",
+        "certificate transparency", "tls", "ssl", "x.509",
+    )
+    if any(termo in texto for termo in termos_certificados):
+        adicionar(
+            "https://letsencrypt.org/docs/ct-logs/",
+            "Let's Encrypt — Certificate Transparency Logs",
+            "Let's Encrypt",
+        )
+        adicionar(
+            "https://www.rfc-editor.org/rfc/rfc9162.html",
+            "RFC 9162 — Certificate Transparency Version 2.0",
+            "RFC Editor",
+        )
+        adicionar(
+            "https://docs.censys.com/docs/platform-certificate-dataset",
+            "Censys — Platform Certificate Dataset",
+            "Censys Documentation",
+        )
+        adicionar(
+            "https://chromium.googlesource.com/chromium/src/+/master/net/docs/certificate-transparency.md",
+            "Chromium — Certificate Transparency",
+            "Chromium Project",
+        )
+        adicionar(
+            "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Certificate_Transparency",
+            "MDN — Certificate Transparency",
+            "MDN Web Docs",
+        )
+
+    return fontes
+
+
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
     """Coleta candidatos em lote, extrai páginas e seleciona fontes diversas."""
     try:
@@ -583,7 +641,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         return [], ["servico_descoberta_indisponivel"]
 
     termos = _termos_busca_artigo(tema)
-    candidatos = []
+    candidatos = _fontes_primarias_tematicas(tema)
+    fontes_primarias_tematicas = len(candidatos)
     erros = []
 
     from urllib.parse import quote_plus
@@ -659,11 +718,12 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
+        f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}"
     )
 
-    # Tenta primeiro a consulta precisa. Só amplia a busca se ela não trouxer
-    # nenhum candidato; o fallback continua sujeito a extração e validação.
+    # Consulta precisa e fallback são coletados em conjunto para ampliar a
+    # cobertura de domínios sem substituir relevância nem os quality gates.
     for indice_consulta, consulta in enumerate(consultas_google):
         url_google_news = (
             "https://news.google.com/rss/search?q=" + quote_plus(consulta)
@@ -690,8 +750,6 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "fonte": fonte or "Google News RSS",
                 })
                 adicionados_feed += 1
-        if candidatos:
-            break
 
     # Feeds diretos: fontes oficiais/institucionais aparecem antes da imprensa.
     for url_feed in FEEDS_NOTICIAS_TECH:

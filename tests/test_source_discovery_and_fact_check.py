@@ -296,5 +296,67 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
 
 
 
+    def test_fontes_primarias_tematicas_sao_incluidas_para_osint_e_certificados(self):
+        from agents.pesquisador import _fontes_primarias_tematicas
+
+        fontes = _fontes_primarias_tematicas(
+            "Como usar OSINT para mapear a superfície de ataque digital a partir de metadados de certificados digitais"
+        )
+        urls = {item["url"] for item in fontes}
+        self.assertIn(
+            "https://letsencrypt.org/docs/ct-logs/",
+            urls,
+        )
+        self.assertIn(
+            "https://www.rfc-editor.org/rfc/rfc9162.html",
+            urls,
+        )
+        self.assertIn(
+            "https://docs.censys.com/docs/platform-certificate-dataset",
+            urls,
+        )
+        self.assertTrue(any("owasp.github.io" in url for url in urls))
+        self.assertEqual(len(urls), len(fontes))
+
+    @patch("agents.pesquisador.extrair_conteudo_fonte")
+    @patch("agents.pesquisador._baixar_e_parsear_feed")
+    def test_extrai_fontes_primarias_tematicas_antes_dos_agregadores(self, parse_feed, extrair):
+        from agents.pesquisador import _descobrir_e_extrair_fontes
+
+        parse_feed.return_value = SimpleNamespace(entries=[])
+        extrair.side_effect = lambda url: {
+            "fonte_extraida": True,
+            "conteudo_fonte": "Documentação técnica oficial sobre certificados e transparência.",
+            "titulo_fonte": "Referência técnica",
+            "url_canonica_fonte": url,
+        }
+
+        evidencias, erros = _descobrir_e_extrair_fontes(
+            "OSINT para mapear superfície de ataque por metadados de certificados TLS",
+            max_fontes=5,
+        )
+
+        urls_tentadas = [chamada.args[0] for chamada in extrair.call_args_list]
+        self.assertIn("https://letsencrypt.org/docs/ct-logs/", urls_tentadas)
+        self.assertIn("https://www.rfc-editor.org/rfc/rfc9162.html", urls_tentadas)
+        self.assertEqual(urls_tentadas[0].split("/")[2], "owasp.github.io")
+        self.assertEqual(len(evidencias), 5)
+        self.assertEqual(erros, [])
+
+    def test_classifica_referencias_primarias_de_certificados_e_osint(self):
+        from services.source_reliability import classificar_confiabilidade
+
+        urls = [
+            "https://letsencrypt.org/docs/ct-logs/",
+            "https://www.rfc-editor.org/rfc/rfc9162.html",
+            "https://docs.censys.com/docs/platform-certificate-dataset",
+            "https://chromium.googlesource.com/chromium/src/+/master/net/docs/certificate-transparency.md",
+            "https://owasp.github.io/www-project-web-security-testing-guide/latest/",
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(classificar_confiabilidade(url)["nivel"], "alta")
+
+
 if __name__ == "__main__":
     unittest.main()
