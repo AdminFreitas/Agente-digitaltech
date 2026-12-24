@@ -328,7 +328,7 @@ def _tentar_ollama(prompt: str) -> str:
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
         "options": {
-            "num_predict": 4000,      # <-- AUMENTADO: evita corte do artigo
+            "num_predict": OLLAMA_MAX_OUTPUT_TOKENS,
             "temperature": 0.7,
             "num_ctx": 8192,          # <-- AUMENTADO: mais espaco de contexto
         },
