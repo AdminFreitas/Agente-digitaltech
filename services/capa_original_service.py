@@ -224,6 +224,8 @@ def criar_capa_artigo(
     registrar_evento_imagem("capa_geracao_iniciada", slug, "iniciado", {
         "metodo": "Pillow local — sem IA generativa ou API paga"
     })
+    erro_geracao_detalhe = "Geração local não executada."
+
     try:
         bytes_gerados = _gerar_capa_local(titulo, tema, categoria)
         bytes_validos = _normalizar_gerada(bytes_gerados)
@@ -250,8 +252,11 @@ def criar_capa_artigo(
             "imagem_link": None,
         }
     except Exception as erro_geracao:
+        # Variáveis de exceção são limpas ao sair do bloco except pelo Python.
+        # Guardamos o texto em uma variável independente para a auditoria posterior.
+        erro_geracao_detalhe = str(erro_geracao)[:1000]
         registrar_evento_imagem("capa_geracao_local_falhou", slug, "fallback", {
-            "erro": str(erro_geracao)[:1000]
+            "erro": erro_geracao_detalhe
         })
 
     registrar_evento_imagem("capa_busca_licenciada_iniciada", slug, "iniciado", {})
@@ -279,7 +284,7 @@ def criar_capa_artigo(
         return resultado
     except Exception as erro:
         registrar_evento_imagem("capa_pipeline_falhou", slug, "erro", {
-            "erro_geracao_local": str(erro_geracao)[:800],
+            "erro_geracao_local": erro_geracao_detalhe[:800],
             "erro_fallback": str(erro)[:1000],
         })
         raise RuntimeError(
