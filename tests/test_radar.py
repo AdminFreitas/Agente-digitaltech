@@ -73,6 +73,7 @@ def sinal(stars=150, *, source_type="github", external_id="1", source_url="https
         period_end=agora,
         metrics={"stars": stars},
         external_id=external_id,
+        raw={"source_role": "independent"} if source_type == "rss" else {},
     )
 
 
