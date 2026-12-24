@@ -453,8 +453,6 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, val
                 f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}"
             )
         imagens.append(imagem)
-        except Exception as exc:
-            raise RadarImageError("servico_de_imagens_indisponivel") from exc
     if len(imagens) != len(itens):
         raise RadarImageError("quantidade_de_imagens_incompleta")
     return imagens
