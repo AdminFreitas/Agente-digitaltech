@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -450,6 +451,39 @@ def _extrair_json_resposta(texto: str) -> dict[str, Any]:
     return dados
 
 
+
+def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
+    """Rejeita nomes de repositório e consultas sem um alvo visual específico."""
+    nome = str(nome or "").strip()
+    consulta = str(consulta or "").strip()
+    if not nome or not consulta or nome.casefold() not in str(corpo or "").casefold():
+        return False
+    nome_normalizado = re.sub(r"\\s+", " ", nome.casefold()).strip()
+    consulta_normalizada = re.sub(r"\\s+", " ", consulta.casefold()).strip()
+    if nome_normalizado == consulta_normalizada or "/" in nome or "\\" in nome:
+        return False
+    tokens_nome = re.findall(r"[a-z0-9]+", nome.casefold())
+    tokens_consulta = set(re.findall(r"[a-z0-9]+", consulta.casefold()))
+    if not 1 <= len(tokens_nome) <= 3:
+        return False
+    termos_repositorio = {"repo", "repository", "github", "playground", "project", "projeto", "slug"}
+    if any(token in termos_repositorio for token in tokens_nome):
+        return False
+    if nome_normalizado in {"ai", "generative ai", "artificial intelligence", "technology", "software"}:
+        return False
+    if not all(token in tokens_consulta for token in tokens_nome):
+        return False
+    descritores_visuais = {
+        "logo", "logotipo", "interface", "screenshot", "captura", "dashboard",
+        "painel", "placa", "board", "chip", "hardware", "produto", "product",
+        "device", "app", "aplicativo", "diagrama", "diagram", "arquitetura",
+        "architecture", "terminal", "foto", "photo", "photograph", "imagem",
+        "image", "framework", "library", "biblioteca", "modelo", "model",
+        "sensor", "tela", "screen", "robot", "robotica",
+    }
+    return bool(tokens_consulta & descritores_visuais)
+
+
 def _gerar_atualizacao(topic, sinais, avaliacao, evidencias) -> dict[str, Any]:
     evidencias_prompt = compactar_evidencias_para_prompt(evidencias, str(topic))
     prompt = f"""Você é editor do Radar Tech do DigitalTech. Escreva uma atualização curta em português brasileiro.
@@ -464,9 +498,12 @@ Responda somente JSON válido com exatamente estas chaves:
 }}
 IMAGEM É OBRIGATÓRIA PARA PUBLICAÇÃO NO SITE:
 - Retorne exatamente um item_visual principal, diretamente relacionado ao assunto central da atualização.
-- O nome do item deve aparecer literalmente no corpo_markdown e a consulta deve identificar o assunto com precisão.
-- Prefira nomes curtos e visualmente pesquisáveis (marca, tecnologia, produto, modelo ou logotipo público), com 1 a 3 termos relevantes.
-- Evite nomes internos de repositórios, slugs ou conceitos abstratos quando não houver referência visual pública; escolha um componente técnico representativo que esteja explicitamente citado no corpo.
+- O nome do item deve aparecer literalmente no corpo_markdown e ter de 1 a 3 termos.
+- A consulta deve ser diferente do nome e conter um descritor visual específico: logo, interface screenshot, dashboard, development board, chip, hardware, product photo ou architecture diagram.
+- Para projetos/repositórios de software, NÃO use nome do repositório, proprietário, slug ou "playground". Escolha a tecnologia, framework, produto, dispositivo ou interface real explicitamente citada nas evidências. Exemplo: nome "NestJS"; consulta "NestJS framework logo".
+- Para hardware, prefira o modelo exato da placa/dispositivo. Exemplo: nome "ESP32"; consulta "ESP32 development board photo".
+- Para aplicativos, prefira o nome do produto e a interface real. Exemplo: nome "GlowGuide AI"; consulta "GlowGuide AI app interface screenshot".
+- Não use "IA", "tecnologia" ou outro conceito amplo como único nome visual.
 - Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas ou imagens decorativas.
 - Se não houver imagem específica adequada, descreva um item visual alternativo realmente representativo do assunto; nunca declare que a imagem existe. O código fará a busca e validará a correspondência e a licença.
 - Uma atualização sem imagem válida não pode ser aprovada nem publicada.
@@ -492,19 +529,38 @@ Evidências: {evidencias_prompt}
             corpo_teste = str(candidato.get("corpo_markdown") or "").strip()
             if not titulo_teste or not resumo_teste or not corpo_teste:
                 raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
+            itens_teste = candidato.get("itens_visuais")
+            if not isinstance(itens_teste, list) or len(itens_teste) != 1:
+                raise ValueError("itens_visuais_devem_conter_um_item_principal")
+            item_teste = itens_teste[0] if isinstance(itens_teste[0], dict) else {}
+            if not _item_visual_valido(
+                item_teste.get("nome"), item_teste.get("consulta"), corpo_teste
+            ):
+                raise ValueError("consulta_visual_generica_ou_nome_de_repositorio")
             dados = candidato
             break
         except (ValueError, json.JSONDecodeError) as exc:
             erros_formato.append(str(exc))
-            if resultado and resultado.get("provedor"):
+            erro_visual = "visual" in str(exc).lower() or "item_visual" in str(exc).lower()
+            if resultado and resultado.get("provedor") and not erro_visual:
                 provedores_excluidos.add(str(resultado["provedor"]).lower())
             if tentativa < 2:
-                prompt += (
-                    "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
-                    "Retorne novamente um único objeto JSON válido com titulo, resumo, "
-                    "corpo_markdown e itens_visuais. Use somente as evidências fornecidas. "
-                    "Não invente fatos, fontes, números ou URLs."
-                )
+                if erro_visual:
+                    prompt += (
+                        "\n\nRECUPERAÇÃO VISUAL: a consulta ou o nome visual anterior foi reprovado. "
+                        "Não use nome de repositório, proprietário, slug ou playground. "
+                        "Escolha uma tecnologia/produto/dispositivo específico citado no corpo, "
+                        "com nome de 1 a 3 termos. A consulta deve ser diferente do nome, "
+                        "conter o nome completo e um descritor visual como logo, interface screenshot, "
+                        "development board, chip ou product photo. Retorne exatamente um item_visual."
+                    )
+                else:
+                    prompt += (
+                        "\n\nRECUPERAÇÃO DE FORMATO: a resposta anterior não cumpriu o schema. "
+                        "Retorne novamente um único objeto JSON válido com titulo, resumo, "
+                        "corpo_markdown e itens_visuais. Use somente as evidências fornecidas. "
+                        "Não invente fatos, fontes, números ou URLs."
+                    )
     if dados is None:
         raise ValueError("resposta_radar_invalida_apos_recuperacao:" + ";".join(erros_formato))
 
