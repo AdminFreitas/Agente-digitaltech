@@ -15,7 +15,7 @@ def evidencia(url, tipo, conteudo=None, **extra):
         "url": url,
         "source_type": tipo,
         "fonte_extraida": True,
-        "conteudo_fonte": conteudo or ("Conteúdo técnico extraído e suficientemente longo para permitir uma verificação editorial objetiva. " * 2),
+        "conteudo_fonte": conteudo or ((f"Conteúdo técnico extraído e suficientemente longo para permitir uma verificação editorial objetiva. Origem {url}. ") * 2),
         **extra,
     }
 

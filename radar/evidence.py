@@ -1,6 +1,7 @@
 """Validação determinística de independência e seleção de fontes do Radar Tech."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -14,7 +15,7 @@ except ImportError:  # mantém o módulo importável em ambientes mínimos
 
 MAX_RESEARCH_SOURCES = 8
 MIN_EXTRACTED_CHARS = 80
-MAX_PROMPT_SOURCE_CHARS = 1800
+MAX_PROMPT_SOURCE_CHARS = 900
 
 _STOPWORDS_PROMPT = {
     "para", "com", "que", "uma", "por", "dos", "das", "the", "and", "with",
@@ -77,6 +78,7 @@ def compactar_evidencias_para_prompt(
 _DOMINIOS_NAO_INDEPENDENTES = {
     "github.com", "github.io", "gitlab.com", "bitbucket.org",
     "reddit.com", "redd.it", "news.ycombinator.com", "ycombinator.com",
+    "google.com", "accounts.google.com", "news.google.com",
     "medium.com", "substack.com", "pypi.org", "npmjs.com", "rubygems.org", "crates.io", "linkedin.com", "facebook.com",
     "instagram.com", "x.com", "twitter.com", "youtube.com", "youtu.be",
     "tiktok.com", "discord.com", "t.me",
@@ -164,6 +166,8 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
     grupos = _mapa_grupos_proprietarios()
     por_dominio: dict[str, dict[str, Any]] = {}
     fontes_invalidas = 0
+    fingerprints: set[str] = set()
+    titulos_autores: set[tuple[str, str]] = set()
 
     for evidencia in evidencias or []:
         if not isinstance(evidencia, dict):
@@ -179,6 +183,17 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         if len(conteudo.strip()) < MIN_EXTRACTED_CHARS:
             fontes_invalidas += 1
             continue
+        titulo_pagina = str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold().strip()
+        titulo_bloqueado = (
+            titulo_pagina in {"sign in", "login", "access denied", "page not found", "not found"}
+            or any(marcador in titulo_pagina for marcador in (
+                "verify you are human", "checking your browser", "captcha",
+                "acesso negado", "página não encontrada",
+            ))
+        )
+        if titulo_bloqueado:
+            fontes_invalidas += 1
+            continue
         url, host, dominio = _url_e_host(evidencia)
         if not url or not dominio:
             fontes_invalidas += 1
@@ -190,6 +205,24 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         if not papel:
             fontes_invalidas += 1
             continue
+
+        # Republicações idênticas não contam como confirmação independente,
+        # mesmo quando aparecem em domínios diferentes.
+        titulo = re.sub(r"\\s+", " ", str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold()).strip()
+        autor = re.sub(r"\\s+", " ", str(evidencia.get("autor_fonte") or evidencia.get("autor") or "").casefold()).strip()
+        corpo = re.sub(r"\\W+", " ", conteudo.casefold(), flags=re.UNICODE).strip()
+        fingerprint = hashlib.sha256(corpo[:6000].encode("utf-8")).hexdigest() if corpo else ""
+        chave_titulo_autor = (titulo, autor) if titulo and autor else None
+        duplicada = bool(fingerprint and fingerprint in fingerprints)
+        duplicada = duplicada or bool(chave_titulo_autor and chave_titulo_autor in titulos_autores)
+        if duplicada:
+            fontes_invalidas += 1
+            continue
+        if fingerprint:
+            fingerprints.add(fingerprint)
+        if chave_titulo_autor:
+            titulos_autores.add(chave_titulo_autor)
+
         atual = por_dominio.get(dominio)
         if atual is None:
             por_dominio[dominio] = {

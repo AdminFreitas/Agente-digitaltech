@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
 from agents import revisor
+from agents.pesquisador import _descobrir_e_extrair_fontes
 from editorial.quality_gate import exigir_qualidade_editorial
 from radar.images import RadarImageError, buscar_imagens_radar
 
@@ -28,36 +30,73 @@ def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) ->
     inicio = agora - timedelta(days=14)
     sinais = []
     vistos = set()
-    fontes = registro.get("fontes") or []
-    if not isinstance(fontes, list):
-        fontes = []
-    for url in fontes:
-        if not isinstance(url, str) or url in vistos:
-            continue
-        vistos.add(url)
-        try:
-            host = (urlsplit(url).hostname or "").lower()
-        except ValueError:
-            continue
-        if not host:
-            continue
-        tipo = "github" if host == "github.com" else "rss"
-        sinais.append(RadarSignal(
-            topic=str(registro.get("topic") or ""),
-            title=str(registro.get("title") or registro.get("topic") or ""),
-            summary="Fonte já registrada no rascunho; conteúdo será extraído novamente.",
-            source_type=tipo,
-            source_name="Fonte registrada no Radar",
-            source_url=url,
-            observed_at=agora,
-            period_start=inicio,
-            period_end=agora,
-            external_id=url,
-            metrics={},
-            raw={"reprocessamento": True},
-        ))
-    return sinais
+    evidencias = registro.get("evidencias") or []
+    if isinstance(evidencias, list):
+        for item in evidencias:
+            if not isinstance(item, dict) or item.get("tipo") == "imagem_item_visual":
+                continue
+            url = item.get("url_canonica_fonte") or item.get("url")
+            if not isinstance(url, str) or not url or url in vistos:
+                continue
+            try:
+                host = (urlsplit(url).hostname or "").lower()
+            except ValueError:
+                continue
+            if not host:
+                continue
+            papel = item.get("source_role") or item.get("papel_fonte")
+            tipo = str(item.get("source_type") or "").strip().lower()
+            if not tipo:
+                tipo = "official" if str(papel or "").lower() in {
+                    "primary", "primaria", "fonte_primaria"
+                } else ("github" if host == "github.com" else "rss")
+            if not papel and tipo in {"official", "documentation", "official_docs"}:
+                papel = "primary"
+            vistos.add(url)
+            sinais.append(RadarSignal(
+                topic=str(registro.get("topic") or ""),
+                title=str(item.get("titulo_fonte") or item.get("titulo") or registro.get("title") or registro.get("topic") or ""),
+                summary=str(item.get("resumo_fonte") or item.get("resumo") or "Fonte registrada; conteúdo será extraído novamente."),
+                source_type=tipo,
+                source_name=str(item.get("source_name") or item.get("fonte") or "Fonte registrada no Radar"),
+                source_url=url,
+                observed_at=agora,
+                period_start=inicio,
+                period_end=agora,
+                external_id=url,
+                metrics=item.get("metrics") or {},
+                raw={"reprocessamento": True, "source_role": papel},
+            ))
 
+    # Compatibilidade com registros antigos que guardam apenas a lista de URLs.
+    fontes = registro.get("fontes") or []
+    if isinstance(fontes, list):
+        for url in fontes:
+            if not isinstance(url, str) or not url or url in vistos:
+                continue
+            try:
+                host = (urlsplit(url).hostname or "").lower()
+            except ValueError:
+                continue
+            if not host:
+                continue
+            vistos.add(url)
+            tipo = "github" if host == "github.com" else "rss"
+            sinais.append(RadarSignal(
+                topic=str(registro.get("topic") or ""),
+                title=str(registro.get("title") or registro.get("topic") or ""),
+                summary="Fonte antiga registrada no Radar; conteúdo será extraído novamente.",
+                source_type=tipo,
+                source_name="Fonte registrada no Radar",
+                source_url=url,
+                observed_at=agora,
+                period_start=inicio,
+                period_end=agora,
+                external_id=url,
+                metrics={},
+                raw={"reprocessamento": True},
+            ))
+    return sinais
 
 def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]:
     resultado = []
@@ -78,6 +117,34 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
         vistos.add(url)
         resultado.append(item)
     return resultado
+
+
+
+def _pesquisar_fontes_com_retry(
+    tema: str,
+    evidencias_iniciais: list[dict],
+    max_tentativas: int = 3,
+) -> tuple[list[dict], dict[str, Any], list[str], int]:
+    """Repete pesquisa e extração quando a evidência não cumpre o mínimo editorial."""
+    evidencias = list(evidencias_iniciais or [])
+    fontes = avaliar_fontes_independentes(evidencias)
+    erros = []
+    tentativas = 0
+    while not fontes["aprovada"] and tentativas < max(1, int(max_tentativas)):
+        tentativas += 1
+        try:
+            adicionais, erros_tentativa = _descobrir_e_extrair_fontes(
+                tema, max_fontes=6
+            )
+            erros.extend(erros_tentativa or [])
+            evidencias = _mesclar_evidencias(evidencias, adicionais)
+            fontes = avaliar_fontes_independentes(evidencias)
+        except Exception as exc:
+            erros.append(f"tentativa_{tentativas}:{type(exc).__name__}")
+        if not fontes["aprovada"] and tentativas < max_tentativas:
+            time.sleep(min(2 ** tentativas, 8))
+    return evidencias, fontes, erros[:12], tentativas
+
 
 
 def _atualizar_registro(repo: RadarRepository, registro: dict[str, Any], *,
@@ -148,8 +215,16 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         })
 
                 novas = _extrair_evidencias(sinais)
-                evidencias = _mesclar_evidencias(registro.get("evidencias") or [], novas)
-                fontes = avaliar_fontes_independentes(evidencias)
+                evidencias_iniciais = _mesclar_evidencias(
+                    registro.get("evidencias") or [], novas
+                )
+                evidencias, fontes, erros_pesquisa, tentativas_pesquisa = (
+                    _pesquisar_fontes_com_retry(
+                        str(registro.get("topic") or registro.get("title") or ""),
+                        evidencias_iniciais,
+                        max_tentativas=3,
+                    )
+                )
 
                 if not fontes["aprovada"]:
                     verificacao = {
@@ -158,6 +233,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "aprovada": False,
                         "erro": "fontes_independentes_insuficientes",
                         "validacao_fontes": fontes,
+                        "tentativas_pesquisa": tentativas_pesquisa,
+                        "erros_pesquisa": erros_pesquisa[:12],
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
@@ -172,6 +249,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_fontes",
                         "problemas": fontes["problemas"],
+                        "tentativas_pesquisa": tentativas_pesquisa,
                     })
                     continue
 
@@ -248,6 +326,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "imagem_credito_url": imagem["imagem_credito_url"],
                     "imagem_licenca": imagem["imagem_licenca"],
                     "imagem_licenca_url": imagem["imagem_licenca_url"],
+                    "imagem_largura": imagem.get("imagem_largura"),
+                    "imagem_altura": imagem.get("imagem_altura"),
                 } for imagem in imagens]
                 novas = _mesclar_evidencias(novas, anexos_visuais)
                 artigo["evidencias"] = novas

@@ -166,6 +166,8 @@ def executar_radar(
                 "imagem_credito_url": imagem["imagem_credito_url"],
                 "imagem_licenca": imagem["imagem_licenca"],
                 "imagem_licenca_url": imagem["imagem_licenca_url"],
+                "imagem_largura": imagem.get("imagem_largura"),
+                "imagem_altura": imagem.get("imagem_altura"),
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
@@ -396,6 +398,7 @@ def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
             "resumo": sinal.summary,
             "fonte": sinal.source_name,
             "source_type": sinal.source_type,
+            "source_role": (sinal.raw or {}).get("source_role") or (sinal.raw or {}).get("papel_fonte"),
             "source_name": sinal.source_name,
             "metrics": sinal.metrics,
             **extraido,
