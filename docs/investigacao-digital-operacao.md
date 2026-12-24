@@ -4,7 +4,7 @@
 
 O fluxo prioriza o extrator HTTP já existente, com validação de URL pública, DNS e redirecionamentos, seguido de Trafilatura para identificar o conteúdo principal.
 
-O **Obscura** é um fallback opcional, invocado somente quando o extrator principal não consegue obter texto de uma página pública que dependa de JavaScript. É executado localmente, se o binário estiver instalado e disponível no PATH (ou indicado por `OBSCURA_BIN`). O projeto upstream é open source sob Apache-2.0; o fluxo usa o comando normal de extração, sem modo stealth, proxy ou serviço hospedado.
+O **Obscura v0.2.9** é instalado nos workflows de Notícias e Artigos a partir do release oficial e é um fallback opcional, invocado somente quando o extrator principal não consegue obter texto de uma página pública que dependa de JavaScript. É executado localmente, se o binário estiver instalado e disponível no PATH (ou indicado por `OBSCURA_BIN`). O projeto upstream é open source sob Apache-2.0; o fluxo usa o comando normal de extração, sem modo stealth, proxy ou serviço hospedado.
 
 ### Limites obrigatórios
 
