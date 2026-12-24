@@ -250,7 +250,7 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
 
-        self.assertEqual(len(chamadas), 4)
+        self.assertEqual(len(chamadas), 8)
         for _, kwargs in chamadas:
             self.assertIn(
                 "digitaltech.digital/contato",
@@ -397,8 +397,9 @@ class RadarImagesTests(unittest.TestCase):
                 )
 
         self.assertIn("Stylus graphic design software interface screenshot", chamadas)
-        self.assertIn("Stylus interface screenshot", chamadas)
-        self.assertIn("Stylus software screen", chamadas)
+        self.assertIn("Stylus logo", chamadas)
+        self.assertIn("Stylus documentation screenshot", chamadas)
+        self.assertIn("Stylus software interface", chamadas)
 
     def test_framework_and_tool_queries_include_logo_and_documentation_variants(self):
         chamadas = []
