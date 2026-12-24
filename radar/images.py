@@ -312,11 +312,18 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
         resposta = getattr(exc, "response", None)
         status = getattr(resposta, "status_code", None)
         detalhe = str(getattr(resposta, "text", "") or "").replace("\n", " ")[:160]
-        _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + 3600
+        retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
+        try:
+            espera = min(3600, max(60, int(float(retry_after)))) if retry_after else (
+                3600 if status in {401, 403} else 60
+            )
+        except (TypeError, ValueError):
+            espera = 3600 if status in {401, 403} else 60
+        _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + espera
         print(
             f"[Radar Images] OAuth Openverse indisponível | status={status or 'não informado'} | "
             f"tipo={type(exc).__name__} | detalhe={detalhe or 'sem corpo'}; "
-            "usando acesso anônimo por 1h",
+            f"usando acesso anônimo por {espera}s",
             flush=True,
         )
     return headers
