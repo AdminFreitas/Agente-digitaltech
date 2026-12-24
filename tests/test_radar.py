@@ -193,6 +193,10 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
         self.assertTrue(any("sem histórico comparável" in item for item in repo.updates[0].limitacoes))
         self.assertEqual(repo.updates[0].status, "aprovado")
+        self.assertTrue(any(
+            item.get("tipo") == "imagem_item_visual"
+            for item in repo.updates[0].evidencias
+        ))
 
     def test_comparable_history_allows_only_verified_update(self):
         repo = FakeRepository(historico_comparavel())
