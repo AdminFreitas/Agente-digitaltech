@@ -130,6 +130,15 @@ def _consulta_pesquisa_registro(registro: dict[str, Any]) -> str:
     return " ".join(dict.fromkeys(partes))
 
 
+def _verificacao_base_reprocessamento(registro: dict[str, Any]) -> dict[str, Any]:
+    """Remove o resultado visual antigo antes de uma nova avaliação."""
+    verificacao = dict(registro.get("verificacao_factual") or {})
+    verificacao.pop("estado_visual", None)
+    verificacao.pop("erro_visual", None)
+    verificacao.pop("imagens", None)
+    return verificacao
+
+
 def _remover_anexos_visuais_antigos(evidencias: list[dict]) -> list[dict]:
     """Descarta imagens de execuções anteriores para exigir validação atual."""
     return [
@@ -258,7 +267,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
 
                 if not fontes["aprovada"]:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **_verificacao_base_reprocessamento(registro),
                         "estado": "erro",
                         "aprovada": False,
                         "erro": "fontes_independentes_insuficientes",
@@ -288,7 +297,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 )
                 if not avaliacao.approved_for_editorial:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **_verificacao_base_reprocessamento(registro),
                         "estado": "erro",
                         "aprovada": False,
                         "erro": "sinal_sem_base_editorial_suficiente",
@@ -322,7 +331,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
                     verificacao = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **_verificacao_base_reprocessamento(registro),
                         "estado": "erro",
                         "aprovada": False,
                         "estado_visual": "reprovado",
@@ -480,7 +489,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 repo.rollback()
                 try:
                     verificacao_erro = {
-                        **(registro.get("verificacao_factual") or {}),
+                        **_verificacao_base_reprocessamento(registro),
                         "estado": "erro",
                         "aprovada": False,
                         "erro_reprocessamento": type(exc).__name__,

@@ -35,6 +35,7 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 # ── Configuracoes Ollama ───────────────────────────────────────────────────
 OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("OLLAMA_MAX_OUTPUT_TOKENS", "1600")), 2048))
 
 # ── Modelos por provedor ───────────────────────────────────────────────────
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -65,7 +66,7 @@ OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "180
 # ── Ordem de fallback ──────────────────────────────────────────────────────
 FALLBACK_ORDER = os.getenv(
     "FALLBACK_ORDER",
-    "ollama,groq,openrouter,gemini,openai,claude,deepseek,grok,perplexity,huggingface,mistral,cohere,together,kimi"
+    "groq,openrouter,gemini,openai,claude,deepseek,grok,perplexity,huggingface,mistral,cohere,together,kimi"
 )
 FALLBACK_LIST = [p.strip().lower() for p in FALLBACK_ORDER.split(",") if p.strip()]
 
@@ -900,6 +901,11 @@ Solicitação:
         if nome_normalizado == "groq" and not GROQ_KEY:
             continue
         if nome_normalizado == "gemini" and not GEMINI_KEY:
+            continue
+        # Ollama é um fallback local gratuito: não depende de chave de API,
+        # mas só entra na cadeia quando o workflow o inclui explicitamente.
+        if nome_normalizado == "ollama local" and not _provedor_em_cooldown(nome):
+            provedores_gratuitos.append((nome, funcao))
             continue
         if nome_normalizado in {"groq", "gemini"} and not _provedor_em_cooldown(nome):
             provedores_gratuitos.append((nome, funcao))

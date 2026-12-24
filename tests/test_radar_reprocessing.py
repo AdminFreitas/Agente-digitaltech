@@ -7,6 +7,7 @@ from scripts.reprocessar_rascunhos_radar import (
     _sinais_das_fontes_registradas,
     _remover_anexos_visuais_antigos,
     _consulta_pesquisa_registro,
+    _verificacao_base_reprocessamento,
 )
 
 
@@ -113,6 +114,21 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertEqual(len(sinais), 1)
         self.assertEqual(sinais[0].source_type, "official")
         self.assertEqual(sinais[0].raw["source_role"], "primary")
+
+    def test_reprocessing_does_not_reuse_stale_visual_validation(self):
+        registro = {
+            "verificacao_factual": {
+                "estado_visual": "reprovado",
+                "erro_visual": "erro antigo de Openverse",
+                "validacao_fontes": {"aprovada": False},
+                "revisao_anterior": "preservada",
+            }
+        }
+        base = _verificacao_base_reprocessamento(registro)
+        self.assertNotIn("estado_visual", base)
+        self.assertNotIn("erro_visual", base)
+        self.assertEqual(base["validacao_fontes"], {"aprovada": False})
+        self.assertEqual(base["revisao_anterior"], "preservada")
 
     def test_old_visual_attachments_are_removed_before_reprocessing(self):
         evidencias = [

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import http.client
 import re
+import json
 import ipaddress
 import socket
 import ssl
@@ -17,6 +18,11 @@ try:
     import trafilatura
 except ImportError:  # dependência opcional para manter imports do projeto seguros
     trafilatura = None
+
+try:
+    from lxml import html as lxml_html
+except ImportError:
+    lxml_html = None
 
 MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
 MAX_CONTENT_CHARS = 12_000
@@ -159,6 +165,90 @@ def _extrair_com_obscura(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict |
     return None
 
 
+def _extrair_texto_html_semantico(html: str) -> str:
+    """Fallback real de conteúdo: article/main e parágrafos, nunca só metadados."""
+    if lxml_html is None:
+        return ""
+    try:
+        documento = lxml_html.fromstring(html)
+        json_ld = []
+        for script in documento.xpath("//script[@type='application/ld+json']"):
+            try:
+                json_ld.append(json.loads(script.text or ""))
+            except (TypeError, ValueError):
+                continue
+        remover = documento.xpath(
+            "//script|//style|//noscript|//nav|//header|//footer|//aside|"
+            "//form|//iframe|//svg"
+        )
+        for no in remover:
+            pai = no.getparent()
+            if pai is not None:
+                pai.remove(no)
+
+        # Remove componentes de navegação, publicidade, comentários e recomendações.
+        for no in documento.xpath("//*[@id or @class]"):
+            identificadores = f"{no.get('id', '')} {no.get('class', '')}".lower()
+            if any(token in identificadores for token in (
+                "navigation", "navbar", "sidebar", "related", "comments",
+                "cookie", "advert", "social-share", "breadcrumb", "site-menu",
+            )):
+                pai = no.getparent()
+                if pai is not None:
+                    pai.remove(no)
+
+        candidatos = documento.xpath(
+            "//article|//main|//*[@role='main']|//*[@itemprop='articleBody']"
+        )
+        if not candidatos:
+            candidatos = documento.xpath("//body") or [documento]
+
+        melhor = ""
+        for raiz in candidatos:
+            blocos = raiz.xpath(
+                ".//p|.//h1|.//h2|.//h3|.//h4|.//li|.//blockquote|.//pre"
+            )
+            partes = []
+            vistos = set()
+            for bloco in blocos:
+                texto = " ".join(bloco.text_content().split())
+                if len(texto) < 45 or texto in vistos:
+                    continue
+                vistos.add(texto)
+                partes.append(texto)
+            candidato = "\n\n".join(partes)
+            if len(candidato) > len(melhor):
+                melhor = candidato
+
+        if len(melhor) >= 300:
+            return melhor
+
+        # Alguns portais publicam o corpo editorial em JSON-LD articleBody.
+        def procurar_article_body(valor):
+            if isinstance(valor, dict):
+                corpo = valor.get("articleBody")
+                if isinstance(corpo, str) and len(corpo.strip()) >= 300:
+                    return corpo.strip()
+                for filho in valor.values():
+                    encontrado = procurar_article_body(filho)
+                    if encontrado:
+                        return encontrado
+            elif isinstance(valor, list):
+                for filho in valor:
+                    encontrado = procurar_article_body(filho)
+                    if encontrado:
+                        return encontrado
+            return ""
+
+        for estruturado in json_ld:
+            corpo = procurar_article_body(estruturado)
+            if corpo:
+                return " ".join(corpo.split())
+        return melhor
+    except Exception:
+        return ""
+
+
 def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict:
     try:
         limite = max(500, min(int(max_chars), MAX_CONTENT_CHARS))
@@ -171,10 +261,17 @@ def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict
         texto = trafilatura.extract(html, url=url_final, include_comments=False, include_tables=True, deduplicate=True)
         metadados = trafilatura.extract_metadata(html, default_url=url_final)
         conteudo = (texto or "").strip()
-        if not conteudo:
+        metodo = "trafilatura"
+        if len(conteudo) < 300:
+            alternativo = _extrair_texto_html_semantico(html)
+            if len(alternativo) > len(conteudo):
+                conteudo = alternativo
+                metodo = "html_semantico"
+        if len(conteudo) < 300:
             return {"fonte_extraida": False, "erro_extracao": "conteudo_principal_nao_identificado"}
         return {
             "fonte_extraida": True,
+            "metodo_extracao": metodo,
             "conteudo_fonte": conteudo[:limite],
             "conteudo_fonte_truncado": len(conteudo) > limite,
             "titulo_fonte": getattr(metadados, "title", None),

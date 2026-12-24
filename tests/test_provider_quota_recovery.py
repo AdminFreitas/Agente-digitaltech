@@ -17,6 +17,31 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             llm_service.GEMINI_MAX_OUTPUT_TOKENS,
         )
 
+    def test_structured_json_fallback_includes_local_ollama(self):
+        from unittest.mock import Mock
+
+        ollama = Mock(return_value='{"ok": true}')
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service, "PROVEDORES", [("Ollama local", ollama)]):
+            resultado = llm_service._gerar_json_com_provedores_gratuitos(
+                "verifique o projeto",
+                "validar",
+                "validar evidências",
+                schema,
+                1,
+                [],
+            )
+        self.assertEqual(resultado["dados"], {"ok": True})
+        self.assertEqual(resultado["provedor"], "Ollama local")
+        ollama.assert_called_once()
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
     def test_daily_gemini_quota_is_not_retried(self):
         self.assertFalse(llm_service._erro_transitorio(
             RuntimeError("HTTP 429 RESOURCE_EXHAUSTED: daily quota exceeded")
