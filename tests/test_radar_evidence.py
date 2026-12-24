@@ -29,6 +29,20 @@ class RadarEvidenceTests(unittest.TestCase):
         self.assertFalse(resultado["aprovada"])
         self.assertIn("fontes_compartilham_dominio_ou_grupo_proprietario", resultado["problemas"])
 
+    def test_imagens_editoriais_nao_sao_contabilizadas_como_fontes(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github"),
+            evidencia("https://revista-tech.example.org/noticia", "rss"),
+            {
+                "tipo": "imagem_item_visual",
+                "imagem_url": "https://images.example.org/photo.jpg",
+                "imagem_fonte": "Openverse",
+            },
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertTrue(resultado["aprovada"], resultado)
+        self.assertEqual(resultado["fontes_invalidas"], 0)
+
     def test_exige_fonte_primaria_e_confirmacao_independente(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
