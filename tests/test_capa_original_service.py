@@ -95,6 +95,32 @@ class CapaOriginalServiceTests(unittest.TestCase):
         self.assertEqual(get.call_count, 2)
         sleep.assert_called_once_with(1)
 
+    def test_aguarda_deploy_vercel_lento_por_mais_de_vinte_minutos(self):
+        class Response:
+            def __init__(self, status, content_type):
+                self.status_code = status
+                self.headers = {"Content-Type": content_type}
+
+        respostas = [Response(404, "text/html") for _ in range(70)]
+        respostas.append(Response(200, "image/jpeg"))
+        with (
+            patch.object(capas.httpx, "get", side_effect=respostas) as get,
+            patch.object(capas.time, "sleep") as sleep,
+        ):
+            capas._verificar_capa_publicada(
+                "https://digitaltech.digital/images/covers/guia-python.jpg"
+            )
+
+        self.assertEqual(get.call_count, 71)
+        self.assertEqual(sleep.call_count, 70)
+        self.assertEqual(sleep.call_args.args[0], 20)
+        self.assertEqual(get.call_args_list[0].kwargs["params"], {"_dt_verify": 0})
+        self.assertEqual(get.call_args_list[-1].kwargs["params"], {"_dt_verify": 70})
+        self.assertEqual(
+            get.call_args_list[0].kwargs["headers"]["Cache-Control"],
+            "no-cache",
+        )
+
     def test_bloqueia_artigo_se_capa_nao_ficar_publica(self):
         response = type(
             "Response", (),
