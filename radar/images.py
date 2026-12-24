@@ -670,7 +670,10 @@ def _buscar_imagem_original_da_fonte(
             continue
         licenca = _licenca_commons(evidencia.get("imagem_licenca"))
         licenca_url = _https_publica(evidencia.get("imagem_licenca_url"))
-        if licenca not in LICENCAS_PERMITIDAS or not licenca_url:
+        if (
+            licenca not in LICENCAS_PERMITIDAS
+            or not _licenca_cc_url_verificavel(licenca_url, licenca)
+        ):
             continue
         url = _https_publica(evidencia.get("imagem_original_url") or evidencia.get("imagem_url"))
         if not url:
@@ -962,7 +965,7 @@ def buscar_imagens_radar(
                         url_original = (
                             evidencia.get("imagem_original_url") or evidencia.get("imagem_url")
                         )
-                        if papel not in {"primary", "primaria"} or not url_original:
+                        if papel not in {"primary", "primaria", "fonte_primaria"} or not url_original:
                             continue
                         licenca = _licenca_commons(evidencia.get("imagem_licenca"))
                         licenca_url = _https_publica(evidencia.get("imagem_licenca_url"))
