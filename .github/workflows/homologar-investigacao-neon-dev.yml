@@ -19,6 +19,13 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONPATH: ${{ github.workspace }}
+      PYTHON_DOTENV_DISABLED: "1"
+      # A homologação simula as chamadas externas; a política de modelos
+      # continua limitada ao catálogo gratuito e nenhuma chave de IA é usada.
+      FALLBACK_ORDER: "openrouter"
+      OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
+      OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
+      OPENROUTER_MAX_TOKENS: "1800"
       # Segredo exclusivo da branch de desenvolvimento. Nunca reutilizar DATABASE_URL
       # genérica, pois ela pode apontar para produção.
       DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
