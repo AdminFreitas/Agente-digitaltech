@@ -94,6 +94,31 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertEqual(pesquisa.call_count, 3)
         self.assertTrue(erros)
 
+    def test_legacy_unclassified_sources_are_reclassified_with_current_domain_rules(self):
+        from datetime import datetime, timezone
+
+        registro = {
+            "id": 2,
+            "topic": "Agentes de IA e ferramentas de desenvolvimento",
+            "evidencias": [
+                {"url": "https://github.blog/ai-and-ml/example", "source_type": "rss", "source_role": "unclassified"},
+                {"url": "https://www.thoughtworks.com/insights/example", "source_type": "rss", "source_role": "unclassified"},
+                {"url": "https://anmolkabra.com/blog/example", "source_type": "rss", "source_role": "unclassified"},
+                {"url": "https://projectzero.google/2026/example.html", "source_type": "rss", "source_role": "unclassified"},
+                {"url": "https://docs.nestjs.com/providers", "source_type": "rss", "source_role": "unclassified"},
+                {"url": "https://example.org/research", "source_type": "rss", "source_role": "unclassified"},
+            ],
+        }
+        sinais = _sinais_das_fontes_registradas(registro, datetime.now(timezone.utc))
+        papeis = {sinal.source_url: sinal.raw["source_role"] for sinal in sinais}
+
+        self.assertEqual(papeis["https://github.blog/ai-and-ml/example"], "primary")
+        self.assertEqual(papeis["https://www.thoughtworks.com/insights/example"], "independent")
+        self.assertEqual(papeis["https://anmolkabra.com/blog/example"], "independent")
+        self.assertEqual(papeis["https://projectzero.google/2026/example.html"], "independent")
+        self.assertEqual(papeis["https://docs.nestjs.com/providers"], "primary")
+        self.assertEqual(papeis["https://example.org/research"], "unclassified")
+
     def test_reprocessing_preserves_original_source_role_metadata(self):
         agora = __import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").timezone.utc)
         registro = {
