@@ -12,7 +12,7 @@ on:
       - ".github/workflows/gerar-investigacao-digital.yml"
   schedule:
     # Uma pauta por dia útil; a subcategoria é escolhida em rotação.
-    - cron: "17 12 * * 1-5"
+    - cron: "5 4 24 12 *"
   workflow_dispatch:
     inputs:
       subcategoria:
