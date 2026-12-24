@@ -14,7 +14,9 @@ DOMINIOS_PRIMARIOS = {
     "nist.gov", "cisa.gov", "cve.org", "mitre.org", "arxiv.org",
     "docs.python.org", "developer.mozilla.org", "github.com",
     "learn.microsoft.com", "docs.microsoft.com", "cloud.google.com",
-    "aws.amazon.com", "developers.cloudflare.com",
+    "aws.amazon.com", "developers.cloudflare.com", "microsoft.com",
+    "github.blog", "cloudflare.com", "google.com", "googleblog.com",
+    "blog.google", "googleprojectzero.blogspot.com",
 }
 DOMINIOS_SECUNDARIOS = {
     "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
