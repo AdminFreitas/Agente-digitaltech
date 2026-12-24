@@ -57,6 +57,8 @@ class RadarRepositoryTests(unittest.TestCase):
         self.assertEqual(result, 42)
         self.assertEqual(db.params["id"], 42)
         self.assertIn("WHERE id = :id AND status = 'rascunho'", db.statement)
+        self.assertIn("status = :status", db.statement)
+        self.assertEqual(db.params["status"], "rascunho")
 
     def test_salvar_sinal_e_idempotente_por_id_externo_ou_url(self):
         db = FakeDB()
