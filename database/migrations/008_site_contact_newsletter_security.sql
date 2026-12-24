@@ -10,7 +10,7 @@ DO $ BEGIN
 END $;
 ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS idempotency_key UUID;
 CREATE UNIQUE INDEX IF NOT EXISTS leads_idempotency_key_uidx
-  ON public.leads(idempotency_key);
+  ON public.leads(idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION public.dt_register_subscriber(
   p_nome text, p_email text, p_telefone text,
