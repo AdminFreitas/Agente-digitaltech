@@ -358,7 +358,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 try:
                     if not itens_visuais:
                         raise RadarImageError("item_visual_obrigatorio_ausente")
-                    imagens = buscar_imagens_radar(itens_visuais)
+                    imagens = buscar_imagens_radar(itens_visuais, evidencias_fontes=evidencias)
                     if len(imagens) != len(itens_visuais):
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
