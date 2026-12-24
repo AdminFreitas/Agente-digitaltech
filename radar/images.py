@@ -264,7 +264,7 @@ def _imagem_commons_de_paginas(
             "imagem_autor": autor[:180],
             "imagem_credito_url": credito_url or "https://commons.wikimedia.org/",
             "imagem_licenca": licenca,
-            "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+            "imagem_licenca_url": licenca_url,
             "imagem_largura": str(largura),
             "imagem_altura": str(altura),
             "imagem_validacao_status": "aprovada",
