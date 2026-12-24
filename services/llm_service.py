@@ -695,6 +695,8 @@ def _carregar_cooldowns_persistentes() -> None:
                 dados.get("provider")
                 or str(chave).removeprefix("ai_provider_status_").replace("_", " ")
             ).strip().lower()
+            if nome in {"ollama", "ollama local"}:
+                continue
             ate = float(dados.get("cooldown_until_epoch") or 0)
             restante = ate - agora_epoch
             if not nome or restante <= 0:
