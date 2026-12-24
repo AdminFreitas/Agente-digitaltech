@@ -75,6 +75,15 @@ class RadarEvidenceTests(unittest.TestCase):
         self.assertTrue(resultado["aprovada"], resultado)
         self.assertEqual(resultado["total_dominios"], 2)
 
+    def test_rss_sem_papel_explicito_nao_e_promovido_a_independente(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github"),
+            evidencia("https://reuters.com/technology/example", "rss"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fonte_independente_extraida_ausente", resultado["problemas"])
+
     def test_rss_explicitamente_nao_classificado_nao_vira_fonte_independente(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github", source_role="primary"),
