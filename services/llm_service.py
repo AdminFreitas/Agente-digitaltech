@@ -798,10 +798,15 @@ Solicitação:
 """
     erros = list(erros_anteriores)
     inicio_total = time.monotonic()
-    provedores_gratuitos = [
-        (nome, funcao) for nome, funcao in PROVEDORES
-        if nome.strip().lower() in {"groq", "gemini"}
-    ]
+    provedores_gratuitos = []
+    for nome, funcao in PROVEDORES:
+        nome_normalizado = nome.strip().lower()
+        if nome_normalizado == "groq" and not GROQ_API_KEY:
+            continue
+        if nome_normalizado == "gemini" and not GEMINI_API_KEY:
+            continue
+        if nome_normalizado in {"groq", "gemini"}:
+            provedores_gratuitos.append((nome, funcao))
     for nome, funcao in provedores_gratuitos:
         prompt_atual = prompt_json
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
