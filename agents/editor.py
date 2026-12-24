@@ -230,7 +230,10 @@ def _montar_prompt_artigo(
     for evidencia in evidencias:
         partes_briefing.append(
             f"Fonte: {evidencia.get('titulo_fonte') or evidencia.get('site_fonte') or 'Fonte'} | "
-            f"URL: {evidencia.get('url')} | Texto: {evidencia.get('conteudo_fonte')}"
+            f"URL: {evidencia.get('url')} | "
+            f"Papel: {evidencia.get('source_role') or evidencia.get('papel_fonte') or 'não classificado'} | "
+            f"Tipo de evidência: {evidencia.get('evidence_kind') or 'evidencia_contextual'} | "
+            f"Texto: {evidencia.get('conteudo_fonte')}"
         )
 
     if urls_permitidas:
@@ -353,7 +356,10 @@ def _montar_prompt_noticia(fonte: dict, categoria: str, evidencias: list[dict] |
     )
     contexto_extraido = "\n\n".join(
         f"Fonte extraída: {e.get('titulo_fonte') or e.get('site_fonte') or fonte.get('fonte', 'não informada')}\n"
-        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\nConteúdo:\n{e.get('conteudo_fonte', '')}"
+        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\n"
+        f"Papel: {e.get('source_role') or e.get('papel_fonte') or 'não classificado'}\n"
+        f"Tipo de evidência: {e.get('evidence_kind') or 'evidencia_contextual'}\n"
+        f"Conteúdo:\n{e.get('conteudo_fonte', '')}"
         for e in evidencias
     ) or "Nenhum conteúdo completo da fonte foi extraído."
     return f"""Voce e o Editor/Redator do blog de tecnologia DigitalTech,
