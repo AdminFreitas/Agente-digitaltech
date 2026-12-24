@@ -17,7 +17,7 @@ import requests
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
-USER_AGENT = "DigitalTechRadar/1.1 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
+USER_AGENT = "DigitalTechRadar/1.1 (https://digitaltech.digital/contato)"
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
