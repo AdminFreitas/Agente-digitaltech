@@ -62,8 +62,8 @@ class LegacyCoverRecoveryTests(unittest.TestCase):
     def test_rejects_malformed_json_content_before_image_generation(self):
         with self.assertRaisesRegex(ValueError, "JSON/frontmatter bruto"):
             _validar_texto("artigos", {
-                "id": 7,
-                "slug": "como-funciona-o-cache-do-navegador",
+                "id": 1,
+                "slug": "modelos-de-linguagem-2026",
                 "titulo": "Como funciona o cache do navegador",
                 "conteudo_md": '{"titulo":"conteúdo em JSON"}',
                 "resumo": "Resumo",
