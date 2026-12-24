@@ -171,6 +171,12 @@ def _extrair_texto_html_semantico(html: str) -> str:
         return ""
     try:
         documento = lxml_html.fromstring(html)
+        json_ld = []
+        for script in documento.xpath("//script[@type='application/ld+json']"):
+            try:
+                json_ld.append(json.loads(script.text or ""))
+            except (TypeError, ValueError):
+                continue
         remover = documento.xpath(
             "//script|//style|//noscript|//nav|//header|//footer|//aside|"
             "//form|//iframe|//svg"
@@ -234,11 +240,7 @@ def _extrair_texto_html_semantico(html: str) -> str:
                         return encontrado
             return ""
 
-        for script in documento.xpath("//script[@type='application/ld+json']"):
-            try:
-                estruturado = json.loads(script.text or "")
-            except (TypeError, ValueError):
-                continue
+        for estruturado in json_ld:
             corpo = procurar_article_body(estruturado)
             if corpo:
                 return " ".join(corpo.split())
