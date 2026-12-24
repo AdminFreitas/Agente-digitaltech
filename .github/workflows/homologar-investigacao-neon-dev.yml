@@ -121,3 +121,28 @@ jobs:
       - name: Registrar limite de segurança
         if: always()
         run: echo "Homologação restrita à branch Neon de desenvolvimento. O teste remove somente o rascunho temporário criado por ele; nenhuma publicação ou alteração em produção é executada."
+
+  testes-unitarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências e pytest
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+
+      - name: Executar testes unitários de Investigação Digital, imagem e Obscura
+        run: |
+          pytest -q \
+            tests/test_investigacao_digital.py \
+            tests/test_obscura_fallback.py \
+            tests/test_obscura_safety.py
