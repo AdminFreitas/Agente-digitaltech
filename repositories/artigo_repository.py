@@ -53,6 +53,14 @@ class ArtigoRepository:
         self.db = db
 
     @staticmethod
+    def _exigir_capa_para_publicacao(imagem_url: str | None) -> None:
+        """Barreira central: nenhum artigo pode transicionar para publicado sem capa."""
+        if not isinstance(imagem_url, str) or not imagem_url.strip():
+            raise ValueError(
+                "Artigo sem capa válida: publicação bloqueada no repositório."
+            )
+
+    @staticmethod
     def _normalizar_categoria(valor: str) -> str:
         """Normaliza acentos, caixa e pontuação para comparar categorias."""
         texto = unicodedata.normalize("NFKD", (valor or "").strip().lower())
@@ -257,6 +265,8 @@ class ArtigoRepository:
         imagem_alt: str | None = None,
     ) -> int:
         """Salva um novo artigo. Retorna o ID gerado."""
+        if status == "publicado":
+            self._exigir_capa_para_publicacao(imagem_url)
         conteudo_html = _renderizar_markdown(conteudo_markdown)
         tempo_leitura = _calcular_tempo_leitura(conteudo_markdown)
 
@@ -324,6 +334,17 @@ class ArtigoRepository:
         if not campos_validos:
             return
 
+        if campos_validos.get("status") == "publicado":
+            if "imagem_url" in campos_validos:
+                imagem_url = campos_validos["imagem_url"]
+            else:
+                registro = self.db.execute(
+                    text("SELECT imagem_url FROM artigos WHERE id = :id"),
+                    {"id": artigo_id},
+                ).fetchone()
+                imagem_url = registro[0] if registro else None
+            self._exigir_capa_para_publicacao(imagem_url)
+
         set_clause = ", ".join(f"{campo} = :{campo}" for campo in campos_validos)
         campos_validos["id"] = artigo_id
 
@@ -348,6 +369,14 @@ class ArtigoRepository:
         atualizar(artigo_id, {"status": "publicado"}), mas mais legível
         onde só o status importa (ex.: pipeline de geração automática).
         """
+        registro = self.db.execute(
+            text("SELECT imagem_url FROM artigos WHERE id = :id"),
+            {"id": artigo_id},
+        ).fetchone()
+        if not registro:
+            raise ValueError(f"Artigo {artigo_id} não encontrado no banco.")
+        self._exigir_capa_para_publicacao(registro[0])
+
         self.db.execute(
             text("UPDATE artigos SET status = 'publicado', atualizado_em = NOW() WHERE id = :id"),
             {"id": artigo_id},
