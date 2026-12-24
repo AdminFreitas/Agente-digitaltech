@@ -30,6 +30,30 @@ class RadarEvidenceRepublicationTests(unittest.TestCase):
         self.assertFalse(result["aprovada"])
         self.assertGreaterEqual(result["fontes_invalidas"], 1)
 
+    def test_google_sign_in_redirect_is_not_an_independent_source(self):
+        body = "Página de autenticação para entrar na conta e continuar para o serviço. " * 3
+        sources = [
+            {
+                "url": "https://github.com/acme/project",
+                "source_type": "github",
+                "source_role": "primary",
+                "fonte_extraida": True,
+                "conteudo_fonte": "README técnico com detalhes suficientes sobre a implementação. " * 3,
+                "titulo_fonte": "Projeto",
+            },
+            {
+                "url": "https://accounts.google.com/v3/signin/",
+                "source_type": "hackernews",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": body,
+                "titulo_fonte": "Sign in",
+            },
+        ]
+        result = avaliar_fontes_independentes(sources)
+        self.assertFalse(result["aprovada"])
+        self.assertIn("fonte_independente_extraida_ausente", result["problemas"])
+
 
 if __name__ == "__main__":
     unittest.main()

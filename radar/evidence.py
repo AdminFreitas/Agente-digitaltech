@@ -78,6 +78,7 @@ def compactar_evidencias_para_prompt(
 _DOMINIOS_NAO_INDEPENDENTES = {
     "github.com", "github.io", "gitlab.com", "bitbucket.org",
     "reddit.com", "redd.it", "news.ycombinator.com", "ycombinator.com",
+    "google.com", "accounts.google.com", "news.google.com",
     "medium.com", "substack.com", "pypi.org", "npmjs.com", "rubygems.org", "crates.io", "linkedin.com", "facebook.com",
     "instagram.com", "x.com", "twitter.com", "youtube.com", "youtu.be",
     "tiktok.com", "discord.com", "t.me",
@@ -180,6 +181,17 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
             fontes_invalidas += 1
             continue
         if len(conteudo.strip()) < MIN_EXTRACTED_CHARS:
+            fontes_invalidas += 1
+            continue
+        titulo_pagina = str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold().strip()
+        titulo_bloqueado = (
+            titulo_pagina in {"sign in", "login", "access denied", "page not found", "not found"}
+            or any(marcador in titulo_pagina for marcador in (
+                "verify you are human", "checking your browser", "captcha",
+                "acesso negado", "página não encontrada",
+            ))
+        )
+        if titulo_bloqueado:
             fontes_invalidas += 1
             continue
         url, host, dominio = _url_e_host(evidencia)
