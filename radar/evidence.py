@@ -50,7 +50,7 @@ def compactar_evidencias_para_prompt(
             for trecho in re.split(r"(?<=[.!?])\s+|\n+", conteudo)
             if trecho.strip()
         ]
-        selecionadas = set(range(min(2, len(sentencas))))
+        selecionadas = set(range(min(1, len(sentencas))))
         pontuadas = []
         for indice, sentenca in enumerate(sentencas):
             termos = {
