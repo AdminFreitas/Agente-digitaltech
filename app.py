@@ -1032,20 +1032,13 @@ def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session =
         dados["categoria_id"] = categoria_id
     if "conteudo" in dados:
         dados["conteudo_md"] = dados.pop("conteudo")
-        import markdown as _markdown
-        dados["conteudo_html"] = _markdown.markdown(dados["conteudo_md"])
     if dados:
-        dados["atualizado_em"] = text("NOW()")
-        assignments = []
-        params = {"id": ref_id}
-        for key, value in dados.items():
-            if isinstance(value, type(text(""))):
-                assignments.append(f"{key} = {value.text}")
-            else:
-                assignments.append(f"{key} = :{key}")
-                params[key] = value
-        db.execute(text(f"UPDATE artigos SET {', '.join(assignments)} WHERE id = :id"), params)
-        db.commit()
+        try:
+            # Centraliza as atualizações no repositório: allowlist de campos,
+            # renderização do Markdown e barreira de imagem para status publicado.
+            ArtigoRepository(db).atualizar(ref_id, dados)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     rows = _painel_query_artigos(db, artigo_id=ref_id, limite=1)
     return _painel_row(rows[0], "artigo")
 
