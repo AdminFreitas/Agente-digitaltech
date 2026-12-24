@@ -479,8 +479,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)
             )
             if transitorio and tentativa < 2:
-                try:
-                    espera = min(30, _segundos_retry_http(retry_after, 2 ** tentativa))
+                espera = min(30, _segundos_retry_http(retry_after, 2 ** tentativa))
                 time.sleep(espera)
                 continue
             if status in {401, 403}:
@@ -494,10 +493,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 3600
                 _OPENVERSE_COOLDOWN_REASON = f"http_{status}_{modo}"
             elif status == 429:
-                try:
-                    espera_cooldown = max(1, int(float(retry_after))) if retry_after else 60
-                except (TypeError, ValueError):
-                    espera_cooldown = 60
+                espera_cooldown = _segundos_retry_http(retry_after, 60)
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + min(24 * 60 * 60, espera_cooldown)
                 _OPENVERSE_COOLDOWN_REASON = "http_429"
             elif transitorio:
