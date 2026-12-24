@@ -20,6 +20,7 @@ from services.capa_original_service import (
     COVER_SIZE,
     MAX_IMAGE_BYTES,
     _classificar_assunto_visual,
+    _classificar_contexto_visual,
     _gerar_capa_local,
     _normalizar_gerada,
 )
@@ -31,6 +32,17 @@ SITE_REPOSITORY = (
 SITE_BRANCH = os.getenv("GITHUB_BRANCH", "main")
 SITE_BASE_URL = "https://digitaltech.digital"
 RECOVERY_TAG = "recovery-20261224"
+RECOVERY_TAG_OVERRIDES = {
+    ("artigos", 1): "ai-recovery-20261224",
+    ("noticias", 37): "math-recovery-20261224",
+}
+
+
+def _tag_recuperacao(registro: dict) -> str:
+    return RECOVERY_TAG_OVERRIDES.get(
+        (registro["tipo"], int(registro["id"])),
+        RECOVERY_TAG,
+    )
 
 # Conteúdos liberados após conferência do corpo e da fonte/escopo editorial.
 # Artigos 1 e 5 são textos opinativos/evergreen; artigo 3 foi conferido com a
@@ -79,7 +91,7 @@ EXPECTED_SOURCE_HOSTS = {
     354: ("torrentfreak.com",),
 }
 
-IMAGE_SOURCE = "DigitalTech — ilustração editorial original gerada localmente com Pillow"
+IMAGE_SOURCE = "DigitalTech — arte original"
 
 
 def _headers() -> dict[str, str]:
@@ -188,7 +200,7 @@ def _carregar_registros() -> list[dict]:
                 url_atual = str(registro.get("imagem_url") or "")
                 imagem_principal_ok = bool(registro.get("principal_ok", False))
                 ja_recuperado = (
-                    f"-{RECOVERY_TAG}.jpg" in url_atual
+                    f"-{_tag_recuperacao(registro)}.jpg" in url_atual
                     and bool(registro.get("imagem_alt"))
                     and bool(registro.get("imagem_fonte"))
                     and (tipo == "artigos" or imagem_principal_ok)
@@ -210,8 +222,11 @@ def _carregar_registros() -> list[dict]:
 
 
 def _criar_arte(registro: dict) -> tuple[dict, bytes]:
-    assunto = f"{registro['categoria'] or 'Tecnologia'} {registro['tema_visual']} {registro['titulo']}"
-    simbolo = _classificar_assunto_visual(assunto)
+    simbolo = _classificar_contexto_visual(
+        registro["titulo"],
+        registro["tema_visual"],
+        registro["categoria"] or "Tecnologia",
+    )
     if simbolo == "TECH":
         raise ValueError(
             f"{registro['tipo']} {registro['id']}: não foi encontrada classificação visual específica."
@@ -225,7 +240,7 @@ def _criar_arte(registro: dict) -> tuple[dict, bytes]:
     )
     if not conteudo or len(conteudo) > MAX_IMAGE_BYTES:
         raise ValueError(f"{registro['tipo']} {registro['id']}: imagem inválida.")
-    nome = f"{registro['slug']}-{RECOVERY_TAG}.jpg"
+    nome = f"{registro['slug']}-{_tag_recuperacao(registro)}.jpg"
     registro["imagem_path"] = f"public/images/covers/{nome}"
     registro["imagem_url_nova"] = f"{SITE_BASE_URL}/images/covers/{nome}"
     registro["imagem_alt_nova"] = f"Ilustração editorial sobre {registro['titulo']}"
@@ -260,22 +275,50 @@ def _publicar_lote_github(artes: list[tuple[dict, bytes]]) -> None:
                     f"{registro['imagem_path']}.",
                     flush=True,
                 )
-                continue
-            blob = _github(
-                client,
-                "POST",
-                "git/blobs",
-                json={
-                    "content": base64.b64encode(conteudo).decode("ascii"),
-                    "encoding": "base64",
-                },
-            )
-            tree_entries.append({
-                "path": registro["imagem_path"],
-                "mode": "100644",
-                "type": "blob",
-                "sha": blob["sha"],
-            })
+            else:
+                blob = _github(
+                    client,
+                    "POST",
+                    "git/blobs",
+                    json={
+                        "content": base64.b64encode(conteudo).decode("ascii"),
+                        "encoding": "base64",
+                    },
+                )
+                tree_entries.append({
+                    "path": registro["imagem_path"],
+                    "mode": "100644",
+                    "type": "blob",
+                    "sha": blob["sha"],
+                })
+
+            tag = _tag_recuperacao(registro)
+            if tag != RECOVERY_TAG:
+                caminho_antigo = (
+                    f"public/images/covers/{registro['slug']}-{RECOVERY_TAG}.jpg"
+                )
+                try:
+                    antigo = _github(
+                        client,
+                        "GET",
+                        f"contents/{caminho_antigo}?ref={SITE_BRANCH}",
+                    )
+                except RuntimeError as erro:
+                    if "HTTP 404" not in str(erro):
+                        raise
+                    antigo = None
+                if antigo:
+                    tree_entries.append({
+                        "path": caminho_antigo,
+                        "mode": "100644",
+                        "type": "blob",
+                        "sha": None,
+                    })
+                    print(
+                        f"[Recuperação] Removendo capa anterior classificada incorretamente: "
+                        f"{caminho_antigo}.",
+                        flush=True,
+                    )
 
         if not tree_entries:
             print("[Recuperação] Nenhum asset novo; usando arquivos já versionados.", flush=True)
@@ -483,7 +526,7 @@ def main() -> None:
         print(
             f"[Auditoria] {registro['tipo']} #{registro['id']} — "
             f"{registro['titulo']} — {registro['justificativa_auditoria']} — "
-            f"visual={_classificar_assunto_visual(registro['tema_visual'] + ' ' + registro['titulo'])}",
+            f"visual={_classificar_contexto_visual(registro['titulo'], registro['tema_visual'], registro['categoria'] or 'Tecnologia')}",
             flush=True,
         )
 

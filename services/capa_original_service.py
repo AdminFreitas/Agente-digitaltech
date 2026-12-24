@@ -83,6 +83,14 @@ def _carregar_fonte(tamanho: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFon
     return ImageFont.load_default()
 
 
+def _classificar_contexto_visual(titulo: str, tema: str, categoria: str) -> str:
+    """Dá prioridade ao assunto explícito do título; usa o corpo só como fallback."""
+    principal = _classificar_assunto_visual(titulo)
+    if principal != "TECH":
+        return principal
+    return _classificar_assunto_visual(f"{categoria} {tema}")
+
+
 def _classificar_assunto_visual(assunto: str) -> str:
     """Classifica o tema editorial para produzir uma ilustração específica, não genérica."""
     texto = str(assunto or "").lower()
@@ -130,8 +138,7 @@ def _gerar_capa_local(titulo: str, tema: str, categoria: str) -> bytes:
     for y in range(0, altura, 48):
         desenho.line((0, y, largura, y), fill=(85, 150, 190, 24), width=1)
 
-    assunto = f"{categoria} {tema} {titulo}".lower()
-    simbolo = _classificar_assunto_visual(assunto)
+    simbolo = _classificar_contexto_visual(titulo, tema, categoria)
 
     if simbolo == "AI":
         pontos = [(820, 190), (940, 145), (1060, 205), (850, 330), (1010, 365), (930, 485)]
