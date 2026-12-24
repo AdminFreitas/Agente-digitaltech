@@ -27,7 +27,7 @@ def executar_radar(
     now: datetime | None = None,
     max_updates: int = RADAR_MAX_UPDATES_PER_RUN,
 ) -> dict[str, Any]:
-    """Executa o Radar e persiste sinais/atualizações sem publicar conteúdo."""
+    """Executa o Radar e aprova para publicação somente conteúdo completo e validado."""
     owns_db = db is None and repository is None
     if owns_db:
         if SessionLocal is None:
@@ -166,6 +166,28 @@ def executar_radar(
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
             artigo["imagem_pronta"] = imagem_pronta
+
+            # Imagem válida é requisito de publicação do Radar. Não aprovar
+            # nem expor no portal uma atualização sem imagem específica validada.
+            if not imagem_pronta:
+                resultado["atualizacoes_rejeitadas"] += 1
+                motivo_visual = artigo.get("aviso_visual") or "imagem_especifica_ausente_ou_incompleta"
+                artigo["status"] = "rejeitado"
+                artigo["justificativa_editorial"] = (
+                    f"Publicação bloqueada: imagem obrigatória não validada ({motivo_visual})."
+                )
+                artigo["verificacao_factual"] = {
+                    "estado": "erro",
+                    "aprovada": False,
+                    "estado_visual": "reprovado",
+                    "erro_visual": motivo_visual,
+                    "publicacao_bloqueada": True,
+                }
+                update_id = repo.salvar_atualizacao(
+                    _montar_modelo_update(artigo, topic, avaliacao, agora)
+                )
+                resultado["ids"].append(update_id)
+                continue
 
             revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
             verificacao = revisado.get("verificacao_factual", {})
@@ -341,11 +363,12 @@ Responda somente JSON válido com exatamente estas chaves:
   "corpo_markdown": "texto completo em Markdown",
   "itens_visuais": [{{"nome": "nome exato do produto ou assunto", "consulta": "consulta específica para localizar a imagem correspondente"}}]
 }}
-IMAGENS SÃO OPCIONAIS PARA A PUBLICAÇÃO NO SITE:
-- Quando houver produto, dispositivo ou modelo específico citado, pode sugerir um item visual correspondente.
-- Se não houver imagem específica adequada, retorne itens_visuais como lista vazia.
-- Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas para substituir uma imagem específica ausente.
-- A ausência de item visual nunca deve reduzir a qualidade textual nem impedir uma atualização aprovada editorialmente.
+IMAGEM É OBRIGATÓRIA PARA PUBLICAÇÃO NO SITE:
+- Retorne pelo menos um item_visual diretamente relacionado ao assunto central da atualização.
+- O nome do item deve aparecer literalmente no corpo_markdown e a consulta deve identificar o assunto com precisão.
+- Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas ou imagens decorativas.
+- Se não houver imagem específica adequada, descreva um item visual alternativo realmente representativo do assunto; nunca declare que a imagem existe. O código fará a busca e validará a correspondência e a licença.
+- Uma atualização sem imagem válida não pode ser aprovada nem publicada.
 Tema: {topic}
 Classificação: {avaliacao.classification}
 Justificativa: {avaliacao.rationale}
