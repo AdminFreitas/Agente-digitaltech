@@ -25,6 +25,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
         images._OPENVERSE_COOLDOWN_REASON = ""
         images._OPENVERSE_TOKEN = None
         images._OPENVERSE_TOKEN_EXPIRES_AT = 0.0
+        images._OPENVERSE_OAUTH_COOLDOWN_UNTIL = 0.0
 
     def test_openverse_401_does_not_prevent_commons_fallback(self):
         def fake_get(url, **kwargs):
@@ -166,6 +167,30 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
 
         self.assertEqual(headers_seen, ["Bearer token-1", None])
         self.assertEqual(result["imagem_fonte"], "Openverse")
+
+
+    def test_bearer_401_disables_oauth_for_subsequent_queries(self):
+        images._OPENVERSE_TOKEN = "expired-token"
+        images._OPENVERSE_TOKEN_EXPIRES_AT = images.time.time() + 3600
+        chamadas = []
+
+        def fake_get(url, **kwargs):
+            headers = kwargs.get("headers", {})
+            chamadas.append(headers)
+            if headers.get("Authorization"):
+                return FakeResponse(401, {"detail": "invalid token"})
+            return FakeResponse(200, {"results": []})
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", "client"), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "secret"
+        ):
+            primeiro = images._consultar_openverse("tema técnico", fake_get)
+            segundo = images._consultar_openverse("outro tema técnico", fake_get)
+
+        self.assertEqual(primeiro["results"], [])
+        self.assertEqual(segundo["results"], [])
+        self.assertEqual(sum(bool(h.get("Authorization")) for h in chamadas), 1)
+        self.assertGreater(images._OPENVERSE_OAUTH_COOLDOWN_UNTIL, 0)
 
 
 if __name__ == "__main__":
