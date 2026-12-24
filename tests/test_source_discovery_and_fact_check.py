@@ -136,7 +136,9 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertEqual(len(evidencias), 1)
         self.assertEqual(evidencias[0]["url"], "https://example.com/google-news")
         self.assertEqual(erros, [])
-        extrair.assert_called_once_with("https://example.com/google-news")
+        self.assertEqual(extrair.call_count, 2)
+        self.assertEqual(extrair.call_args_list[0].args[0], "https://example.com/google-news")
+        self.assertEqual(extrair.call_args_list[1].args[0], "https://example.com/feed-geral")
 
     @patch("agents.pesquisador.extrair_conteudo_fonte")
     @patch("agents.pesquisador._baixar_e_parsear_feed")
@@ -169,6 +171,86 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertEqual(evidencias[0]["url"], "https://example.com/feed-fallback")
         self.assertIn("falha_na_descoberta_de_fontes", erros)
         extrair.assert_called_once_with("https://example.com/feed-fallback")
+
+
+    def test_selecao_resgata_fonte_primaria_depois_de_varias_secundarias(self):
+        from agents.pesquisador import _selecionar_evidencias_diversas
+
+        evidencias = [
+            {"url": "https://reuters.com/a", "url_canonica_fonte": "https://reuters.com/a", "conteudo_fonte": "A"},
+            {"url": "https://apnews.com/b", "url_canonica_fonte": "https://apnews.com/b", "conteudo_fonte": "B"},
+            {"url": "https://bbc.com/c", "url_canonica_fonte": "https://bbc.com/c", "conteudo_fonte": "C"},
+            {"url": "https://arstechnica.com/d", "url_canonica_fonte": "https://arstechnica.com/d", "conteudo_fonte": "D"},
+            {"url": "https://techcrunch.com/e", "url_canonica_fonte": "https://techcrunch.com/e", "conteudo_fonte": "E"},
+            {"url": "https://www.nist.gov/f", "url_canonica_fonte": "https://www.nist.gov/f", "conteudo_fonte": "F"},
+        ]
+
+        selecionadas = _selecionar_evidencias_diversas(evidencias, max_fontes=2)
+
+        self.assertEqual(len(selecionadas), 2)
+        self.assertEqual(selecionadas[0]["url"], "https://www.nist.gov/f")
+        self.assertEqual(selecionadas[1]["url"], "https://reuters.com/a")
+
+    @patch("agents.pesquisador.extrair_conteudo_fonte")
+    @patch("agents.pesquisador._baixar_e_parsear_feed")
+    def test_coleta_varios_resultados_para_encontrar_fonte_primaria(self, parse_feed, extrair):
+        from agents.pesquisador import _descobrir_e_extrair_fontes
+
+        dominios = [
+            "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
+            "techcrunch.com", "nist.gov",
+        ]
+        entries = [
+            SimpleNamespace(
+                title="Microsserviços e segurança",
+                summary="Análise técnica do tema",
+                link=f"https://{dominio}/artigo",
+                source=SimpleNamespace(title=dominio),
+            )
+            for dominio in dominios
+        ]
+
+        def parse_por_url(url, _feedparser=None):
+            if "news.google.com/rss/search" in url:
+                return SimpleNamespace(entries=entries)
+            return SimpleNamespace(entries=[])
+
+        parse_feed.side_effect = parse_por_url
+
+        def extrair_por_url(url):
+            return {
+                "fonte_extraida": True,
+                "conteudo_fonte": "Conteúdo técnico extraído com sucesso.",
+                "titulo_fonte": "Artigo técnico",
+                "url_canonica_fonte": url,
+            }
+
+        extrair.side_effect = extrair_por_url
+
+        evidencias, erros = _descobrir_e_extrair_fontes(
+            "microsserviços e segurança", max_fontes=2
+        )
+
+        self.assertEqual(extrair.call_count, 6)
+        self.assertEqual(len(evidencias), 2)
+        self.assertEqual(evidencias[0]["url_canonica_fonte"], "https://nist.gov/artigo")
+        self.assertEqual(evidencias[1]["url_canonica_fonte"], "https://reuters.com/artigo")
+        self.assertEqual(erros, [])
+
+
+
+    def test_classifica_blogs_oficiais_dos_fornecedores_como_fontes_primarias(self):
+        from services.source_reliability import classificar_confiabilidade
+
+        self.assertEqual(
+            classificar_confiabilidade("https://www.microsoft.com/security/blog")["nivel"],
+            "alta",
+        )
+        self.assertEqual(
+            classificar_confiabilidade("https://github.blog/security")["nivel"],
+            "alta",
+        )
+
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ import requests
 
 from services.llm_service import gerar_texto, gerar_texto_com_metadados, gerar_json_com_metadados
 from services.source_extractor import extrair_conteudo_fonte
+from services.source_reliability import classificar_confiabilidade, dominio_registravel
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -47,16 +48,17 @@ from services.source_extractor import extrair_conteudo_fonte
 # ═══════════════════════════════════════════════════════════════
 
 FEEDS_NOTICIAS_TECH = [
-    "https://techcrunch.com/feed/",
-    "https://www.theverge.com/rss/index.xml",
-    "https://feeds.arstechnica.com/arstechnica/technology-lab",
-    "https://hnrss.org/frontpage",
+    # Fontes primárias/oficiais primeiro; veículos independentes depois.
     "https://www.microsoft.com/en-us/security/blog/feed/",
     "https://aws.amazon.com/blogs/security/feed/",
     "https://github.blog/category/security/feed/",
     "https://blog.cloudflare.com/tag/security/rss/",
     "https://projectzero.google/feed.xml",
     "https://isc.sans.edu/rssfeed.xml",
+    "https://techcrunch.com/feed/",
+    "https://www.theverge.com/rss/index.xml",
+    "https://feeds.arstechnica.com/arstechnica/technology-lab",
+    "https://hnrss.org/frontpage",
 ]
 
 # Intenções de busca válidas
@@ -540,8 +542,41 @@ def _termos_busca_artigo(tema: str) -> list[str]:
     return termos
 
 
+def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5) -> list[dict]:
+    """Prioriza uma fonte primária e uma secundária de domínios distintos."""
+    avaliadas = []
+    dominios_vistos = set()
+    for evidencia in evidencias:
+        url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "").strip()
+        dominio = dominio_registravel(url)
+        if not dominio or dominio in dominios_vistos:
+            continue
+        dominios_vistos.add(dominio)
+        nivel = classificar_confiabilidade(url).get("nivel", "nao_verificada")
+        avaliadas.append((evidencia, dominio, nivel))
+
+    primaria = next((item for item in avaliadas if item[2] == "alta"), None)
+    secundaria = next(
+        (item for item in avaliadas if item[2] == "media" and (not primaria or item[1] != primaria[1])),
+        None,
+    )
+    selecionadas = []
+    if primaria:
+        selecionadas.append(primaria)
+    if secundaria:
+        selecionadas.append(secundaria)
+
+    prioridade = {"alta": 0, "media": 1, "nao_verificada": 2, "baixa": 3}
+    restantes = sorted(
+        (item for item in avaliadas if item not in selecionadas),
+        key=lambda item: prioridade.get(item[2], 4),
+    )
+    selecionadas.extend(restantes)
+    return [item[0] for item in selecionadas[:max(1, int(max_fontes))]]
+
+
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
-    """Descobre fontes públicas via RSS e extrai apenas conteúdo obtido com sucesso."""
+    """Coleta candidatos em lote, extrai páginas e seleciona fontes diversas."""
     try:
         import feedparser
     except ImportError:
@@ -551,13 +586,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     candidatos = []
     erros = []
 
-    # Além dos feeds técnicos globais, consulta o RSS público do Google News
-    # com termos do tema. Isso evita comparar somente português contra feeds
-    # majoritariamente em inglês e perder pautas tecnicamente equivalentes.
     from urllib.parse import quote_plus
-    # Agrupa variantes do mesmo conceito com OR e combina conceitos distintos
-    # por AND implícito. Evita uma consulta ampla em que qualquer palavra
-    # isolada do tema retornaria uma pauta sem relação com o assunto.
     tokens_tema = [
         termo.strip(".+#-")
         for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower())
@@ -592,9 +621,6 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         if grupo not in grupos_encontrados:
             grupos_encontrados.append(grupo)
 
-    # Conceitos traduzidos/normalizados têm prioridade sobre qualificadores
-    # incidentais que aparecem antes no título (ex.: "Java legacy"). Isso
-    # evita descartar o assunto central quando a pauta é longa.
     termos_genericos_prioridade_baixa = {"arquitetura", "architecture"}
     grupos_prioritarios = [
         grupo for grupo in grupos_encontrados
@@ -609,8 +635,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         if len(grupo) > 1 else f'"{grupo[0]}"'
         for grupo in grupos_consulta
     )
-    # A busca temática vem primeiro para que feeds globais volumosos não
-    # ocupem o limite de evidências antes de resultados alinhados ao tema.
+
     feeds_consulta = []
     if consulta_google:
         url_google_news = (
@@ -626,13 +651,15 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         except Exception:
             erros.append("falha_na_descoberta_de_fontes")
             continue
+        limite_por_feed = 6 if busca_especializada else 3
+        adicionados_feed = 0
         for entrada in getattr(feed, "entries", [])[:30 if busca_especializada else 20]:
+            if adicionados_feed >= limite_por_feed:
+                break
             titulo = str(getattr(entrada, "title", "") or "").strip()
             resumo = str(getattr(entrada, "summary", "") or "").strip()
             url = str(getattr(entrada, "link", "") or "").strip()
             texto = f"{titulo} {resumo}".lower()
-            # O feed de busca já aplica a consulta temática; nos feeds gerais,
-            # exige correspondência com ao menos um termo específico/expandido.
             if url.startswith(("http://", "https://")) and (
                 busca_especializada or (termos and any(t in texto for t in termos))
             ):
@@ -643,22 +670,45 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "resumo": resumo,
                     "fonte": fonte or ("Google News RSS" if busca_especializada else url_feed),
                 })
+                adicionados_feed += 1
 
-    vistos = set()
-    evidencias = []
+    # Não encerrar a coleta nos primeiros cinco resultados: Google News pode
+    # devolver várias republicações secundárias antes da documentação oficial.
+    limite_candidatos = min(max(max(1, int(max_fontes)) * 5, 20), 24)
+    evidencias_brutas = []
+    urls_tentadas = set()
     for candidato in candidatos:
-        if candidato["url"] in vistos or len(evidencias) >= max_fontes:
+        if len(evidencias_brutas) >= limite_candidatos:
+            break
+        url = candidato["url"]
+        if url in urls_tentadas:
             continue
-        vistos.add(candidato["url"])
-        extraido = extrair_conteudo_fonte(candidato["url"])
+        urls_tentadas.add(url)
+        extraido = extrair_conteudo_fonte(url)
         if extraido.get("fonte_extraida") and extraido.get("conteudo_fonte"):
-            evidencias.append({**candidato, **extraido})
+            evidencias_brutas.append({**candidato, **extraido})
         else:
-            erros.append(f"falha_extracao_fonte:{extraido.get('erro_extracao', 'desconhecida')}")
+            erro = extraido.get("erro_extracao", "desconhecida")
+            erros.append(f"falha_extracao_fonte:{erro}")
+
+    evidencias = _selecionar_evidencias_diversas(evidencias_brutas, max_fontes=max_fontes)
+    niveis = {"alta": 0, "media": 0, "baixa": 0, "nao_verificada": 0}
+    dominios_selecionados = []
+    for evidencia in evidencias:
+        url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "")
+        classificacao = classificar_confiabilidade(url)
+        nivel = classificacao.get("nivel", "nao_verificada")
+        niveis[nivel] = niveis.get(nivel, 0) + 1
+        dominios_selecionados.append(dominio_registravel(url))
+    print(
+        "[Investigação] "
+        f"candidatas={len(candidatos)}; extraídas={len(evidencias_brutas)}; "
+        f"selecionadas={len(evidencias)}; níveis={niveis}; "
+        f"domínios={','.join(dominios_selecionados) or 'nenhum'}"
+    )
     if not evidencias and not erros:
         erros.append("nenhuma_fonte_relevante_encontrada")
     return evidencias, erros
-
 
 def _montar_prompt_briefing_com_evidencias(tema: str, categoria: str, evidencias: list[dict]) -> str:
     base = _PROMPT_BRIEFING_RICO.format(tema=tema, categoria=categoria)

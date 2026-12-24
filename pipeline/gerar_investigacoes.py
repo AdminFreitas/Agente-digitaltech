@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import hashlib
 import re
-import tldextract
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
 
 from config.database import SessionLocal
 from agents import editor, pesquisador, publisher, revisor, seo
+from services.source_reliability import (
+    classificar_confiabilidade,
+    dominio as _dominio,
+    dominio_registravel as _dominio_registravel,
+)
 from editorial.quality_gate import (
     anexar_fontes_consultadas,
     exigir_qualidade_editorial,
@@ -33,24 +36,6 @@ SUBCATEGORIAS = {
     "fronteiras-da-tecnologia": "Fronteiras da Tecnologia",
 }
 NIVEIS_CONFIABILIDADE = {"alta", "media", "baixa", "nao_verificada"}
-_EXTRATOR_DOMINIO = tldextract.TLDExtract(suffix_list_urls=(), include_psl_private_domains=True)
-DOMINIOS_PRIMARIOS = {
-    "nist.gov", "cisa.gov", "cve.org", "mitre.org", "arxiv.org",
-    "docs.python.org", "developer.mozilla.org", "github.com",
-    "learn.microsoft.com", "docs.microsoft.com", "cloud.google.com",
-    "aws.amazon.com", "developers.cloudflare.com",
-}
-DOMINIOS_SECUNDARIOS = {
-    "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
-    "theverge.com", "techcrunch.com", "wired.com", "nature.com",
-    "science.org", "theregister.com",
-}
-DOMINIOS_BAIXA_CONFIABILIDADE = {
-    "reddit.com", "medium.com", "substack.com", "x.com",
-    "twitter.com", "facebook.com", "tiktok.com",
-}
-
-
 @contextmanager
 def _sessao_curta():
     if SessionLocal is None:
@@ -60,40 +45,6 @@ def _sessao_curta():
         yield db
     finally:
         db.close()
-
-
-def _dominio(url: str) -> str:
-    host = (urlsplit(url).hostname or "").lower().rstrip(".")
-    return host[4:] if host.startswith("www.") else host
-
-
-def _dominio_registravel(url: str) -> str:
-    """Retorna o domínio registrável usando a Public Suffix List empacotada.
-
-    A lista é local (sem download em tempo de execução); se o sufixo não for
-    reconhecido, usa o host completo de forma conservadora.
-    """
-    host = _dominio(url)
-    partes = _EXTRATOR_DOMINIO(host)
-    if not partes.domain or not partes.suffix:
-        return host
-    return f"{partes.domain}.{partes.suffix}"
-
-
-def classificar_confiabilidade(url: str) -> dict:
-    """Classificação determinística por tipo de domínio; não equivale a prova factual."""
-    host = _dominio(url)
-    if not host:
-        return {"nivel": "nao_verificada", "justificativa": "dominio_ausente"}
-    if host.endswith((".gov", ".gov.br", ".edu", ".edu.br", ".int", ".mil")):
-        return {"nivel": "alta", "justificativa": "dominio_institucional"}
-    if host in DOMINIOS_PRIMARIOS or any(host.endswith("." + item) for item in DOMINIOS_PRIMARIOS):
-        return {"nivel": "alta", "justificativa": "documentacao_ou_fonte_primaria_reconhecida"}
-    if host in DOMINIOS_SECUNDARIOS or any(host.endswith("." + item) for item in DOMINIOS_SECUNDARIOS):
-        return {"nivel": "media", "justificativa": "veiculo_ou_publicacao_secundaria_reconhecida"}
-    if host in DOMINIOS_BAIXA_CONFIABILIDADE or any(host.endswith("." + item) for item in DOMINIOS_BAIXA_CONFIABILIDADE):
-        return {"nivel": "baixa", "justificativa": "plataforma_de_conteudo_de_usuario"}
-    return {"nivel": "nao_verificada", "justificativa": "dominio_sem_classificacao_confiavel"}
 
 
 def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict]]:
