@@ -63,6 +63,7 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
     GRANT INSERT ON public.leads TO dt_agent_rw;
+    GRANT SELECT (id, idempotency_key) ON public.leads TO dt_agent_rw;
     GRANT USAGE, SELECT ON SEQUENCE public.leads_id_seq TO dt_agent_rw;
   END IF;
 END $$;

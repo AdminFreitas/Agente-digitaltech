@@ -133,7 +133,7 @@ def receber_lead_site(payload: SiteLeadWebhookInput, request: Request, db: Sessi
             inserted = db.execute(text("""
                 SELECT id FROM public.leads
                 WHERE idempotency_key = CAST(:idempotency_key AS uuid)
-            """), {"idempotency_key": payload.idempotency_key}).scalar_one()
+            """), {"idempotency_key": str(payload.idempotency_key)}).scalar_one()
             duplicado = True
         else:
             duplicado = False
