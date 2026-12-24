@@ -57,11 +57,11 @@ class InvestigacaoDigitalTests(unittest.TestCase):
         fontes, _ = normalizar_evidencias([
             {"url": "https://www.nist.gov/a", "fonte_extraida": True, "conteudo_fonte": "Documento oficial."},
             {"url": "https://csrc.nist.gov/b", "fonte_extraida": True, "conteudo_fonte": "Outro documento oficial."},
-            {"url": "https://reuters.com/c", "fonte_extraida": True, "conteudo_fonte": "Reportagem independente."},
         ])
         resultado = validar_corroboracao(fontes)
         self.assertFalse(resultado["aprovada"])
-        self.assertEqual(resultado["dominios_independentes"], 2)
+        self.assertEqual(resultado["dominios_independentes"], 1)
+        self.assertIn("menos_de_duas_fontes_independentes", resultado["problemas"])
         self.assertIn("sem_corroboração_secundaria_independente", resultado["problemas"])
 
     def test_nao_inventa_subcategoria_quando_tema_e_ambiguo(self):
