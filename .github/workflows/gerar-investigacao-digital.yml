@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       subcategoria:
-        description: "Editor ia a executar (vazio = rotação do dia)"
+        description: "Editoria a executar (vazio = rotação do dia)"
         required: false
         type: choice
         options:
