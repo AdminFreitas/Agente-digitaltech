@@ -114,7 +114,6 @@ _GRUPOS_PROPRIETARIOS_PADRAO = {
     "github.blog": "github",
     "google.com": "google",
     "projectzero.google": "google",
-    "googleprojectzero.blogspot.com": "google",
     "blog.google": "google",
     "googleblog.com": "google",
     "microsoft.com": "microsoft",
