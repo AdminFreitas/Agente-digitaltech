@@ -343,7 +343,7 @@ class RadarImagesTests(unittest.TestCase):
             images, "OPENVERSE_CLIENT_SECRET", ""
         ), patch.object(images, "_OPENVERSE_COOLDOWN_UNTIL", 0.0), patch.object(
             images, "_OPENVERSE_COOLDOWN_REASON", ""
-        ), patch.object(images.time, "monotonic", side_effect=[100, 100, 100]):
+        ), patch.object(images.time, "monotonic", return_value=100):
             with self.assertRaisesRegex(images.requests.HTTPError, "401"):
                 _consultar_openverse("Stylus software logo", fake_get)
             self.assertEqual(images._OPENVERSE_COOLDOWN_UNTIL, 3700)
