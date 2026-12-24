@@ -158,5 +158,52 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         llm_service._PROVEDOR_COOLDOWNS.clear()
 
 
+    def test_gemini_per_day_quota_sets_long_cooldown(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=700):
+            llm_service._registrar_falha_provedor(
+                "Gemini",
+                RuntimeError(
+                    "HTTP 429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+                ),
+            )
+            self.assertEqual(
+                llm_service._PROVEDOR_COOLDOWNS["gemini"],
+                700 + 24 * 60 * 60,
+            )
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_groq_token_reset_header_is_respected(self):
+        class Response:
+            status_code = 429
+            text = "TPM limit reached"
+            headers = {"x-ratelimit-reset-tokens": "2.5s"}
+
+        class ApiError(Exception):
+            response = Response()
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=800):
+            llm_service._registrar_falha_provedor("Groq", ApiError("HTTP 429"))
+            self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["groq"], 803)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_provider_usage_metrics_record_requests_and_prompt_size(self):
+        from unittest.mock import Mock
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        provider = Mock(return_value="resposta válida")
+        with patch.object(llm_service, "PROVEDORES", [("Groq", provider)]):
+            self.assertEqual(llm_service.gerar_texto("prompt curto"), "resposta válida")
+        estado = llm_service.obter_estado_provedores()["groq"]
+        self.assertEqual(estado["requisicoes"], 1)
+        self.assertEqual(estado["sucessos"], 1)
+        self.assertEqual(estado["falhas"], 0)
+        self.assertEqual(estado["caracteres_prompt"], len("prompt curto"))
+        llm_service._ESTADO_PROVEDORES.clear()
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+
 if __name__ == "__main__":
     unittest.main()

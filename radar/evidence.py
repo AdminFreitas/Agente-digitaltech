@@ -15,7 +15,7 @@ except ImportError:  # mantém o módulo importável em ambientes mínimos
 
 MAX_RESEARCH_SOURCES = 8
 MIN_EXTRACTED_CHARS = 80
-MAX_PROMPT_SOURCE_CHARS = 700
+MAX_PROMPT_SOURCE_CHARS = 550
 
 _STOPWORDS_PROMPT = {
     "para", "com", "que", "uma", "por", "dos", "das", "the", "and", "with",
@@ -72,6 +72,87 @@ def compactar_evidencias_para_prompt(
         item["conteudo_truncado_para_prompt"] = True
         compactadas.append(item)
     return compactadas
+
+
+def classificar_tipo_evidencia(evidencia: dict[str, Any]) -> str:
+    """Distingue documentação, demonstração, adoção declarada e crescimento comprovado."""
+    if not isinstance(evidencia, dict):
+        return "evidencia_contextual"
+    url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "").casefold()
+    titulo = str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold()
+    conteudo = str(evidencia.get("conteudo_fonte") or "").casefold()
+    texto = f"{url} {titulo} {conteudo}"
+    termos_crescimento = (
+        "growth", "grew", "increase", "increased", "surge", "jump",
+        "crescimento", "cresceu", "aumento", "aumentou", "subiu",
+        "year-over-year", "month-over-month", "ano a ano", "mes a mes",
+        "mês a mês", "em relação ao ano anterior",
+    )
+    tem_valores_comparaveis = bool(re.search(
+        r"(?:\b\d+(?:[.,]\d+)?\s*%|\b(?:de|from)\s+\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*|\b\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*)",
+        texto,
+    ))
+    if any(termo in texto for termo in termos_crescimento) and tem_valores_comparaveis:
+        return "indicador_crescimento"
+
+    termos_adocao = (
+        "case study", "customer story", "customer case", "clientes", "cliente",
+        "customers", "customer deployment", "production deployment",
+        "in production", "em produção", "em producao", "implantado em produção",
+        "implantado em producao", "caso de sucesso", "adotado por", "usado por",
+        "enterprise customer", "contrato comercial", "receita recorrente",
+        "revenue", "commercial adoption", "adoção comercial", "adocao comercial",
+    )
+    if any(termo in texto for termo in termos_adocao):
+        return "adocao_comercial_declarada"
+
+    termos_demo = (
+        "demo", "demonstration", "demonstracao", "demonstração", "showcase",
+        "prototype", "prototipo", "protótipo", "playground", "example", "exemplo",
+        "video demonstration", "vídeo de demonstração", "video de demonstracao",
+    )
+    if any(termo in texto for termo in termos_demo):
+        return "demonstracao_projeto"
+
+    termos_documentacao = (
+        "/docs", "/documentation", "/reference", "/manual", "/guide",
+        "/readme", "/api/", "documentation", "documentação",
+        "documentacao", "readme oficial", "api reference",
+        "technical specification", "especificação técnica",
+        "especificacao tecnica", "contributor guide",
+    )
+    if any(termo in texto for termo in termos_documentacao):
+        return "documentacao_tecnica"
+
+    metricas = evidencia.get("metrics") or {}
+    if isinstance(metricas, dict) and any(
+        chave in metricas for chave in (
+            "stars", "forks", "downloads", "installs", "users",
+            "comments", "points", "views",
+        )
+    ):
+        return "indicador_de_atividade"
+
+    papel = str(evidencia.get("source_role") or evidencia.get("papel_fonte") or "").casefold()
+    if papel in {"independent", "independente", "fonte_independente"}:
+        return "cobertura_independente"
+    return "evidencia_contextual"
+
+
+def enriquecer_classificacao_evidencias(
+    evidencias: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Anexa a classificação do tipo de evidência sem alterar o conteúdo original."""
+    resultado = []
+    for evidencia in evidencias or []:
+        if not isinstance(evidencia, dict):
+            continue
+        item = dict(evidencia)
+        if item.get("tipo") != "imagem_item_visual":
+            item["evidence_kind"] = classificar_tipo_evidencia(item)
+        resultado.append(item)
+    return resultado
+
 
 # Plataformas de discussão, redes sociais e distribuidores de comunicados não
 # contam como confirmação editorial independente por si só.
@@ -264,39 +345,87 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
                 "papeis": {papel},
                 "grupo_proprietario": grupos.get(dominio, dominio),
                 "source_type": evidencia.get("source_type"),
+                "autores": {autor} if autor else set(),
             }
         else:
             atual["papeis"].add(papel)
+            if autor:
+                atual["autores"].add(autor)
 
     primarias = [item for item in por_dominio.values() if "primaria" in item["papeis"]]
     independentes = [item for item in por_dominio.values() if "independente" in item["papeis"]]
-    pares = [
-        (primaria, independente)
-        for primaria in primarias
-        for independente in independentes
-        if primaria["dominio"] != independente["dominio"]
-        and primaria["grupo_proprietario"] != independente["grupo_proprietario"]
-        and independente["dominio"] not in _DOMINIOS_NAO_INDEPENDENTES
+    grupos_primarios = {item["grupo_proprietario"] for item in primarias}
+    autores_primarios = {
+        autor for item in primarias for autor in item.get("autores", set())
+    }
+    independentes_validas = [
+        item for item in independentes
+        if item["grupo_proprietario"] not in grupos_primarios
+        and item["dominio"] not in _DOMINIOS_NAO_INDEPENDENTES
+        and not (item.get("autores", set()) & autores_primarios)
     ]
-    aprovada = bool(pares)
+
+    # Fontes da mesma organização ou do mesmo autor pertencem ao mesmo grupo
+    # e não podem ser contadas como confirmações independentes separadas.
+    pais: dict[str, str] = {}
+
+    def encontrar(chave: str) -> str:
+        pais.setdefault(chave, chave)
+        if pais[chave] != chave:
+            pais[chave] = encontrar(pais[chave])
+        return pais[chave]
+
+    def unir(a: str, b: str) -> None:
+        raiz_a, raiz_b = encontrar(a), encontrar(b)
+        if raiz_a != raiz_b:
+            pais[raiz_b] = raiz_a
+
+    for item in independentes_validas:
+        chave_dominio = f"dominio:{item['dominio']}"
+        unir(chave_dominio, f"grupo:{item['grupo_proprietario']}")
+        for autor in item.get("autores", set()):
+            unir(chave_dominio, f"autor:{autor}")
+
+    grupos_independentes = {
+        encontrar(f"dominio:{item['dominio']}")
+        for item in independentes_validas
+    }
+    total_grupos_independentes = len(grupos_independentes)
+    aprovada = bool(primarias) and total_grupos_independentes >= 2
+
     problemas = []
     if not primarias:
         problemas.append("fonte_primaria_extraida_ausente")
     if not independentes:
         problemas.append("fonte_independente_extraida_ausente")
-    if primarias and independentes and not pares:
-        problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
+    elif total_grupos_independentes < 2:
+        problemas.append("fontes_independentes_insuficientes")
+        if (
+            any(item["grupo_proprietario"] in grupos_primarios for item in independentes)
+            or len({item["grupo_proprietario"] for item in independentes_validas}) < len(independentes_validas)
+        ):
+            problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
+        autores_independentes = [
+            autor for item in independentes for autor in item.get("autores", set())
+        ]
+        if (
+            len(set(autores_independentes)) < len(autores_independentes)
+            or any(item.get("autores", set()) & autores_primarios for item in independentes)
+        ):
+            problemas.append("fontes_compartilham_autor")
     if fontes_invalidas:
         problemas.append("fontes_invalidas_ou_sem_extracao_adequada")
     return {
         "aprovada": aprovada,
         "fontes_primarias": [item["url"] for item in primarias],
         "fontes_independentes": [item["url"] for item in independentes],
+        "fontes_independentes_validas": [item["url"] for item in independentes_validas],
+        "total_grupos_independentes": total_grupos_independentes,
         "dominios": sorted(por_dominio),
         "total_dominios": len(por_dominio),
         "fontes_invalidas": fontes_invalidas,
         "problemas": problemas,
-        "limitacao": "dominios_distintos_nao_comprovam_proprietarios_distintos_sem_mapeamento_de_grupo",
+        "limitacao": "exige_uma_fonte_primaria_e_dois_grupos_independentes_por_organizacao_e_autoria",
     }
 
 

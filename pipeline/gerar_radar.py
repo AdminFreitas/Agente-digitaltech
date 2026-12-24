@@ -21,7 +21,7 @@ from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
-from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa
+from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa, enriquecer_classificacao_evidencias
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 
@@ -97,7 +97,7 @@ def executar_radar(
             candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
-            evidencias = _extrair_evidencias(sinais)
+            evidencias = enriquecer_classificacao_evidencias(_extrair_evidencias(sinais))
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
@@ -142,7 +142,7 @@ def executar_radar(
                     })
             else:
                 try:
-                    imagens = buscar_imagens_radar(itens_visuais)
+                    imagens = buscar_imagens_radar(itens_visuais, evidencias_fontes=evidencias)
                     if len(imagens) != len(itens_visuais):
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
@@ -494,6 +494,14 @@ def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
         "image", "framework", "library", "biblioteca", "modelo", "model",
         "sensor", "tela", "screen", "robot", "robotica",
     }
+    descritores_foto = {"product", "produto", "photo", "foto", "photograph"}
+    contexto_fisico = {
+        "hardware", "device", "phone", "smartphone", "tablet", "computer",
+        "laptop", "monitor", "board", "chip", "sensor", "camera", "robot",
+        "robotics", "development", "placa", "dispositivo", "celular",
+    }
+    if tokens_consulta & descritores_foto and not tokens_consulta & contexto_fisico:
+        return False
     return bool(tokens_consulta & descritores_visuais)
 
 

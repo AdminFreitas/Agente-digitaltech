@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config.database import SessionLocal
 from pipeline.gerar_radar import _extrair_evidencias, _gerar_atualizacao
 from radar.analysis import avaliar_tendencia
-from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt
+from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt, enriquecer_classificacao_evidencias
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
@@ -152,13 +152,36 @@ def _remover_anexos_visuais_antigos(evidencias: list[dict]) -> list[dict]:
 
 
 
+def _reclassificar_evidencias_registradas(evidencias: list[dict]) -> list[dict]:
+    """Atualiza papéis antigos não classificados conforme a lista atual de fontes confiáveis."""
+    resultado = []
+    for item in evidencias or []:
+        if not isinstance(item, dict):
+            continue
+        atualizado = dict(item)
+        if atualizado.get("tipo") == "imagem_item_visual":
+            resultado.append(atualizado)
+            continue
+        papel_anterior = str(
+            atualizado.get("source_role") or atualizado.get("papel_fonte") or ""
+        ).strip().lower()
+        if papel_anterior in {"", "unclassified", "nao_verificada"}:
+            url = atualizado.get("url_canonica_fonte") or atualizado.get("url")
+            papel_atual = _papel_fonte_por_url(str(url or ""))
+            if papel_atual not in {"", "unclassified", "nao_verificada"}:
+                atualizado["source_role"] = papel_atual
+                atualizado["papel_fonte"] = papel_atual
+        resultado.append(atualizado)
+    return resultado
+
+
 def _pesquisar_fontes_com_retry(
     tema: str,
     evidencias_iniciais: list[dict],
     max_tentativas: int = 3,
 ) -> tuple[list[dict], dict[str, Any], list[str], int]:
     """Repete pesquisa e extração quando a evidência não cumpre o mínimo editorial."""
-    evidencias = list(evidencias_iniciais or [])
+    evidencias = enriquecer_classificacao_evidencias(_reclassificar_evidencias_registradas(evidencias_iniciais))
     fontes = avaliar_fontes_independentes(evidencias)
     erros = []
     tentativas = 0
@@ -169,7 +192,11 @@ def _pesquisar_fontes_com_retry(
                 tema, max_fontes=6
             )
             erros.extend(erros_tentativa or [])
-            evidencias = _mesclar_evidencias(evidencias, adicionais)
+            evidencias = enriquecer_classificacao_evidencias(
+                _reclassificar_evidencias_registradas(
+                    _mesclar_evidencias(evidencias, adicionais)
+                )
+            )
             fontes = avaliar_fontes_independentes(evidencias)
         except Exception as exc:
             erros.append(f"tentativa_{tentativas}:{type(exc).__name__}")
@@ -333,7 +360,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 try:
                     if not itens_visuais:
                         raise RadarImageError("item_visual_obrigatorio_ausente")
-                    imagens = buscar_imagens_radar(itens_visuais)
+                    imagens = buscar_imagens_radar(itens_visuais, evidencias_fontes=evidencias)
                     if len(imagens) != len(itens_visuais):
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:

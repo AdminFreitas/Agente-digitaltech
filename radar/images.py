@@ -28,7 +28,7 @@ _OPENVERSE_COOLDOWN_REASON = ""
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
-    "celular", "smartphone", "produto", "foto", "imagem", "oficial",
+    "celular", "produto", "foto", "imagem", "oficial",
     "the", "and", "for", "with", "photo", "image",
 }
 
@@ -78,6 +78,17 @@ def _corresponde_ao_item(
     cobertura = len(tokens.intersection(encontrados))
     if cobertura < minimo:
         return False, cobertura
+    contexto_bruto = set(re.findall(r"[a-z0-9]+", _normalizar_texto(consulta_contexto)))
+    descritores_foto_produto = {"product", "produto", "photo", "foto", "photograph"}
+    termos_fisicos = {
+        "hardware", "device", "phone", "smartphone", "tablet", "computer",
+        "laptop", "monitor", "board", "chip", "sensor", "camera", "robot",
+        "robotics", "development", "placa", "dispositivo", "celular",
+    }
+    if contexto_bruto & descritores_foto_produto and not (
+        (contexto_bruto - tokens) & termos_fisicos
+    ):
+        return False, cobertura
     termos_contextuais = contexto & {
         "software", "interface", "app", "application", "dashboard",
         "editor", "design", "graphic", "screenshot", "screen", "ui",
@@ -118,6 +129,8 @@ def _licenca_commons(value: Any) -> str | None:
         return "by-sa"
     if "by-nd" in texto or "attribution no derivatives" in texto:
         return "by-nd"
+    if "creativecommons.org/licenses/by/" in texto:
+        return "by"
     if "cc by" in texto or texto.startswith("by "):
         return "by"
     return None
@@ -129,18 +142,77 @@ def _texto_metadata(value: Any) -> str:
     return " ".join(unicodedata.normalize("NFKC", bruto).split())
 
 
+def _imagem_commons_de_paginas(
+    pages: Any, nome: str, tokens: set[str], consulta_contexto: str
+) -> dict[str, str] | None:
+    if not isinstance(pages, dict):
+        return None
+    for page in pages.values():
+        if not isinstance(page, dict):
+            continue
+        info_list = page.get("imageinfo") or []
+        if not info_list or not isinstance(info_list[0], dict):
+            continue
+        info = info_list[0]
+        largura, altura = int(info.get("width") or 0), int(info.get("height") or 0)
+        if min(largura, altura) < 320:
+            continue
+        mime = str(info.get("mime") or "").lower()
+        if mime and not mime.startswith("image/"):
+            continue
+        metadata = info.get("extmetadata") or {}
+        titulo = _texto_metadata(str(page.get("title") or "").removeprefix("File:"))
+        descricao = _texto_metadata(
+            (metadata.get("ImageDescription") or {}).get("value")
+            or (metadata.get("ObjectName") or {}).get("value")
+            or ""
+        )
+        corresponde, _ = _corresponde_ao_item(
+            tokens, _tokens(titulo + " " + descricao), consulta_contexto
+        )
+        if not corresponde:
+            continue
+        licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
+        if licenca not in LICENCAS_PERMITIDAS:
+            continue
+        image_url = _https_publica(info.get("thumburl") or info.get("url"))
+        if not image_url:
+            continue
+        credito_url = _https_publica(info.get("descriptionurl"))
+        licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
+        autor = _texto_metadata((metadata.get("Artist") or {}).get("value")) or "Autor não informado"
+        return {
+            "produto": nome,
+            "nome": nome,
+            "consulta": consulta_contexto,
+            "imagem_url": image_url,
+            "imagem_alt": (descricao or titulo or nome)[:300],
+            "imagem_fonte": "Wikimedia Commons",
+            "imagem_autor": autor[:180],
+            "imagem_credito_url": credito_url or "https://commons.wikimedia.org/",
+            "imagem_licenca": licenca,
+            "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+            "imagem_largura": str(largura),
+            "imagem_altura": str(altura),
+            "imagem_validacao_status": "aprovada",
+            "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
+        }
+    return None
+
+
 def _buscar_imagem_commons(
     nome: str,
     consultas: list[str],
     http_get=requests.get,
     consulta_contexto: str = "",
 ) -> dict[str, str] | None:
-    """Fallback gratuito do Wikimedia Commons, com licença e crédito explícitos."""
+    """Busca por assunto e tenta título exato para logos SVG indexados."""
     tokens = _tokens(nome)
+    endpoint = "https://commons.wikimedia.org/w/api.php"
     for termo in consultas:
         try:
             response = http_get(
-                "https://commons.wikimedia.org/w/api.php",
+                endpoint,
                 params={
                     "action": "query",
                     "format": "json",
@@ -158,71 +230,52 @@ def _buscar_imagem_commons(
             )
             response.raise_for_status()
             payload = response.json()
+            pages = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
+            imagem = _imagem_commons_de_paginas(pages, nome, tokens, consulta_contexto)
+            if imagem:
+                return imagem
+            if not pages:
+                print(
+                    f"[Radar Images] Wikimedia Commons sem resultados | consulta={termo[:100]}",
+                    flush=True,
+                )
         except Exception as exc:
             print(
                 f"[Radar Images] Wikimedia Commons falhou | consulta={termo[:100]} | "
                 f"erro={type(exc).__name__}: {str(exc)[:180]}",
                 flush=True,
             )
-            continue
 
-        pages = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
-        if not pages:
-            print(
-                f"[Radar Images] Wikimedia Commons sem resultados | consulta={termo[:100]}",
-                flush=True,
-            )
-        for page in pages.values() if isinstance(pages, dict) else []:
-            if not isinstance(page, dict):
-                continue
-            info_list = page.get("imageinfo") or []
-            if not info_list or not isinstance(info_list[0], dict):
-                continue
-            info = info_list[0]
-            largura, altura = int(info.get("width") or 0), int(info.get("height") or 0)
-            if min(largura, altura) < 320:
-                continue
-            mime = str(info.get("mime") or "").lower()
-            if mime and not mime.startswith("image/"):
-                continue
-            metadata = info.get("extmetadata") or {}
-            titulo = _texto_metadata(page.get("title", "").removeprefix("File:"))
-            descricao = _texto_metadata(
-                (metadata.get("ImageDescription") or {}).get("value")
-                or (metadata.get("ObjectName") or {}).get("value")
-                or ""
-            )
-            corresponde, _ = _corresponde_ao_item(tokens, _tokens(titulo + " " + descricao), consulta_contexto)
-            if not corresponde:
-                continue
-
-            licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
-            if licenca not in LICENCAS_PERMITIDAS:
-                continue
-            image_url = _https_publica(info.get("thumburl") or info.get("url"))
-            if not image_url:
-                continue
-            credito_url = _https_publica(info.get("descriptionurl"))
-            licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
-            autor = _texto_metadata((metadata.get("Artist") or {}).get("value")) or "Autor não informado"
-            return {
-                "produto": nome,
-                "nome": nome,
-                "consulta": consulta_contexto,
-                "imagem_url": image_url,
-                "imagem_alt": (descricao or titulo or nome)[:300],
-                "imagem_fonte": "Wikimedia Commons",
-                "imagem_autor": autor[:180],
-                "imagem_credito_url": credito_url or "https://commons.wikimedia.org/",
-                "imagem_licenca": licenca,
-                "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
-                "imagem_largura": str(largura),
-                "imagem_altura": str(altura),
-                "imagem_validacao_status": "aprovada",
-                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
-            }
+    if "logo" in _tokens(consulta_contexto):
+        for titulo in (f"File:{nome}.svg", f"File:{nome} logo.svg", f"File:{nome}.png"):
+            try:
+                response = http_get(
+                    endpoint,
+                    params={
+                        "action": "query",
+                        "format": "json",
+                        "maxlag": 5,
+                        "titles": titulo,
+                        "prop": "imageinfo",
+                        "iiprop": "url|size|mime|extmetadata",
+                        "iiurlwidth": 1200,
+                    },
+                    headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+                    timeout=TIMEOUT,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                pages = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
+                imagem = _imagem_commons_de_paginas(pages, nome, tokens, consulta_contexto)
+                if imagem:
+                    return imagem
+            except Exception as exc:
+                print(
+                    f"[Radar Images] Wikimedia Commons lookup direto falhou | título={titulo[:100]} | "
+                    f"erro={type(exc).__name__}: {str(exc)[:180]}",
+                    flush=True,
+                )
     return None
-
 
 
 def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
@@ -395,8 +448,15 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 time.sleep(espera)
                 continue
             if status in {401, 403}:
+                detalhe = str(getattr(resposta, "text", "") or "").replace("\n", " ")[:180]
+                modo = "anônimo" if not headers.get("Authorization") else "bearer"
+                print(
+                    f"[Radar Images] Openverse rejeitou requisição | status={status} | "
+                    f"modo={modo} | page_size=20 | detalhe={detalhe or 'sem corpo'}",
+                    flush=True,
+                )
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 3600
-                _OPENVERSE_COOLDOWN_REASON = f"http_{status}_anonymous_or_authorization"
+                _OPENVERSE_COOLDOWN_REASON = f"http_{status}_{modo}"
             elif status == 429:
                 try:
                     espera_cooldown = max(1, int(float(retry_after))) if retry_after else 60
@@ -409,6 +469,63 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 _OPENVERSE_COOLDOWN_REASON = "falha_transitoria"
             raise
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
+
+
+def _buscar_imagem_original_da_fonte(
+    nome: str,
+    consulta: str,
+    evidencias_fontes: list[dict[str, Any]] | None,
+    validar_url: bool,
+) -> dict[str, str] | None:
+    """Prioriza imagem da fonte primária somente com licença explícita e verificável."""
+    tokens = _tokens(nome)
+    for evidencia in evidencias_fontes or []:
+        if not isinstance(evidencia, dict) or not evidencia.get("fonte_extraida"):
+            continue
+        papel = str(evidencia.get("source_role") or evidencia.get("papel_fonte") or "").strip().lower()
+        if papel not in {"primary", "primaria", "fonte_primaria"}:
+            continue
+        licenca = _licenca_commons(evidencia.get("imagem_licenca"))
+        licenca_url = _https_publica(evidencia.get("imagem_licenca_url"))
+        if licenca not in LICENCAS_PERMITIDAS or not licenca_url:
+            continue
+        url = _https_publica(evidencia.get("imagem_original_url") or evidencia.get("imagem_url"))
+        if not url:
+            continue
+        try:
+            largura = int(evidencia.get("imagem_largura") or 0)
+            altura = int(evidencia.get("imagem_altura") or 0)
+        except (TypeError, ValueError):
+            continue
+        if min(largura, altura) < 320:
+            continue
+        alt = str(evidencia.get("imagem_alt") or "").strip()
+        corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt))
+        if not corresponde:
+            continue
+        if validar_url and not _validar_url_imagem(url):
+            continue
+        pagina_fonte = _https_publica(evidencia.get("imagem_link") or evidencia.get("url"))
+        if not pagina_fonte:
+            continue
+        host = (urlsplit(pagina_fonte).hostname or "fonte original").removeprefix("www.")
+        return {
+            "produto": nome,
+            "nome": nome,
+            "consulta": consulta,
+            "imagem_url": url,
+            "imagem_alt": alt[:300],
+            "imagem_fonte": f"Fonte original: {host}",
+            "imagem_autor": str(evidencia.get("imagem_autor") or evidencia.get("autor_fonte") or "Autor não informado")[:180],
+            "imagem_credito_url": pagina_fonte,
+            "imagem_licenca": licenca,
+            "imagem_licenca_url": licenca_url,
+            "imagem_largura": str(largura),
+            "imagem_altura": str(altura),
+            "imagem_validacao_status": "aprovada",
+            "imagem_validacao_motivo": "fonte_primaria; licenca_explicita_verificada; correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas",
+        }
+    return None
 
 
 def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
@@ -551,7 +668,12 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
-def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
+def buscar_imagens_radar(
+    itens: list[dict[str, Any]],
+    http_get=requests.get,
+    validar_url: bool | None = None,
+    evidencias_fontes: list[dict[str, Any]] | None = None,
+) -> list[dict[str, str]]:
     """Exige uma imagem correspondente para cada item visual declarado."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
         raise RadarImageError("lista_de_itens_visuais_invalida")
@@ -571,9 +693,14 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, val
         for tentativa in range(1, 3):
             consulta_tentativa = consulta if tentativa == 1 else f"{consulta} fotografia tecnologia"
             try:
-                imagem = buscar_imagem_item(
-                    nome, consulta_tentativa, http_get=http_get, validar_url=validar_url
+                validar_url_efetiva = (http_get is requests.get) if validar_url is None else bool(validar_url)
+                imagem = _buscar_imagem_original_da_fonte(
+                    nome, consulta_tentativa, evidencias_fontes, validar_url_efetiva
                 )
+                if imagem is None:
+                    imagem = buscar_imagem_item(
+                        nome, consulta_tentativa, http_get=http_get, validar_url=validar_url
+                    )
                 break
             except RadarImageError as exc:
                 erro_final = exc

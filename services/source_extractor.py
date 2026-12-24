@@ -287,36 +287,147 @@ def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict
         return {"fonte_extraida": False, "erro_extracao": "falha_inesperada_na_extracao"}
 
 
+def _atributos_tag_html(tag: str) -> dict[str, str]:
+    atributos = {}
+    padrao = r"""([a-zA-Z_:][a-zA-Z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')"""
+    for nome, duplo, simples in re.findall(padrao, tag):
+        atributos[nome.lower()] = (duplo or simples or "").strip()
+    return atributos
+
+
+def _normalizar_licenca_cc(valor: str) -> str | None:
+    texto = str(valor or "").strip().lower()
+    if not texto or "noncommercial" in texto or "-nc" in texto:
+        return None
+    if "publicdomain/zero" in texto or "creativecommons.org/publicdomain/zero" in texto or "cc0" in texto:
+        return "cc0"
+    if "publicdomain/mark" in texto or "creativecommons.org/publicdomain/mark" in texto or "public domain" in texto:
+        return "pdm"
+    if "by-sa" in texto or "attribution-sharealike" in texto:
+        return "by-sa"
+    if "by-nd" in texto or "attribution-noderivatives" in texto:
+        return "by-nd"
+    if "creativecommons.org/licenses/by/" in texto or re.search(r"\bcc\s*by(?:\s|[-0-9])", texto):
+        return "by"
+    return None
+
+
+def _metadados_licenca_autor(
+    html: str, url_final: str, imagem_url: str
+) -> tuple[str | None, str | None, str | None]:
+    """Aceita licença somente quando vinculada explicitamente à imagem."""
+    candidatos_licenca = []
+    autor_imagem = None
+    for bruto in re.findall(r"<meta\b[^>]*>", html, re.IGNORECASE):
+        attrs = _atributos_tag_html(bruto)
+        nome = (attrs.get("property") or attrs.get("name") or "").lower()
+        if nome in {
+            "og:image:license", "image:license", "image_license",
+            "twitter:image:license",
+        }:
+            candidatos_licenca.append(attrs.get("content") or "")
+        if nome in {"og:image:author", "image:author", "twitter:image:creator"}:
+            autor_imagem = autor_imagem or attrs.get("content")
+
+    for bruto in re.findall(
+        r"<script\b[^>]*type=[\"\']application/ld\+json[\"\'][^>]*>(.*?)</script\s*>",
+        html, re.IGNORECASE | re.DOTALL,
+    ):
+        try:
+            estruturado = json.loads(bruto.strip())
+        except (TypeError, ValueError):
+            continue
+
+        def percorrer(valor):
+            nonlocal autor_imagem
+            if isinstance(valor, dict):
+                tipos = valor.get("@type") or []
+                tipos = [tipos] if isinstance(tipos, str) else tipos
+                eh_imagem = any(str(tipo).casefold() == "imageobject" for tipo in tipos)
+                if eh_imagem:
+                    referencia = (
+                        valor.get("contentUrl") or valor.get("url")
+                        or valor.get("@id") or ""
+                    )
+                    referencia = urljoin(url_final, str(referencia).strip())
+                    if referencia == imagem_url:
+                        licenca = valor.get("license")
+                        if isinstance(licenca, str):
+                            candidatos_licenca.append(licenca)
+                        elif isinstance(licenca, dict):
+                            candidatos_licenca.append(
+                                licenca.get("url") or licenca.get("@id") or ""
+                            )
+                        autor = valor.get("author") or valor.get("creator")
+                        if isinstance(autor, str):
+                            autor_imagem = autor_imagem or autor
+                        elif isinstance(autor, dict):
+                            autor_imagem = autor_imagem or autor.get("name")
+                        elif isinstance(autor, list):
+                            nomes = [
+                                item.get("name") if isinstance(item, dict) else item
+                                for item in autor
+                            ]
+                            autor_imagem = autor_imagem or ", ".join(
+                                str(item) for item in nomes if item
+                            )
+                for filho in valor.values():
+                    percorrer(filho)
+            elif isinstance(valor, list):
+                for filho in valor:
+                    percorrer(filho)
+
+        percorrer(estruturado)
+
+    for candidato in candidatos_licenca:
+        url_licenca = str(candidato or "").strip()
+        try:
+            parsed = urlsplit(url_licenca)
+        except ValueError:
+            continue
+        if (
+            parsed.scheme.lower() != "https"
+            or parsed.hostname not in {"creativecommons.org", "www.creativecommons.org"}
+        ):
+            continue
+        licenca = _normalizar_licenca_cc(url_licenca)
+        if licenca:
+            return licenca, url_licenca, str(autor_imagem).strip() if autor_imagem else None
+    return None, None, str(autor_imagem).strip() if autor_imagem else None
+
 def extrair_og_image_segura(url: str) -> dict:
-    """Lê og:image usando o mesmo download validado do extrator editorial."""
+    """Extrai og:image e seus metadados; licença ausente nunca é presumida."""
     try:
         html, url_final = _baixar_html_seguro(url)
-        match = re.search(
-            r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)',
-            html,
-            re.IGNORECASE,
-        ) or re.search(
-            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']og:image["\']',
-            html,
-            re.IGNORECASE,
-        )
-        if not match:
+        meta_tags = [
+            _atributos_tag_html(tag)
+            for tag in re.findall(r"<meta\b[^>]*>", html, re.IGNORECASE)
+        ]
+        metadados = {}
+        for attrs in meta_tags:
+            chave = (attrs.get("property") or attrs.get("name") or "").lower()
+            if chave:
+                metadados[chave] = attrs.get("content") or ""
+        imagem_url = metadados.get("og:image") or metadados.get("og:image:url")
+        if not imagem_url:
             return {}
-        imagem_url = urljoin(url_final, match.group(1).strip())
+        imagem_url = urljoin(url_final, imagem_url.strip())
         _validar_url_publica(imagem_url)
-        alt_match = re.search(
-            r'<meta[^>]+(?:property|name)=["\']og:image:alt["\'][^>]+content=["\']([^"\']*)',
-            html,
-            re.IGNORECASE,
-        )
+        licenca, licenca_url, autor = _metadados_licenca_autor(html, url_final, imagem_url)
+        largura = metadados.get("og:image:width") or metadados.get("twitter:image:width")
+        altura = metadados.get("og:image:height") or metadados.get("twitter:image:height")
         return {
             "imagem_url": imagem_url,
             "imagem_original_url": imagem_url,
-            "imagem_alt": alt_match.group(1).strip() if alt_match else None,
+            "imagem_alt": metadados.get("og:image:alt") or metadados.get("twitter:image:alt") or None,
             "imagem_fonte": "og:image",
-            "imagem_autor": None,
+            "imagem_autor": autor,
             "imagem_link": url_final,
             "imagem_query": None,
+            "imagem_licenca": licenca,
+            "imagem_licenca_url": licenca_url,
+            "imagem_largura": largura,
+            "imagem_altura": altura,
         }
     except SourceExtractionError:
         return {}
