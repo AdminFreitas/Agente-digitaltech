@@ -2,9 +2,12 @@
 -- Executar primeiro em branch Neon de desenvolvimento, nunca automaticamente em produção.
 BEGIN;
 
-CREATE SEQUENCE IF NOT EXISTS public.leads_id_seq;
-ALTER TABLE public.leads ALTER COLUMN id SET DEFAULT nextval('public.leads_id_seq');
-SELECT setval('public.leads_id_seq', GREATEST(COALESCE((SELECT MAX(id) FROM public.leads), 0) + 1, 1), false);
+DO $ BEGIN
+  IF pg_get_serial_sequence('public.leads', 'id') IS NOT NULL THEN
+    PERFORM setval(pg_get_serial_sequence('public.leads', 'id')::regclass,
+      GREATEST(COALESCE((SELECT MAX(id) FROM public.leads), 0) + 1, 1), false);
+  END IF;
+END $;
 ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS idempotency_key UUID;
 CREATE UNIQUE INDEX IF NOT EXISTS leads_idempotency_key_uidx
   ON public.leads(idempotency_key) WHERE idempotency_key IS NOT NULL;
