@@ -1,4 +1,4 @@
-"""Reprocessa rascunhos específicos do Radar sem aprová-los ou publicá-los."""
+"""Reprocessa registros Radar e publica automaticamente os aprovados nas validações."""
 from __future__ import annotations
 
 import argparse
@@ -16,6 +16,7 @@ from radar.repository import RadarRepository
 from radar.sources import RadarCollector
 from agents import revisor
 from editorial.quality_gate import exigir_qualidade_editorial
+from radar.images import RadarImageError, buscar_imagens_radar
 
 
 def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) -> list[RadarSignal]:
@@ -59,6 +60,13 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
     for item in (anteriores or []) + (novas or []):
         if not isinstance(item, dict):
             continue
+        if item.get("tipo") == "imagem_item_visual":
+            chave = "imagem:" + str(item.get("imagem_url") or "")
+            if not item.get("imagem_url") or chave in vistos:
+                continue
+            vistos.add(chave)
+            resultado.append(item)
+            continue
         url = item.get("url_canonica_fonte") or item.get("url")
         if not isinstance(url, str) or not url or url in vistos:
             continue
@@ -67,12 +75,12 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
     return resultado
 
 
-def _salvar_rascunho(repo: RadarRepository, registro: dict[str, Any], *,
+def _atualizar_registro(repo: RadarRepository, registro: dict[str, Any], *,
                      agora: datetime, evidencias: list[dict], verificacao: dict,
                      classificacao: str | None = None, titulo: str | None = None,
                      resumo: str | None = None, descricao: str | None = None,
                      limitacoes: list[str] | None = None,
-                     indicadores: dict | None = None) -> int:
+                     indicadores: dict | None = None, status: str = "erro_verificacao") -> int:
     update = RadarUpdate(
         topic=str(registro.get("topic") or ""),
         title=titulo or str(registro.get("title") or ""),
@@ -89,7 +97,7 @@ def _salvar_rascunho(repo: RadarRepository, registro: dict[str, Any], *,
         indicadores=indicadores or registro.get("indicadores") or {},
         limitacoes=limitacoes if limitacoes is not None else (registro.get("limitacoes") or []),
         verificacao_factual=verificacao,
-        status="rascunho",  # esta rotina nunca aprova nem publica
+        status=status,
     )
     return repo.atualizar_rascunho_por_id(int(registro["id"]), update)
 
@@ -102,14 +110,18 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
     agora = datetime.now(timezone.utc)
     resultado = {"solicitados": ids, "reprocessados": [], "ignorados": [], "erros": []}
     try:
-        registros, _ = repo.listar_atualizacoes(status="rascunho", limite=500)
-        por_id = {int(item["id"]): item for item in registros}
+        registros = repo.buscar_atualizacoes_por_ids(ids)
+        status_reprocessaveis = {"rascunho", "erro_verificacao", "rejeitado"}
+        por_id = {
+            int(item["id"]): item for item in registros
+            if item.get("status") in status_reprocessaveis
+        }
         collector = RadarCollector()
 
         for update_id in ids:
             registro = por_id.get(update_id)
             if not registro:
-                resultado["ignorados"].append({"id": update_id, "motivo": "rascunho_nao_encontrado"})
+                resultado["ignorados"].append({"id": update_id, "motivo": "registro_nao_encontrado_ou_ja_publicado"})
                 continue
 
             try:
@@ -145,14 +157,14 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "publicacao_bloqueada": True,
                     }
                     limitacoes = list(registro.get("limitacoes") or []) + fontes["problemas"]
-                    salvo = _salvar_rascunho(
+                    salvo = _atualizar_registro(
                         repo, registro, agora=agora, evidencias=evidencias,
                         verificacao=verificacao, classificacao="evidencia_insuficiente",
-                        limitacoes=list(dict.fromkeys(limitacoes)),
+                        limitacoes=list(dict.fromkeys(limitacoes)), status="erro_verificacao",
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_fontes",
                         "problemas": fontes["problemas"],
                     })
@@ -171,16 +183,16 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
-                    salvo = _salvar_rascunho(
+                    salvo = _atualizar_registro(
                         repo, registro, agora=agora, evidencias=evidencias,
                         verificacao=verificacao, classificacao=avaliacao.classification,
                         limitacoes=list(dict.fromkeys(
                             list(registro.get("limitacoes") or []) + avaliacao.limitations
-                        )),
+                        )), status="erro_verificacao",
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_classificacao",
                     })
                     continue
@@ -188,18 +200,70 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 artigo = _gerar_atualizacao(
                     str(registro.get("topic") or ""), sinais, avaliacao, novas
                 )
+                itens_visuais = artigo.get("itens_visuais") or []
+                try:
+                    if not itens_visuais:
+                        raise RadarImageError("item_visual_obrigatorio_ausente")
+                    imagens = buscar_imagens_radar(itens_visuais)
+                    if len(imagens) != len(itens_visuais):
+                        raise RadarImageError("quantidade_de_imagens_incompleta")
+                except RadarImageError as exc:
+                    verificacao = {
+                        **(registro.get("verificacao_factual") or {}),
+                        "estado": "erro",
+                        "aprovada": False,
+                        "estado_visual": "reprovado",
+                        "erro_visual": str(exc),
+                        "reprocessamento_em": agora.isoformat(),
+                        "publicacao_bloqueada": True,
+                    }
+                    salvo = _atualizar_registro(
+                        repo, registro, agora=agora, evidencias=evidencias,
+                        verificacao=verificacao, status="erro_verificacao",
+                        limitacoes=list(dict.fromkeys(
+                            list(registro.get("limitacoes") or []) + [str(exc)]
+                        )),
+                    )
+                    repo.commit()
+                    resultado["reprocessados"].append({
+                        "id": salvo, "status": "erro_verificacao",
+                        "resultado": "publicacao_bloqueada_por_imagem",
+                        "motivo": str(exc),
+                    })
+                    continue
+                anexos_visuais = [{
+                    "tipo": "imagem_item_visual",
+                    "titulo": imagem["produto"],
+                    "produto": imagem["produto"],
+                    "imagem_url": imagem["imagem_url"],
+                    "imagem_alt": imagem["imagem_alt"],
+                    "imagem_fonte": imagem["imagem_fonte"],
+                    "imagem_autor": imagem["imagem_autor"],
+                    "imagem_credito_url": imagem["imagem_credito_url"],
+                    "imagem_licenca": imagem["imagem_licenca"],
+                    "imagem_licenca_url": imagem["imagem_licenca_url"],
+                } for imagem in imagens]
+                novas = _mesclar_evidencias(novas, anexos_visuais)
                 artigo["evidencias"] = novas
                 artigo["briefing"] = {"evidencias": novas, "estado_pesquisa": "ok"}
                 revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
                 verificacao = revisado.get("verificacao_factual") or {}
+                artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
+                artigo["resumo"] = revisado.get("resumo") or artigo.get("resumo", "")
                 corpo = (
                     revisado.get("conteudo_markdown")
                     or artigo.get("conteudo_markdown")
                     or artigo.get("descricao")
                     or ""
                 )
+                evidencias_revisadas = revisado.get("evidencias") or novas
+                evidencias_visuais = [
+                    item for item in novas
+                    if isinstance(item, dict) and item.get("tipo") == "imagem_item_visual"
+                ]
                 evidencias_finais = _mesclar_evidencias(
-                    registro.get("evidencias") or [], revisado.get("evidencias") or novas
+                    registro.get("evidencias") or [],
+                    list(evidencias_revisadas) + evidencias_visuais,
                 )
                 fontes_finais = avaliar_fontes_independentes(evidencias_finais)
 
@@ -213,16 +277,16 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
-                    salvo = _salvar_rascunho(
+                    salvo = _atualizar_registro(
                         repo, registro, agora=agora, evidencias=evidencias_finais,
                         verificacao=verificacao,
                         limitacoes=list(dict.fromkeys(
                             list(registro.get("limitacoes") or []) + fontes_finais["problemas"]
-                        )),
+                        )), status="erro_verificacao",
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_verificacao",
                     })
                     continue
@@ -244,16 +308,16 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
-                    salvo = _salvar_rascunho(
+                    salvo = _atualizar_registro(
                         repo, registro, agora=agora, evidencias=evidencias_finais,
                         verificacao=verificacao,
                         limitacoes=list(dict.fromkeys(
                             list(registro.get("limitacoes") or []) + [motivo]
-                        )),
+                        )), status="rejeitado",
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "rejeitado",
                         "resultado": "bloqueado_por_qualidade_editorial",
                         "motivo": motivo,
                     })
@@ -263,26 +327,45 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     **verificacao,
                     "estado": "ok",
                     "aprovada": True,
-                    "estado_editorial": "aprovado_para_revisao_humana",
+                    "estado_editorial": "aprovado",
                     "qualidade_editorial": qualidade,
                     "validacao_fontes": fontes_finais,
                     "reprocessamento_em": agora.isoformat(),
-                    "publicacao_bloqueada": True,
+                    "publicacao_bloqueada": False,
                 }
-                salvo = _salvar_rascunho(
+                salvo = _atualizar_registro(
                     repo, registro, agora=agora, evidencias=evidencias_finais,
                     verificacao=verificacao, classificacao=avaliacao.classification,
                     titulo=artigo.get("titulo"), resumo=artigo.get("resumo"),
                     descricao=corpo, limitacoes=avaliacao.limitations,
-                    indicadores=avaliacao.dimensions,
+                    indicadores=avaliacao.dimensions, status="aprovado",
                 )
                 repo.commit()
                 resultado["reprocessados"].append({
-                    "id": salvo, "status": "rascunho",
-                    "resultado": "aprovado_para_revisao_humana",
+                    "id": salvo, "status": "aprovado",
+                    "resultado": "publicado_no_digitaltech",
                 })
             except Exception as exc:
                 repo.rollback()
+                try:
+                    verificacao_erro = {
+                        **(registro.get("verificacao_factual") or {}),
+                        "estado": "erro",
+                        "aprovada": False,
+                        "erro_reprocessamento": type(exc).__name__,
+                        "detalhe_reprocessamento": str(exc)[:240],
+                        "reprocessamento_em": agora.isoformat(),
+                        "publicacao_bloqueada": True,
+                    }
+                    _atualizar_registro(
+                        repo, registro, agora=agora,
+                        evidencias=registro.get("evidencias") or [],
+                        verificacao=verificacao_erro,
+                        status="erro_verificacao",
+                    )
+                    repo.commit()
+                except Exception:
+                    repo.rollback()
                 resultado["erros"].append({
                     "id": update_id,
                     "erro": type(exc).__name__,
@@ -295,7 +378,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Reprocessa rascunhos do Radar em modo draft-only.")
+    parser = argparse.ArgumentParser(description="Reprocessa e publica automaticamente registros Radar aprovados nas validações.")
     parser.add_argument("--ids", default="2,4,5,6,8", help="IDs de radar_updates separados por vírgula.")
     args = parser.parse_args()
     ids = [int(item.strip()) for item in args.ids.split(",") if item.strip()]

@@ -155,7 +155,7 @@ class RadarTests(unittest.TestCase):
             "titulo": "Sinal emergente em ferramentas de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
             "descricao": CORPO_RADAR_VALIDO,
-            "itens_visuais": [],
+            "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "categoria": "Radar Tech",
             "classificacao": "sinal_emergente",
             "justificativa_editorial": "Duas fontes independentes, sem histórico comparável.",
@@ -179,6 +179,12 @@ class RadarTests(unittest.TestCase):
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=evidencias),
             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
+            patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=[{
+                "produto": "Acme Tool", "imagem_url": "https://img.example/acme.jpg",
+                "imagem_alt": "Acme Tool", "imagem_fonte": "Openverse",
+                "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            }]),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
             result = executar_radar(repository=repo, collector=FakeCollector([signal_a, signal_b]))
@@ -187,6 +193,10 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
         self.assertTrue(any("sem histórico comparável" in item for item in repo.updates[0].limitacoes))
         self.assertEqual(repo.updates[0].status, "aprovado")
+        self.assertTrue(any(
+            item.get("tipo") == "imagem_item_visual"
+            for item in repo.updates[0].evidencias
+        ))
 
     def test_comparable_history_allows_only_verified_update(self):
         repo = FakeRepository(historico_comparavel())
@@ -219,7 +229,7 @@ class RadarTests(unittest.TestCase):
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=revisado["evidencias"]),
             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
-            patch("pipeline.gerar_radar.buscar_imagens_radar", side_effect=RadarImageError("imagem específica ausente")),
+            patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=imagens),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
             result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
@@ -228,7 +238,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
 
-    def test_missing_specific_image_does_not_block_approved_blog_update(self):
+    def test_missing_specific_image_blocks_publication(self):
         repo = FakeRepository(historico_comparavel())
         generated = {
             "titulo": "Acme Tool no Radar",
@@ -260,11 +270,11 @@ class RadarTests(unittest.TestCase):
         ):
             result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
 
-        self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
+        self.assertEqual(result["atualizacoes_aprovadas"], 0, result)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
-        self.assertEqual(repo.updates[0].status, "aprovado")
-        self.assertFalse(any(e.get("tipo") == "imagem_item_visual" for e in repo.updates[0].evidencias))
-        self.assertTrue(repo.updates[0].verificacao_factual["aprovada"])
+        self.assertEqual(result["atualizacoes_rejeitadas"], 1)
+        self.assertEqual(repo.updates[0].status, "rejeitado")
+        self.assertTrue(repo.updates[0].verificacao_factual["publicacao_bloqueada"])
 
     def test_radar_description_reaches_real_factual_verifier(self):
         repo = FakeRepository(historico_comparavel())
@@ -317,8 +327,12 @@ class RadarTests(unittest.TestCase):
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=evidencias),
             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
-            patch("pipeline.gerar_radar.buscar_imagens_radar",
-                  side_effect=RadarImageError("imagem específica ausente")),
+            patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=[{
+                "produto": "Acme Tool", "imagem_url": "https://img.example/acme.jpg",
+                "imagem_alt": "Acme Tool", "imagem_fonte": "Openverse",
+                "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            }]),
             patch("agents.revisor.gerar_texto", side_effect=responder_llm),
         ):
             result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))

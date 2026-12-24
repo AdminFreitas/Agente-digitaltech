@@ -1,4 +1,4 @@
-name: Reprocessar rascunhos do Radar Tech
+name: Reprocessar e publicar Radar Tech
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
         required: true
         default: "2,4,5,6,8"
         type: string
+  schedule:
+    # Reprocessa automaticamente os registros ainda não publicados.
+    - cron: "47 8 * * *"
+    - cron: "47 17 * * *"
 
 permissions:
   contents: read
@@ -46,7 +50,7 @@ jobs:
 
       - name: Reprocessar somente os IDs solicitados
         env:
-          RADAR_DRAFT_IDS: ${{ inputs.ids }}
+          RADAR_DRAFT_IDS: ${{ inputs.ids || '2,4,5,6,8' }}
         run: |
           set -euo pipefail
           python scripts/reprocessar_rascunhos_radar.py --ids "$RADAR_DRAFT_IDS"

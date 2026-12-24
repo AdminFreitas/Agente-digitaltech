@@ -122,7 +122,7 @@ class RadarRepository:
         return int(row.scalar_one())
 
     def atualizar_rascunho_por_id(self, update_id: int, update: RadarUpdate) -> int:
-        """Atualiza somente o rascunho identificado, sem atingir outro tópico homônimo."""
+        """Atualiza somente o registro identificado ainda não publicado."""
         params = {
             "id": update_id,
             "topic": update.topic,
@@ -139,6 +139,7 @@ class RadarRepository:
             "indicadores": json.dumps(update.indicadores, ensure_ascii=False),
             "limitacoes": json.dumps(update.limitacoes, ensure_ascii=False),
             "verificacao_factual": json.dumps(update.verificacao_factual, ensure_ascii=False),
+            "status": update.status,
         }
         row = self.db.execute(text("""
             UPDATE radar_updates
@@ -155,8 +156,9 @@ class RadarRepository:
                 periodo_analisado = CAST(:periodo_analisado AS JSONB),
                 indicadores = CAST(:indicadores AS JSONB),
                 limitacoes = CAST(:limitacoes AS JSONB),
-                verificacao_factual = CAST(:verificacao_factual AS JSONB)
-            WHERE id = :id AND status = 'rascunho'
+                verificacao_factual = CAST(:verificacao_factual AS JSONB),
+                status = :status
+            WHERE id = :id AND status IN ('rascunho', 'erro_verificacao', 'rejeitado')
             RETURNING id
         """), params).first()
         if not row:
@@ -238,6 +240,24 @@ class RadarRepository:
             params,
         ).mappings().all()
         return [dict(row) for row in rows], int(total)
+
+    def buscar_atualizacoes_por_ids(self, ids: list[int]) -> list[dict[str, Any]]:
+        """Busca diretamente os registros solicitados, sem limite/paginação por data."""
+        ids_validos = list(dict.fromkeys(int(item) for item in ids if int(item) > 0))
+        if not ids_validos:
+            return []
+        nomes = [f"id_{indice}" for indice in range(len(ids_validos))]
+        placeholders = ", ".join(f":{nome}" for nome in nomes)
+        params = {nome: valor for nome, valor in zip(nomes, ids_validos)}
+        rows = self.db.execute(text(f"""
+            SELECT id, topic, title, resumo, descricao, categoria, classificacao,
+                   justificativa_editorial, evidencias, fontes, data_atualizacao,
+                   periodo_analisado, indicadores, limitacoes, verificacao_factual,
+                   status, created_at
+            FROM radar_updates
+            WHERE id IN ({placeholders})
+        """), params).mappings().all()
+        return [dict(row) for row in rows]
 
     def listar_publicacoes(
         self, *, radar_update_id: int | None = None, platform: str | None = None,

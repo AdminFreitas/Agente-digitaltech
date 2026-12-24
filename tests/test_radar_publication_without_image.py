@@ -49,7 +49,7 @@ class FakeRepository:
 
 
 class RadarPublicationWithoutImageTests(unittest.TestCase):
-    def test_imagem_especifica_ausente_nao_bloqueia_persistencia_no_blog(self):
+    def test_imagem_especifica_ausente_bloqueia_publicacao(self):
         now = datetime(2026, 12, 15, tzinfo=timezone.utc)
         signal = SimpleNamespace(
             topic="ferramentas de desenvolvimento",
@@ -116,22 +116,19 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 max_updates=1,
             )
 
-        self.assertEqual(result["atualizacoes_aprovadas"], 1)
+        self.assertEqual(result["atualizacoes_aprovadas"], 0)
         self.assertEqual(result["atualizacoes_sem_imagem"], 1)
-        self.assertEqual(result["atualizacoes_rejeitadas"], 0, result)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 1, result)
         self.assertEqual(result["ids"], [42])
         self.assertIsNotNone(repository.saved_update)
         self.assertEqual(repository.saved_update.categoria, "Radar Tech")
-        self.assertEqual(repository.saved_update.status, "aprovado")
+        self.assertEqual(repository.saved_update.status, "rejeitado")
         self.assertEqual(
             repository.saved_update.verificacao_factual["estado_visual"],
-            "pendente_imagem",
+            "reprovado",
         )
         self.assertEqual(repository.saved_update.evidencias, source_evidence)
-        self.assertFalse(any(
-            item.get("tipo") == "imagem_item_visual"
-            for item in repository.saved_update.evidencias
-        ))
+        self.assertTrue(repository.saved_update.verificacao_factual["publicacao_bloqueada"])
 
 
     def test_editorial_quality_failure_is_persisted_as_rejected_with_reason(self):
@@ -162,7 +159,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             "titulo": "Atualização técnica em ferramenta de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
             "descricao": "Texto curto sem desenvolvimento suficiente.",
-            "itens_visuais": [],
+            "itens_visuais": [{"nome": "Ferramenta X", "consulta": "Ferramenta X"}],
             "categoria": "Radar Tech",
             "classificacao": "sinal_emergente",
             "justificativa_editorial": evaluation.rationale,
@@ -175,6 +172,12 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             patch.object(gerar_radar, "avaliar_tendencia", return_value=evaluation),
             patch.object(gerar_radar, "_extrair_evidencias", return_value=evidence),
             patch.object(gerar_radar, "_gerar_atualizacao", return_value=generated),
+            patch.object(gerar_radar, "buscar_imagens_radar", return_value=[{
+                "produto": "Ferramenta X", "imagem_url": "https://img.example/tool.jpg",
+                "imagem_alt": "Ferramenta X", "imagem_fonte": "Openverse",
+                "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            }]),
             patch.object(gerar_radar.revisor, "revisar_artigo", return_value={
                 "conteudo_markdown": generated["descricao"],
                 "verificacao_factual": {"estado": "ok", "aprovada": True},
@@ -308,9 +311,10 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 max_updates=2,
             )
 
-        self.assertEqual(result["atualizacoes_rejeitadas"], 0)
-        self.assertEqual(result["atualizacoes_aprovadas"], 2, result)
+        self.assertEqual(result["atualizacoes_rejeitadas"], 2)
+        self.assertEqual(result["atualizacoes_aprovadas"], 0, result)
         self.assertEqual(result["ids"], [42, 43])
+        self.assertEqual([update.status for update in repository.saved_updates], ["rejeitado", "rejeitado"])
         self.assertEqual(len(repository.saved_updates), 2)
         self.assertEqual(
             [update.topic for update in repository.saved_updates],
