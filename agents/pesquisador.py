@@ -422,6 +422,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     # não texto livre. Se faltar campo essencial, solicitamos correção ao mesmo
     # conjunto de modelos gratuitos; nunca excluímos o único provedor configurado.
     briefing = BriefingEvergreen(tema=tema, categoria=categoria)
+    falhas_llm = []
     for tentativa in range(3):
         try:
             resultado_llm = gerar_json_com_metadados(
@@ -440,7 +441,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
                 categoria=categoria,
             )
         except Exception as exc:
-            erros.append(f"servico_llm_indisponivel:{type(exc).__name__}")
+            falhas_llm.append(f"{type(exc).__name__}: {exc}")
             if tentativa < 2:
                 prompt += (
                     "\n\nA chamada anterior falhou. Use obrigatoriamente a ferramenta "
@@ -448,6 +449,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
                     "Não produza texto livre e não invente fatos."
                 )
                 continue
+            erros.append(f"servico_llm_indisponivel:{type(exc).__name__}")
             break
 
         briefing = _validar_e_fallback_briefing(briefing)
