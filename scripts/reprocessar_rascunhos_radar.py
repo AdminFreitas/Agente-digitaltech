@@ -181,7 +181,7 @@ def _pesquisar_fontes_com_retry(
     max_tentativas: int = 3,
 ) -> tuple[list[dict], dict[str, Any], list[str], int]:
     """Repete pesquisa e extração quando a evidência não cumpre o mínimo editorial."""
-    evidencias = _reclassificar_evidencias_registradas(evidencias_iniciais)
+    evidencias = enriquecer_classificacao_evidencias(_reclassificar_evidencias_registradas(evidencias_iniciais))
     fontes = avaliar_fontes_independentes(evidencias)
     erros = []
     tentativas = 0
@@ -192,8 +192,10 @@ def _pesquisar_fontes_com_retry(
                 tema, max_fontes=6
             )
             erros.extend(erros_tentativa or [])
-            evidencias = _reclassificar_evidencias_registradas(
-                _mesclar_evidencias(evidencias, adicionais)
+            evidencias = enriquecer_classificacao_evidencias(
+                _reclassificar_evidencias_registradas(
+                    _mesclar_evidencias(evidencias, adicionais)
+                )
             )
             fontes = avaliar_fontes_independentes(evidencias)
         except Exception as exc:
