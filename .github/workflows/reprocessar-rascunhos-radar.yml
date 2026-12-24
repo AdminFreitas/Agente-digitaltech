@@ -62,7 +62,7 @@ jobs:
       - name: Reprocessar somente os IDs solicitados
         env:
           RADAR_DRAFT_IDS: ${{ inputs.ids || '2,4,5,6,8' }}
-      RADAR_REPROCESS_APPROVED: ${{ github.event_name == 'push' && 'true' || 'false' }}
+          RADAR_REPROCESS_APPROVED: ${{ github.event_name == 'push' && 'true' || 'false' }}
         run: |
           set -euo pipefail
           python scripts/reprocessar_rascunhos_radar.py --ids "$RADAR_DRAFT_IDS"
