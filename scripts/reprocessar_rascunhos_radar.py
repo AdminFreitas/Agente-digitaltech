@@ -62,7 +62,7 @@ def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) ->
 def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]:
     resultado = []
     vistos = set()
-    for item in (anteriores or []) + (novas or []):
+    for item in (novas or []) + (anteriores or []):
         if not isinstance(item, dict):
             continue
         if item.get("tipo") == "imagem_item_visual":

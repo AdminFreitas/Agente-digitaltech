@@ -1,10 +1,14 @@
 """Pipeline independente do Radar Tech: sinais -> análise -> atualização aprovada."""
 from __future__ import annotations
 
+import base64
 import json
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
+
+import requests
 
 from config.database import SessionLocal
 from agents import revisor
@@ -15,7 +19,7 @@ from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
-from radar.evidence import avaliar_fontes_independentes, selecionar_sinais_para_pesquisa
+from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, selecionar_sinais_para_pesquisa
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 
@@ -286,14 +290,84 @@ def executar_radar(
             db.close()
 
 
+def _extrair_evidencia_github(url: str) -> dict[str, Any] | None:
+    """Extrai metadados e README diretamente da API pública do GitHub."""
+    try:
+        parsed = urlsplit(str(url or ""))
+    except ValueError:
+        return None
+    partes = [parte for parte in parsed.path.strip("/").split("/") if parte]
+    if parsed.hostname != "github.com" or len(partes) < 2:
+        return None
+    owner, repo = partes[0], partes[1].removesuffix(".git")
+    if not owner or not repo:
+        return None
+
+    endpoint = f"https://api.github.com/repos/{owner}/{repo}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "DigitalTechRadar/1.0",
+    }
+    resposta_repo = requests.get(endpoint, headers=headers, timeout=15)
+    resposta_repo.raise_for_status()
+    metadados = resposta_repo.json()
+
+    resposta_readme = requests.get(
+        f"{endpoint}/readme",
+        headers=headers,
+        timeout=15,
+    )
+    resposta_readme.raise_for_status()
+    readme = resposta_readme.json()
+    conteudo_codificado = str(readme.get("content") or "")
+    if readme.get("encoding") == "base64":
+        conteudo_readme = base64.b64decode(conteudo_codificado).decode(
+            "utf-8", errors="replace"
+        )
+    else:
+        conteudo_readme = conteudo_codificado
+
+    if len(conteudo_readme.strip()) < MIN_EXTRACTED_CHARS:
+        return None
+
+    campos = [
+        f"Repositório: {metadados.get('full_name') or owner + '/' + repo}",
+        f"Descrição oficial: {metadados.get('description') or 'Não informada'}",
+        f"Linguagem principal: {metadados.get('language') or 'Não informada'}",
+        f"Tópicos oficiais: {', '.join(metadados.get('topics') or [])}",
+        f"Data de criação: {metadados.get('created_at') or 'Não informada'}",
+        f"Última atualização: {metadados.get('updated_at') or 'Não informada'}",
+        f"Estrelas observadas na API: {metadados.get('stargazers_count')}",
+        f"Forks observados na API: {metadados.get('forks_count')}",
+        "README oficial:",
+        conteudo_readme,
+    ]
+    conteudo = "\n".join(campos).strip()
+    if len(conteudo) < MIN_EXTRACTED_CHARS:
+        return None
+    return {
+        "fonte_extraida": True,
+        "conteudo_fonte": conteudo[:30000],
+        "url_canonica_fonte": str(metadados.get("html_url") or url),
+        "source_role": "primaria",
+    }
+
+
 def _extrair_evidencias(sinais: list[RadarSignal]) -> list[dict[str, Any]]:
     """Extrai fontes de domínios distintos, priorizando a origem primária."""
     evidencias = []
     for sinal in selecionar_sinais_para_pesquisa(sinais):
-        try:
-            extraido = extrair_conteudo_fonte(sinal.source_url)
-        except Exception:
-            continue
+        extraido = None
+        if str(sinal.source_type or "").lower() == "github":
+            try:
+                extraido = _extrair_evidencia_github(sinal.source_url)
+            except Exception:
+                extraido = None
+        if not extraido:
+            try:
+                extraido = extrair_conteudo_fonte(sinal.source_url)
+            except Exception:
+                continue
         if not extraido.get("fonte_extraida") or not extraido.get("conteudo_fonte"):
             continue
         try:

@@ -1,9 +1,10 @@
+import base64
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
 from agents import revisor
-from pipeline.gerar_radar import executar_radar
+from pipeline.gerar_radar import _extrair_evidencia_github, executar_radar
 from radar.images import RadarImageError
 from radar.models import RadarSignal
 from radar.analysis import avaliar_tendencia
@@ -88,6 +89,49 @@ def historico_comparavel():
     ]
 
 class RadarTests(unittest.TestCase):
+    def test_github_primary_source_uses_official_api_and_readme(self):
+        readme_text = (
+            "# Acme Project\n\n"
+            "This repository contains the official implementation, installation instructions, "
+            "architecture, supported integrations, configuration examples, and usage guidance. "
+            "The documentation describes the project behavior and its current capabilities."
+        )
+        encoded = base64.b64encode(readme_text.encode("utf-8")).decode("ascii")
+
+        class FakeResponse:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return self.payload
+
+        respostas = [
+            FakeResponse({
+                "full_name": "acme/project",
+                "description": "Official Acme project",
+                "language": "Python",
+                "topics": ["developer-tools"],
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-12-24T00:00:00Z",
+                "stargazers_count": 42,
+                "forks_count": 7,
+                "html_url": "https://github.com/acme/project",
+            }),
+            FakeResponse({"encoding": "base64", "content": encoded}),
+        ]
+
+        with patch("pipeline.gerar_radar.requests.get", side_effect=respostas) as request:
+            evidencia = _extrair_evidencia_github("https://github.com/acme/project")
+
+        self.assertTrue(evidencia["fonte_extraida"])
+        self.assertEqual(evidencia["source_role"], "primaria")
+        self.assertIn(readme_text, evidencia["conteudo_fonte"])
+        self.assertIn("42", evidencia["conteudo_fonte"])
+        self.assertEqual(request.call_count, 2)
+
 
     def test_unrelated_repositories_do_not_create_historical_growth(self):
         agora = datetime.now(timezone.utc)
