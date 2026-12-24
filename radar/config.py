@@ -17,3 +17,12 @@ RADAR_GITHUB_QUERIES = tuple(
     ).split(",")
     if item.strip()
 )
+
+RADAR_HN_QUERIES = tuple(
+    item.strip()
+    for item in os.getenv(
+        "RADAR_HN_QUERIES",
+        "generative AI,cybersecurity,developer tools,open source database",
+    ).split(",")
+    if item.strip()
+)
