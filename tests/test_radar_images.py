@@ -103,7 +103,7 @@ class RadarImagesTests(unittest.TestCase):
                 def json(self):
                     return {"results": [{
                         "url": "https://img.example/galaxy.jpg",
-                        "title": "Galaxy S26 Ultra front view",
+                        "title": "Galaxy S26 Ultra smartphone front view",
                         "license": "by", "width": 1200, "height": 800,
                     }]}
             return Response()
