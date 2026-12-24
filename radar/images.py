@@ -314,6 +314,48 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
     return None
 
 
+
+def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
+    """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
+    global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
+    for tentativa in range(1, 3):
+        headers = _openverse_headers()
+        try:
+            response = http_get(
+                OPENVERSE_API,
+                params={"q": termo, "page_size": 40, "mature": "false"},
+                headers=headers,
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+                raise ValueError("resposta_openverse_formato_invalido")
+            return payload
+        except Exception as exc:
+            resposta = getattr(exc, "response", None)
+            status = getattr(resposta, "status_code", None)
+            if status == 401 and headers.get("Authorization") and tentativa == 1:
+                _OPENVERSE_TOKEN = None
+                _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
+                print("[Radar Images] Token Openverse rejeitado; renovando OAuth2 uma vez.", flush=True)
+                continue
+            transitorio = status == 429 or (status is not None and 500 <= status <= 599)
+            transitorio = transitorio or isinstance(
+                exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)
+            )
+            if transitorio and tentativa < 2:
+                retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
+                try:
+                    espera = min(30, max(0, int(float(retry_after)))) if retry_after else 2 ** tentativa
+                except (TypeError, ValueError):
+                    espera = 2 ** tentativa
+                time.sleep(espera)
+                continue
+            raise
+    raise RuntimeError("limite_de_tentativas_openverse_atingido")
+
+
 def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
@@ -329,18 +371,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
 
     for termo in consultas:
         try:
-            response = http_get(
-                OPENVERSE_API,
-                params={"q": termo, "page_size": 40, "mature": "false"},
-                headers=_openverse_headers(),
-                timeout=TIMEOUT,
-            )
-            response.raise_for_status()
-            payload = response.json()
+            payload = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
-            # HTTP 401/403 não justifica repetir a mesma chamada; usa as fontes alternativas.
             print(
                 f"[Radar Images] Openverse falhou | status_http={status or 'indisponivel'} | "
                 f"tipo={type(exc).__name__}; fallback habilitado",

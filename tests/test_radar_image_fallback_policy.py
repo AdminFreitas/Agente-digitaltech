@@ -120,6 +120,47 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertTrue(any("fotografia tecnologia" in consulta for consulta in consultas))
 
+    def test_openverse_refreshes_invalid_oauth_token_once(self):
+        class TokenResponse:
+            def __init__(self, token):
+                self.token = token
+            def raise_for_status(self):
+                pass
+            def json(self):
+                return {"access_token": self.token, "expires_in": 36000}
+
+        tokens = [TokenResponse("token-1"), TokenResponse("token-2")]
+        headers_seen = []
+
+        def fake_get(url, **kwargs):
+            headers_seen.append(kwargs["headers"].get("Authorization"))
+            if len(headers_seen) == 1:
+                return FakeResponse(401, {"detail": "invalid token"})
+            return FakeResponse(200, {"results": [{
+                "url": "https://images.example/phone-alpha.jpg",
+                "title": "Phone Alpha device",
+                "alt": "Phone Alpha device",
+                "license": "by",
+                "width": 1200,
+                "height": 800,
+                "creator": "Photographer",
+                "foreign_landing_url": "https://source.example/photo",
+                "license_url": "https://creativecommons.org/licenses/by/4.0/",
+            }]})
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", "client-id"), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "client-secret"
+        ), patch.object(images, "_OPENVERSE_TOKEN", None), patch.object(
+            images, "_OPENVERSE_TOKEN_EXPIRES_AT", 0.0
+        ), patch.object(images.requests, "post", side_effect=tokens):
+            result = images.buscar_imagem_item(
+                "Phone Alpha", "Phone Alpha product image", http_get=fake_get,
+                validar_url=False,
+            )
+
+        self.assertEqual(headers_seen, ["Bearer token-1", "Bearer token-2"])
+        self.assertEqual(result["imagem_fonte"], "Openverse")
+
 
 if __name__ == "__main__":
     unittest.main()
