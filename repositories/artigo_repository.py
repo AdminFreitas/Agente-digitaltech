@@ -334,16 +334,17 @@ class ArtigoRepository:
         if not campos_validos:
             return
 
-        if campos_validos.get("status") == "publicado":
-            if "imagem_url" in campos_validos:
-                imagem_url = campos_validos["imagem_url"]
-            else:
-                registro = self.db.execute(
-                    text("SELECT imagem_url FROM artigos WHERE id = :id"),
-                    {"id": artigo_id},
-                ).fetchone()
-                imagem_url = registro[0] if registro else None
-            self._exigir_capa_para_publicacao(imagem_url)
+        if "status" in campos_validos or "imagem_url" in campos_validos:
+            registro = self.db.execute(
+                text("SELECT status, imagem_url FROM artigos WHERE id = :id"),
+                {"id": artigo_id},
+            ).fetchone()
+            if not registro:
+                raise ValueError(f"Artigo {artigo_id} não encontrado no banco.")
+            status_final = campos_validos.get("status", registro[0])
+            imagem_final = campos_validos.get("imagem_url", registro[1])
+            if status_final == "publicado":
+                self._exigir_capa_para_publicacao(imagem_final)
 
         set_clause = ", ".join(f"{campo} = :{campo}" for campo in campos_validos)
         campos_validos["id"] = artigo_id
