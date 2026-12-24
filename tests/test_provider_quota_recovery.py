@@ -27,6 +27,7 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             "properties": {"ok": {"type": "boolean"}},
             "additionalProperties": False,
         }
+        llm_service._PROVEDOR_COOLDOWNS.clear()
         with patch.object(llm_service, "PROVEDORES", [("Ollama local", ollama)]):
             resultado = llm_service._gerar_json_com_provedores_gratuitos(
                 "verifique o projeto",
@@ -39,6 +40,7 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         self.assertEqual(resultado["dados"], {"ok": True})
         self.assertEqual(resultado["provedor"], "Ollama local")
         ollama.assert_called_once()
+        llm_service._PROVEDOR_COOLDOWNS.clear()
 
     def test_daily_gemini_quota_is_not_retried(self):
         self.assertFalse(llm_service._erro_transitorio(
