@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config.database import SessionLocal
 from pipeline.gerar_radar import _extrair_evidencias, _gerar_atualizacao
 from radar.analysis import avaliar_tendencia
-from radar.evidence import avaliar_fontes_independentes
+from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
@@ -251,8 +251,25 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 } for imagem in imagens]
                 novas = _mesclar_evidencias(novas, anexos_visuais)
                 artigo["evidencias"] = novas
-                artigo["briefing"] = {"evidencias": novas, "estado_pesquisa": "ok"}
-                revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
+                referencia_revisao = " ".join([
+                    str(artigo.get("titulo") or ""),
+                    str(artigo.get("resumo") or ""),
+                    str(artigo.get("descricao") or ""),
+                    str(artigo.get("conteudo_markdown") or ""),
+                ])
+                evidencias_prompt = compactar_evidencias_para_prompt(
+                    novas, referencia_revisao
+                )
+                artigo_para_revisao = dict(artigo)
+                artigo_para_revisao["evidencias"] = evidencias_prompt
+                briefing_prompt = {
+                    "evidencias": evidencias_prompt,
+                    "estado_pesquisa": "ok",
+                }
+                artigo_para_revisao["briefing"] = briefing_prompt
+                revisado = revisor.revisar_artigo(
+                    artigo_para_revisao, briefing=briefing_prompt
+                )
                 verificacao = revisado.get("verificacao_factual") or {}
                 artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
                 artigo["resumo"] = revisado.get("resumo") or artigo.get("resumo", "")
@@ -262,14 +279,9 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     or artigo.get("descricao")
                     or ""
                 )
-                evidencias_revisadas = revisado.get("evidencias") or novas
-                evidencias_visuais = [
-                    item for item in novas
-                    if isinstance(item, dict) and item.get("tipo") == "imagem_item_visual"
-                ]
+                # Manter a extração integral no banco; somente o contexto enviado ao LLM é reduzido.
                 evidencias_finais = _mesclar_evidencias(
-                    registro.get("evidencias") or [],
-                    list(evidencias_revisadas) + evidencias_visuais,
+                    registro.get("evidencias") or [], novas
                 )
                 fontes_finais = avaliar_fontes_independentes(evidencias_finais)
 
