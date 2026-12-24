@@ -276,6 +276,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "imagem_credito_url": imagem["imagem_credito_url"],
                     "imagem_licenca": imagem["imagem_licenca"],
                     "imagem_licenca_url": imagem["imagem_licenca_url"],
+                    "imagem_largura": imagem.get("imagem_largura"),
+                    "imagem_altura": imagem.get("imagem_altura"),
                 } for imagem in imagens]
                 novas = _mesclar_evidencias(novas, anexos_visuais)
                 artigo["evidencias"] = novas
