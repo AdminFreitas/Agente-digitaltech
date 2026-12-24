@@ -441,8 +441,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 "imagem_credito_url": credito_url or "https://openverse.org/",
                 "imagem_licenca": licenca,
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
-                "imagem_largura": str(width),
-                "imagem_altura": str(height),
+                "imagem_largura": str(largura),
+                "imagem_altura": str(altura),
             }
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
