@@ -22,8 +22,9 @@ CORPO_RADAR_VALIDO = (
 RESUMO_RADAR_VALIDO = "Acompanhamento de evidências recentes, contexto técnico e limitações de interpretação."
 
 class FakeRepository:
-    def __init__(self, history=None):
+    def __init__(self, history=None, recent=False):
         self.history = history or []
+        self.recent = recent
         self.signals = []
         self.updates = []
 
@@ -31,7 +32,7 @@ class FakeRepository:
         return list(self.history)
 
     def possui_atualizacao_recente(self, topic, desde):
-        return False
+        return self.recent
 
     def salvar_sinal(self, signal):
         self.signals.append(signal)
@@ -114,6 +115,15 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(avaliacao.classification, "evidencia_insuficiente")
         self.assertFalse(avaliacao.approved_for_editorial)
         self.assertTrue(any("fontes independentes" in item for item in avaliacao.limitations))
+
+    def test_recent_update_blocks_another_editorial_update_within_24_hours(self):
+        repo = FakeRepository(recent=True)
+        with patch("pipeline.gerar_radar._gerar_atualizacao") as generate:
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
+        self.assertEqual(result["atualizacoes_aprovadas"], 0)
+        self.assertEqual(result["topicos_sem_evidencia"], 1)
+        generate.assert_not_called()
+        self.assertEqual(repo.updates, [])
 
     def test_first_snapshot_does_not_claim_growth_or_generate_update(self):
         repo = FakeRepository()
