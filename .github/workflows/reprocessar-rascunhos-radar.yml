@@ -43,7 +43,10 @@ jobs:
       OPENVERSE_CLIENT_ID: ${{ secrets.OPENVERSE_CLIENT_ID }}
       OPENVERSE_CLIENT_SECRET: ${{ secrets.OPENVERSE_CLIENT_SECRET }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-      FALLBACK_ORDER: "groq,gemini"
+      FALLBACK_ORDER: "groq,openrouter,gemini"
+      OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
+      OPENROUTER_FALLBACK_MODELS: "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
+      OPENROUTER_MAX_TOKENS: "1600"
       RADAR_TIMEZONE: "America/Sao_Paulo"
     steps:
       - uses: actions/checkout@v4
