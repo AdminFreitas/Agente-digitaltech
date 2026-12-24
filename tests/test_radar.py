@@ -155,7 +155,7 @@ class RadarTests(unittest.TestCase):
             "titulo": "Sinal emergente em ferramentas de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
             "descricao": CORPO_RADAR_VALIDO,
-            "itens_visuais": [],
+            "itens_visuais": [{"nome": "Acme Tool", "consulta": "Acme Tool"}],
             "categoria": "Radar Tech",
             "classificacao": "sinal_emergente",
             "justificativa_editorial": "Duas fontes independentes, sem histórico comparável.",
@@ -179,6 +179,12 @@ class RadarTests(unittest.TestCase):
         with (
             patch("pipeline.gerar_radar._extrair_evidencias", return_value=evidencias),
             patch("pipeline.gerar_radar._gerar_atualizacao", return_value=generated),
+            patch("pipeline.gerar_radar.buscar_imagens_radar", return_value=[{
+                "produto": "Acme Tool", "imagem_url": "https://img.example/acme.jpg",
+                "imagem_alt": "Acme Tool", "imagem_fonte": "Openverse",
+                "imagem_autor": "Autor", "imagem_credito_url": "https://openverse.org/",
+                "imagem_licenca": "by", "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            }]),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
             result = executar_radar(repository=repo, collector=FakeCollector([signal_a, signal_b]))
