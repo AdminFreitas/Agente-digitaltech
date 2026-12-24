@@ -22,7 +22,7 @@ from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
 from agents import revisor
-from agents.pesquisador import _descobrir_e_extrair_fontes
+from agents.pesquisador import _descobrir_e_extrair_fontes, _papel_fonte_por_url
 from editorial.quality_gate import exigir_qualidade_editorial
 from radar.images import RadarImageError, buscar_imagens_radar
 
@@ -45,7 +45,11 @@ def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) ->
                 continue
             if not host:
                 continue
-            papel = item.get("source_role") or item.get("papel_fonte")
+            papel_anterior = str(item.get("source_role") or item.get("papel_fonte") or "").strip().lower()
+            papel_atual = _papel_fonte_por_url(url)
+            # Reclassifica registros antigos quando a lista de domínios confiáveis
+            # evolui; preserva papéis explícitos quando o domínio segue desconhecido.
+            papel = papel_atual if papel_anterior in {"", "unclassified", "nao_verificada"} else papel_anterior
             tipo = str(item.get("source_type") or "").strip().lower()
             if not tipo:
                 tipo = "official" if str(papel or "").lower() in {
@@ -214,6 +218,9 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
     resultado = {"solicitados": ids, "reprocessados": [], "ignorados": [], "erros": []}
     try:
         registros = repo.buscar_atualizacoes_por_ids(ids)
+        # A consulta retorna dicts independentes da sessão. Encerra a transação
+        # de leitura antes das chamadas externas/LLM para não ficar idle in transaction.
+        db.commit()
         status_reprocessaveis = {"rascunho", "erro_verificacao", "rejeitado"}
         if os.getenv("RADAR_REPROCESS_APPROVED", "false").strip().lower() == "true":
             status_reprocessaveis.add("aprovado")
