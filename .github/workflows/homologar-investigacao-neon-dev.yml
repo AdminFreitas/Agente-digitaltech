@@ -1,4 +1,4 @@
-name: Homologar schema Investigação Digital — Neon Dev
+name: Homologar pipeline Investigação Digital — Neon Dev
 
 on:
   push:
@@ -10,18 +10,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: investigacao-digital-database-url-check
+  group: investigacao-digital-neon-dev
   cancel-in-progress: false
 
 jobs:
-  verificar-conexao:
+  homologar-pipeline:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       # Segredo exclusivo da branch de desenvolvimento. Nunca reutilizar DATABASE_URL
       # genérica, pois ela pode apontar para produção.
       DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
       EXPECTED_NEON_HOST: ep-muddy-brook-ac6ctpx4.sa-east-1.aws.neon.tech
+      INVESTIGACAO_HOMOLOGACAO: "1"
+      SKIP_DOTENV: "1"
       PYTHONUNBUFFERED: "1"
     steps:
       - name: Checkout
@@ -33,31 +35,42 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Instalar dependência de conexão
-        run: python -m pip install "SQLAlchemy>=2,<3" "psycopg[binary]>=3,<4"
-
-      - name: Validar destino e schema em modo somente leitura
+      - name: Validar presença do segredo e destino
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${DATABASE_URL:-}" ]; then
-            echo "::error::Configure o segredo NEON_DEV_DATABASE_URL com a conexão exclusiva de security-hardening-dev. Nenhuma conexão foi aberta."
+            echo "::error::Configure NEON_DEV_DATABASE_URL com a conexão exclusiva de security-hardening-dev. Nenhuma conexão foi aberta."
             exit 1
           fi
+          python - <<'PY'
+          import os
+          from sqlalchemy.engine import make_url
+
+          url = make_url(os.environ["DATABASE_URL"])
+          expected_host = os.environ["EXPECTED_NEON_HOST"].lower()
+          actual_host = (url.host or "").lower()
+          if actual_host != expected_host:
+              raise SystemExit(
+                  "Destino recusado: NEON_DEV_DATABASE_URL não aponta para "
+                  "security-hardening-dev. Nenhuma conexão foi aberta."
+              )
+          print("Destino de desenvolvimento confirmado pelo host Neon.")
+          PY
+
+      - name: Instalar dependências do agente e dos testes
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest "psycopg[binary]>=3,<4"
+
+      - name: Validar schema do Neon em modo somente leitura
+        run: |
           python - <<'PY'
           import os
           from sqlalchemy import create_engine, text
           from sqlalchemy.engine import make_url
 
-          raw_url = os.environ["DATABASE_URL"]
-          url = make_url(raw_url)
-          expected_host = os.environ["EXPECTED_NEON_HOST"].lower()
-          actual_host = (url.host or "").lower()
-          if actual_host != expected_host:
-              raise SystemExit(
-                  "Destino recusado: DATABASE_URL não aponta para a branch Neon "
-                  "security-hardening-dev. Nenhuma conexão foi aberta."
-              )
+          url = make_url(os.environ["DATABASE_URL"])
           if url.drivername in ("postgres", "postgresql"):
               url = url.set(drivername="postgresql+psycopg")
           engine = create_engine(
@@ -71,12 +84,7 @@ jobs:
                       text("SHOW default_transaction_read_only")
                   ).scalar_one()
                   if str(read_only).lower() not in ("on", "true", "1"):
-                      raise SystemExit(
-                          "A conexão não confirmou modo somente leitura; teste interrompido."
-                      )
-                  database = connection.execute(
-                      text("SELECT current_database()")
-                  ).scalar_one()
+                      raise SystemExit("A conexão não confirmou modo somente leitura.")
                   categorias = connection.execute(text("""
                       SELECT COUNT(*)
                       FROM categorias c
@@ -99,19 +107,17 @@ jobs:
                           'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
                         )
                   """)).scalar_one()
-                  print(f"Conexão PostgreSQL estabelecida. Banco: {database}.")
-                  print(f"Branch validada pelo host: {actual_host}.")
                   print(f"Subcategorias encontradas: {categorias}/5.")
                   print(f"Colunas investigativas encontradas: {colunas}/4.")
                   if categorias != 5 or colunas != 4:
-                      raise SystemExit(
-                          "Conexão de desenvolvimento válida, mas o schema esperado "
-                          "não foi confirmado."
-                      )
+                      raise SystemExit("Schema de Investigação Digital incompleto.")
           finally:
               engine.dispose()
           PY
 
+      - name: Executar integração real com persistência de rascunho
+        run: pytest -q tests/integration/test_investigacao_pipeline_neon.py
+
       - name: Registrar limite de segurança
         if: always()
-        run: echo "Teste estritamente somente leitura. Nenhum INSERT, UPDATE, DELETE, migração ou publicação foi executado."
+        run: echo "Homologação restrita à branch Neon de desenvolvimento. O teste remove somente o rascunho temporário criado por ele; nenhuma publicação ou alteração em produção é executada."
