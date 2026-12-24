@@ -42,7 +42,6 @@ APPROVED = {
         5: "Artigo opinativo sobre práticas profissionais de desenvolvimento.",
     },
     "noticias": {
-        31: "Fonte direta Mean Hamster; notícia histórica sobre AGI-64/C64.",
         32: "Relato primário do autor no The Boston Diaries; especulação está explicitamente qualificada.",
         33: "StorageReview; pauta sobre capacidade de fabricação de memória.",
         34: "TechCrunch; abertura da primeira unidade norte-americana da Neko Health.",
@@ -53,8 +52,24 @@ APPROVED = {
     },
 }
 
+EXPECTED_SLUGS = {
+    "artigos": {
+        1: "modelos-de-linguagem-2026",
+        3: "padroes-assincronos-python",
+        5: "saindo-do-junior",
+    },
+    "noticias": {
+        32: "gmail-pode-ter-envolvimento-em-recebimento-erroneo-de-emails",
+        33: "micron-e-sk-hynix-investem-bilhoes-em-memoria-ram-mas-expansao-so-tera-efeito-em",
+        34: "neko-health-startup-de-escaneamento-corporal-de-daniel-ek-abre-escritorio-nos-eu",
+        35: "doj-investiga-andreessen-horowitz-por-suposto-conflito-de-interesses-em-cadeiras",
+        36: "cursor-lanca-plataforma-de-hospedagem-de-codigo-para-concorrer-com-o-github",
+        37: "palomar-novo-registro-de-matematica-verificada-em-lean",
+        354: "estudo-elaborado-com-ajuda-de-ia-cita-artigo-inexistente-do-site-torrentfreak",
+    },
+}
+
 EXPECTED_SOURCE_HOSTS = {
-    31: ("meanhamster.com",),
     32: ("boston.conman.org",),
     33: ("storagereview.com",),
     34: ("techcrunch.com",),
@@ -100,6 +115,11 @@ def _host_permitido(url: str, hosts: tuple[str, ...]) -> bool:
 
 
 def _validar_texto(tipo: str, registro: dict) -> None:
+    slug_esperado = EXPECTED_SLUGS[tipo].get(int(registro["id"]))
+    if registro.get("slug") != slug_esperado:
+        raise ValueError(
+            f"{tipo} {registro['id']}: slug diverge do registro auditado; recuperação cancelada."
+        )
     titulo = str(registro.get("titulo") or "").strip()
     corpo = str(registro.get("conteudo_md") or "").strip()
     resumo = str(registro.get("resumo") or "").strip()
