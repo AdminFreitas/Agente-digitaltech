@@ -932,6 +932,7 @@ def gerar_json_com_metadados(
 
                 if not isinstance(dados, dict):
                     raise ValueError("argumentos estruturados não formam um objeto JSON")
+                _validar_schema_json(dados, schema)
 
                 modelo_real = payload.get("model") or modelo
                 MODELO_POR_PROVEDOR["OpenRouter"] = modelo_real
