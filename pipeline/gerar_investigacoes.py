@@ -166,7 +166,11 @@ def gerar_e_processar_investigacao(
     artigo = revisor.revisar_artigo(artigo, briefing=briefing)
     verificacao = artigo.get("verificacao_factual", {})
     if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
-        raise RuntimeError(\n            "verificacao_factual_investigativa_reprovada:"\n            f"{verificacao.get('erro') or 'afirmacoes_sem_suporte'}:"\n            f"{verificacao.get('detalhe') or 'sem_detalhe'}"\n        )
+        raise RuntimeError(
+            "verificacao_factual_investigativa_reprovada:"
+            f"{verificacao.get('erro') or 'afirmacoes_sem_suporte'}:"
+            f"{verificacao.get('detalhe') or 'sem_detalhe'}"
+        )
 
     qualidade = exigir_qualidade_editorial(
         "artigo",
@@ -196,7 +200,11 @@ def gerar_e_processar_investigacao(
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
     verificacao_final = revisor.verificar_artigo(artigo)
     if verificacao_final.get("estado") != "ok" or not verificacao_final.get("aprovada", False):
-        raise RuntimeError(\n            "verificacao_final_investigativa_reprovada:"\n            f"{verificacao_final.get('erro') or 'afirmacoes_sem_suporte'}:"\n            f"{verificacao_final.get('detalhe') or 'sem_detalhe'}"\n        )
+        raise RuntimeError(
+            "verificacao_final_investigativa_reprovada:"
+            f"{verificacao_final.get('erro') or 'afirmacoes_sem_suporte'}:"
+            f"{verificacao_final.get('detalhe') or 'sem_detalhe'}"
+        )
 
     for campo, rotulo in (
         ("titulo", "título da investigação"),
