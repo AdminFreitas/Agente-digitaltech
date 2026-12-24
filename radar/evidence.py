@@ -319,12 +319,18 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         problemas.append("fonte_independente_extraida_ausente")
     elif total_grupos_independentes < 2:
         problemas.append("fontes_independentes_insuficientes")
-        if any(item["grupo_proprietario"] in grupos_primarios for item in independentes):
+        if (
+            any(item["grupo_proprietario"] in grupos_primarios for item in independentes)
+            or len({item["grupo_proprietario"] for item in independentes_validas}) < len(independentes_validas)
+        ):
             problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
         autores_independentes = [
             autor for item in independentes for autor in item.get("autores", set())
         ]
-        if len(set(autores_independentes)) < len(autores_independentes):
+        if (
+            len(set(autores_independentes)) < len(autores_independentes)
+            or any(item.get("autores", set()) & autores_primarios for item in independentes)
+        ):
             problemas.append("fontes_compartilham_autor")
     if fontes_invalidas:
         problemas.append("fontes_invalidas_ou_sem_extracao_adequada")
