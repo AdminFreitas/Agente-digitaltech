@@ -901,6 +901,11 @@ Solicitação:
             continue
         if nome_normalizado == "gemini" and not GEMINI_KEY:
             continue
+        # Ollama é um fallback local gratuito: não depende de chave de API,
+        # mas só entra na cadeia quando o workflow o inclui explicitamente.
+        if nome_normalizado == "ollama local" and not _provedor_em_cooldown(nome):
+            provedores_gratuitos.append((nome, funcao))
+            continue
         if nome_normalizado in {"groq", "gemini"} and not _provedor_em_cooldown(nome):
             provedores_gratuitos.append((nome, funcao))
     for nome, funcao in provedores_gratuitos:
