@@ -160,7 +160,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_fontes",
                         "problemas": fontes["problemas"],
                     })
@@ -188,7 +188,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_classificacao",
                     })
                     continue
@@ -280,7 +280,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "erro_verificacao",
                         "resultado": "bloqueado_por_verificacao",
                     })
                     continue
@@ -311,7 +311,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     )
                     repo.commit()
                     resultado["reprocessados"].append({
-                        "id": salvo, "status": "rascunho",
+                        "id": salvo, "status": "rejeitado",
                         "resultado": "bloqueado_por_qualidade_editorial",
                         "motivo": motivo,
                     })
