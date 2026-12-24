@@ -760,7 +760,7 @@ def _persistir_cooldown_provedor(
                                 (NULLIF(configuracoes.valor, '')::jsonb ->> 'cooldown_until_epoch')::double precision,
                                 0
                             ),
-                            :cooldown_until_epoch
+                            CAST(:cooldown_until_epoch AS double precision)
                         )),
                         true
                     )::text,
