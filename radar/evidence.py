@@ -106,20 +106,28 @@ def classificar_tipo_evidencia(evidencia: dict[str, Any]) -> str:
     if any(termo in texto for termo in termos_adocao):
         return "adocao_comercial_declarada"
 
+    termos_documentacao_url = (
+        "/docs", "/documentation", "/reference", "/manual", "/guide",
+        "/readme", "/api/",
+    )
+    if any(termo in url for termo in termos_documentacao_url):
+        return "documentacao_tecnica"
+
     termos_demo = (
         "demo", "demonstration", "demonstracao", "demonstração", "showcase",
-        "prototype", "prototipo", "protótipo", "playground", "example", "exemplo",
-        "video demonstration", "vídeo de demonstração", "video de demonstracao",
+        "prototype", "prototipo", "protótipo", "playground",
+        "example project", "example app", "example implementation",
+        "exemplo prático", "exemplo pratico", "exemplo de implementação",
+        "exemplo de implementacao", "video demonstration",
+        "vídeo de demonstração", "video de demonstracao",
     )
     if any(termo in texto for termo in termos_demo):
         return "demonstracao_projeto"
 
     termos_documentacao = (
-        "/docs", "/documentation", "/reference", "/manual", "/guide",
-        "/readme", "/api/", "documentation", "documentação",
-        "documentacao", "readme oficial", "api reference",
-        "technical specification", "especificação técnica",
-        "especificacao tecnica", "contributor guide",
+        "documentation", "documentação", "documentacao",
+        "readme oficial", "api reference", "technical specification",
+        "especificação técnica", "especificacao tecnica", "contributor guide",
     )
     if any(termo in texto for termo in termos_documentacao):
         return "documentacao_tecnica"
