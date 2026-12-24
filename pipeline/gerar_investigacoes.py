@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import tldextract
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -32,6 +33,7 @@ SUBCATEGORIAS = {
     "fronteiras-da-tecnologia": "Fronteiras da Tecnologia",
 }
 NIVEIS_CONFIABILIDADE = {"alta", "media", "baixa", "nao_verificada"}
+_EXTRATOR_DOMINIO = tldextract.TLDExtract(suffix_list_urls=(), include_psl_private_domains=True)
 DOMINIOS_PRIMARIOS = {
     "nist.gov", "cisa.gov", "cve.org", "mitre.org", "arxiv.org",
     "docs.python.org", "developer.mozilla.org", "github.com",
@@ -63,6 +65,19 @@ def _sessao_curta():
 def _dominio(url: str) -> str:
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return host[4:] if host.startswith("www.") else host
+
+
+def _dominio_registravel(url: str) -> str:
+    """Retorna o domínio registrável usando a Public Suffix List empacotada.
+
+    A lista é local (sem download em tempo de execução); se o sufixo não for
+    reconhecido, usa o host completo de forma conservadora.
+    """
+    host = _dominio(url)
+    partes = _EXTRATOR_DOMINIO(host)
+    if not partes.domain or not partes.suffix:
+        return host
+    return f"{partes.domain}.{partes.suffix}"
 
 
 def classificar_confiabilidade(url: str) -> dict:
@@ -127,7 +142,7 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
 
 def validar_corroboracao(fontes: list[dict]) -> dict:
     """Exige fontes independentes e combinação de fonte primária + secundária."""
-    dominios = {_dominio(item.get("url", "")) for item in fontes if item.get("url")}
+    dominios = {_dominio_registravel(item.get("url", "")) for item in fontes if item.get("url")}
     niveis = [item.get("confiabilidade", {}).get("nivel") for item in fontes]
     primarias = niveis.count("alta")
     secundarias = niveis.count("media")
