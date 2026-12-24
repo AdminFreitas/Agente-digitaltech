@@ -659,6 +659,131 @@ def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
 
 _PROVEDOR_COOLDOWNS: dict[str, float] = {}
 _ESTADO_PROVEDORES: dict[str, dict[str, Any]] = {}
+_PERSISTENCIA_COOLDOWNS_CARREGADA = False
+
+
+def _slug_provedor(nome: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(nome or "").strip().lower()).strip("_")
+
+
+def _carregar_cooldowns_persistentes() -> None:
+    """Carrega bloqueios de cota do Neon para que sobrevivam entre workflows."""
+    global _PERSISTENCIA_COOLDOWNS_CARREGADA
+    if _PERSISTENCIA_COOLDOWNS_CARREGADA:
+        return
+    _PERSISTENCIA_COOLDOWNS_CARREGADA = True
+    db = None
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        if SessionLocal is None:
+            return
+        db = SessionLocal()
+        linhas = db.execute(
+            text("SELECT chave, valor FROM configuracoes WHERE chave LIKE :prefixo"),
+            {"prefixo": "ai_provider_status_%"},
+        ).fetchall()
+        agora_epoch = time.time()
+        agora_monotonic = time.monotonic()
+        for linha in linhas:
+            chave, valor = linha[0], linha[1]
+            try:
+                dados = json.loads(valor or "{}")
+            except (TypeError, ValueError):
+                continue
+            nome = str(
+                dados.get("provider")
+                or str(chave).removeprefix("ai_provider_status_").replace("_", " ")
+            ).strip().lower()
+            ate = float(dados.get("cooldown_until_epoch") or 0)
+            restante = ate - agora_epoch
+            if not nome or restante <= 0:
+                continue
+            _PROVEDOR_COOLDOWNS[nome] = max(
+                _PROVEDOR_COOLDOWNS.get(nome, 0.0),
+                agora_monotonic + restante,
+            )
+            estado = _estado_provedor(nome)
+            estado["estado"] = dados.get("estado") or "cota_excedida"
+            estado["ultimo_erro"] = dados.get("ultimo_erro")
+            print(
+                f"[LLM] Cooldown persistente carregado | provedor={nome} | "
+                f"restante={int(restante)}s",
+                flush=True,
+            )
+    except Exception as exc:
+        print(
+            f"[LLM] Não foi possível carregar cooldowns persistentes: {type(exc).__name__}",
+            flush=True,
+        )
+    finally:
+        if db is not None:
+            db.close()
+
+
+def _persistir_cooldown_provedor(
+    nome: str, segundos: int, estado: dict[str, Any], erro: Exception
+) -> None:
+    """Persiste o cooldown no armazenamento chave/valor já existente do Neon."""
+    db = None
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        if SessionLocal is None:
+            return
+        chave = f"ai_provider_status_{_slug_provedor(nome)}"
+        cooldown_ate = int(time.time() + max(1, segundos))
+        mensagem = re.sub(
+            r"(?i)(api[_ -]?key|token|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
+            r"\1\2[REDACTED]",
+            str(erro)[:240],
+        )
+        payload = json.dumps({
+            "provider": nome,
+            "estado": estado.get("estado") or "indisponivel",
+            "ultimo_erro": mensagem,
+            "cooldown_until_epoch": cooldown_ate,
+            "atualizado_em_epoch": int(time.time()),
+        }, ensure_ascii=False)
+        db = SessionLocal()
+        db.execute(
+            text("""
+                INSERT INTO configuracoes (chave, valor, descricao)
+                VALUES (:chave, :valor, :descricao)
+                ON CONFLICT (chave) DO UPDATE SET
+                    valor = jsonb_set(
+                        COALESCE(NULLIF(configuracoes.valor, '')::jsonb, '{}'::jsonb)
+                            || CAST(:valor AS jsonb),
+                        '{cooldown_until_epoch}',
+                        to_jsonb(GREATEST(
+                            COALESCE(
+                                (NULLIF(configuracoes.valor, '')::jsonb ->> 'cooldown_until_epoch')::double precision,
+                                0
+                            ),
+                            :cooldown_until_epoch
+                        )),
+                        true
+                    )::text,
+                    atualizado_em = NOW()
+            """),
+            {
+                "chave": chave,
+                "valor": payload,
+                "descricao": "Cooldown e estado operacional do provedor de IA",
+                "cooldown_until_epoch": cooldown_ate,
+            },
+        )
+        db.commit()
+    except Exception as exc:
+        if db is not None:
+            db.rollback()
+        print(
+            f"[LLM] Não foi possível persistir cooldown de {nome}: {type(exc).__name__}",
+            flush=True,
+        )
+    finally:
+        if db is not None:
+            db.close()
 
 
 def _estado_provedor(nome: str) -> dict[str, Any]:
@@ -694,6 +819,7 @@ def _registrar_sucesso_provedor(nome: str) -> None:
 
 def obter_estado_provedores() -> dict[str, dict[str, Any]]:
     """Retorna métricas locais do workflow, sem estimar tokens ou custo."""
+    _carregar_cooldowns_persistentes()
     agora = time.monotonic()
     return {
         nome: {
@@ -707,6 +833,7 @@ def obter_estado_provedores() -> dict[str, dict[str, Any]]:
 
 
 def _provedor_em_cooldown(nome: str) -> bool:
+    _carregar_cooldowns_persistentes()
     return time.monotonic() < _PROVEDOR_COOLDOWNS.get(nome.strip().lower(), 0.0)
 
 
@@ -787,6 +914,7 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         segundos = 60 * 60
     if segundos:
         _PROVEDOR_COOLDOWNS[nome_normalizado] = time.monotonic() + segundos
+        _persistir_cooldown_provedor(nome_normalizado, segundos, estado, erro)
         print(f"[LLM] Provedor {nome} em cooldown por {segundos}s após falha de cota/serviço.")
 
 
