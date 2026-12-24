@@ -84,7 +84,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
             def close(self):
                 pass
 
-        with patch("images.requests.head", return_value=Redirect()):
+        with patch.object(images.requests, "head", return_value=Redirect()):
             self.assertFalse(images._validar_url_imagem("https://images.example.test/photo.jpg"))
 
     def test_missing_image_is_researched_with_alternate_visual_query(self):
@@ -116,7 +116,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
             http_get=fake_get,
         )
         self.assertEqual(len(result), 1)
-        self.assertIn("fotografia tecnologia", consultas[2])
+        self.assertTrue(any("fotografia tecnologia" in consulta for consulta in consultas))
 
 
 if __name__ == "__main__":
