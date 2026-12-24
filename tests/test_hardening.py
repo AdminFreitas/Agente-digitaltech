@@ -248,10 +248,10 @@ class HardeningTests(unittest.TestCase):
         )
         self.assertFalse(_erro_transitorio(erro))
 
-    def test_other_transient_429_remains_retryable(self):
+    def test_any_429_is_not_retried_by_the_same_provider(self):
         from services.llm_service import _erro_transitorio
 
-        self.assertTrue(_erro_transitorio(RuntimeError("HTTP 429: rate limit")))
+        self.assertFalse(_erro_transitorio(RuntimeError("HTTP 429: rate limit")))
 
     def test_openrouter_upstream_429_skips_same_model_retry(self):
         from services.llm_service import _erro_transitorio
