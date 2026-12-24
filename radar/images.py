@@ -210,6 +210,8 @@ def _buscar_imagem_commons(
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
                 "imagem_largura": str(largura),
                 "imagem_altura": str(altura),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
             }
     return None
 
@@ -332,6 +334,8 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
                 "imagem_licenca": "Pexels License",
                 "imagem_licenca_url": "https://www.pexels.com/license/",
                 "imagem_largura": str(width), "imagem_altura": str(height),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
             }
     return None
 
@@ -480,6 +484,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
                 "imagem_largura": str(largura),
                 "imagem_altura": str(altura),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
             }
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
