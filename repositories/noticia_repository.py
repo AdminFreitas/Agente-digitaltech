@@ -197,18 +197,17 @@ class NoticiaRepository:
         chamar `criar()` se quiser evitar essa exceção e tratar a
         duplicidade de forma mais amigável.
 
-        Se `imagem_url` for informado (deve ser a og:image extraída da
-        matéria original, nunca uma foto genérica de banco de imagens),
-        a imagem também é gravada como principal na tabela `imagens` e
-        os metadados de atribuição são preenchidos em `noticias`,
-        dentro da MESMA transação da criação da notícia. Se
-        `imagem_url` não for informado, o comportamento é idêntico ao
-        de antes — nenhuma linha em `imagens`, colunas `imagem_*` de
-        `noticias` ficam NULL.
+        Quando `imagem_url` é informado, a imagem é gravada como principal
+        na tabela `imagens` e seus metadados são preenchidos em `noticias`,
+        dentro da MESMA transação. O pipeline editorial exige uma capa antes
+        de persistir a notícia; a transição para publicado também exige URL
+        HTTPS, texto alternativo, origem e vínculo com a imagem principal
+        consultada pelo portal.
 
         Se qualquer etapa falhar (INSERT da notícia, INSERT da imagem
         ou UPDATE dos metadados), a transação inteira é desfeita — não
-        fica notícia sem imagem nem imagem "órfã".
+        fica notícia sem imagem nem imagem "órfã". Rascunhos manuais ainda
+        podem existir sem capa, mas nunca podem ser publicados assim.
         """
         if imagem_url:
             self._exigir_metadados_imagem(imagem_url, imagem_alt, imagem_fonte)
