@@ -66,7 +66,7 @@ def _corresponde_ao_item(
     # Nome de ferramenta pouco conhecido pode não aparecer no catálogo de imagens.
     # Para pesquisa de canal lateral de GPU, exige ao menos dois sinais técnicos
     # coincidentes; uma foto genérica de placa de vídeo não é suficiente.
-    if len(tokens) == 1 and {"gpu", "side-channel", "attack", "exploit"}.issubset(contexto):
+    if len(tokens) == 1 and {"gpu", "side-channel"}.issubset(contexto) and {"attack", "exploit"}.intersection(contexto):
         sinais_gpu = {"gpu", "side-channel", "attack", "browser", "exploit"}
         correspondencias_gpu = sinais_gpu.intersection(encontrados)
         if len(correspondencias_gpu) >= 2:
