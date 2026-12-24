@@ -82,6 +82,34 @@ def _mesclar_evidencias(anteriores: list[dict], novas: list[dict]) -> list[dict]
     return resultado
 
 
+
+def _pesquisar_fontes_com_retry(
+    tema: str,
+    evidencias_iniciais: list[dict],
+    max_tentativas: int = 3,
+) -> tuple[list[dict], dict[str, Any], list[str], int]:
+    """Repete pesquisa e extração quando a evidência não cumpre o mínimo editorial."""
+    evidencias = list(evidencias_iniciais or [])
+    fontes = avaliar_fontes_independentes(evidencias)
+    erros = []
+    tentativas = 0
+    while not fontes["aprovada"] and tentativas < max(1, int(max_tentativas)):
+        tentativas += 1
+        try:
+            adicionais, erros_tentativa = _descobrir_e_extrair_fontes(
+                tema, max_fontes=6
+            )
+            erros.extend(erros_tentativa or [])
+            evidencias = _mesclar_evidencias(evidencias, adicionais)
+            fontes = avaliar_fontes_independentes(evidencias)
+        except Exception as exc:
+            erros.append(f"tentativa_{tentativas}:{type(exc).__name__}")
+        if not fontes["aprovada"] and tentativas < max_tentativas:
+            time.sleep(min(2 ** tentativas, 8))
+    return evidencias, fontes, erros[:12], tentativas
+
+
+
 def _atualizar_registro(repo: RadarRepository, registro: dict[str, Any], *,
                      agora: datetime, evidencias: list[dict], verificacao: dict,
                      classificacao: str | None = None, titulo: str | None = None,
@@ -150,31 +178,16 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         })
 
                 novas = _extrair_evidencias(sinais)
-                evidencias = _mesclar_evidencias(registro.get("evidencias") or [], novas)
-                fontes = avaliar_fontes_independentes(evidencias)
-                erros_pesquisa = []
-                tentativas_pesquisa = 0
-
-                # Pesquisa novamente o tema quando as evidências registradas não bastam.
-                while not fontes["aprovada"] and tentativas_pesquisa < 3:
-                    tentativas_pesquisa += 1
-                    try:
-                        adicionais, erros_tentativa = _descobrir_e_extrair_fontes(
-                            str(registro.get("topic") or registro.get("title") or ""),
-                            max_fontes=6,
-                        )
-                        erros_pesquisa.extend(erros_tentativa or [])
-                        novas = _mesclar_evidencias(novas, adicionais)
-                        evidencias = _mesclar_evidencias(
-                            registro.get("evidencias") or [], novas
-                        )
-                        fontes = avaliar_fontes_independentes(evidencias)
-                    except Exception as exc:
-                        erros_pesquisa.append(
-                            f"tentativa_{tentativas_pesquisa}:{type(exc).__name__}"
-                        )
-                    if not fontes["aprovada"] and tentativas_pesquisa < 3:
-                        time.sleep(min(2 ** tentativas_pesquisa, 8))
+                evidencias_iniciais = _mesclar_evidencias(
+                    registro.get("evidencias") or [], novas
+                )
+                evidencias, fontes, erros_pesquisa, tentativas_pesquisa = (
+                    _pesquisar_fontes_com_retry(
+                        str(registro.get("topic") or registro.get("title") or ""),
+                        evidencias_iniciais,
+                        max_tentativas=3,
+                    )
+                )
 
                 if not fontes["aprovada"]:
                     verificacao = {
