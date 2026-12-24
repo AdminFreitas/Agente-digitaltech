@@ -1055,9 +1055,21 @@ def gerar_json_com_metadados(
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
                 if exc.response.status_code in {401, 429}:
-                    quota_openrouter_esgotada = True
                     _registrar_falha_provedor("OpenRouter", exc)
-                    print("[LLM] OpenRouter indisponível por autenticação/limite; interrompendo tentativas em outros modelos.")
+                    detalhe_limite = str(exc.response.text or "").lower()
+                    if exc.response.status_code == 401 or any(token in detalhe_limite for token in (
+                        "free-models-per-day", "daily quota", "quota exceeded",
+                        "quota_exceeded", "insufficient_quota", "per-day",
+                    )):
+                        quota_openrouter_esgotada = True
+                        print("[LLM] Cota/autorização do OpenRouter indisponível; interrompendo modelos do mesmo provedor.")
+                        break
+                    if "temporarily rate-limited upstream" in detalhe_limite:
+                        _aguardar_retry(tentativa, exc)
+                        print(f"[LLM] Modelo {modelo} limitado upstream; tentando o próximo modelo gratuito.")
+                        break
+                    quota_openrouter_esgotada = True
+                    print("[LLM] Limite do OpenRouter atingido; interrompendo modelos do mesmo provedor.")
                     break
             except Exception as exc:
                 erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
