@@ -2,14 +2,14 @@
 -- Executar primeiro em branch Neon de desenvolvimento, nunca automaticamente em produção.
 BEGIN;
 
-DO $ BEGIN
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_site_read')
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
     RAISE EXCEPTION 'Crie dt_site_read e dt_agent_rw antes da migration 008.';
   END IF;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
   IF pg_get_serial_sequence('public.leads', 'id') IS NOT NULL THEN
     PERFORM setval(pg_get_serial_sequence('public.leads', 'id')::regclass,
       GREATEST(COALESCE((SELECT MAX(id) FROM public.leads), 0) + 1, 1), false);
