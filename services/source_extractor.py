@@ -312,23 +312,25 @@ def _normalizar_licenca_cc(valor: str) -> str | None:
     return None
 
 
-def _metadados_licenca_autor(html: str, url_final: str) -> tuple[str | None, str | None, str | None]:
+def _metadados_licenca_autor(
+    html: str, url_final: str, imagem_url: str
+) -> tuple[str | None, str | None, str | None]:
+    """Aceita licença somente quando vinculada explicitamente à imagem."""
     candidatos_licenca = []
-    autor = None
+    autor_imagem = None
     for bruto in re.findall(r"<meta\b[^>]*>", html, re.IGNORECASE):
         attrs = _atributos_tag_html(bruto)
-        nome = (attrs.get("name") or attrs.get("property") or "").lower()
-        if nome in {"license", "dcterms.license", "dc.rights", "article:license"}:
+        nome = (attrs.get("property") or attrs.get("name") or "").lower()
+        if nome in {
+            "og:image:license", "image:license", "image_license",
+            "twitter:image:license",
+        }:
             candidatos_licenca.append(attrs.get("content") or "")
-        if nome in {"author", "article:author", "parsely-author"} and attrs.get("content"):
-            autor = autor or attrs["content"]
-    for bruto in re.findall(r"<link\b[^>]*>", html, re.IGNORECASE):
-        attrs = _atributos_tag_html(bruto)
-        rels = set((attrs.get("rel") or "").lower().split())
-        if "license" in rels and attrs.get("href"):
-            candidatos_licenca.append(urljoin(url_final, attrs["href"]))
+        if nome in {"og:image:author", "image:author", "twitter:image:creator"}:
+            autor_imagem = autor_imagem or attrs.get("content")
+
     for bruto in re.findall(
-        r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>",
+        r"<script\b[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script\s*>",
         html, re.IGNORECASE | re.DOTALL,
     ):
         try:
@@ -337,26 +339,38 @@ def _metadados_licenca_autor(html: str, url_final: str) -> tuple[str | None, str
             continue
 
         def percorrer(valor):
-            nonlocal autor
+            nonlocal autor_imagem
             if isinstance(valor, dict):
-                licenca = valor.get("license")
-                if isinstance(licenca, str):
-                    candidatos_licenca.append(licenca)
-                elif isinstance(licenca, dict):
-                    candidatos_licenca.append(
-                        licenca.get("url") or licenca.get("@id") or licenca.get("name") or ""
+                tipos = valor.get("@type") or []
+                tipos = [tipos] if isinstance(tipos, str) else tipos
+                eh_imagem = any(str(tipo).casefold() == "imageobject" for tipo in tipos)
+                if eh_imagem:
+                    referencia = (
+                        valor.get("contentUrl") or valor.get("url")
+                        or valor.get("@id") or ""
                     )
-                autor_valor = valor.get("author")
-                if isinstance(autor_valor, str):
-                    autor = autor or autor_valor
-                elif isinstance(autor_valor, dict):
-                    autor = autor or autor_valor.get("name")
-                elif isinstance(autor_valor, list):
-                    nomes = [
-                        item.get("name") if isinstance(item, dict) else item
-                        for item in autor_valor
-                    ]
-                    autor = autor or ", ".join(str(item) for item in nomes if item)
+                    referencia = urljoin(url_final, str(referencia).strip())
+                    if referencia == imagem_url:
+                        licenca = valor.get("license")
+                        if isinstance(licenca, str):
+                            candidatos_licenca.append(licenca)
+                        elif isinstance(licenca, dict):
+                            candidatos_licenca.append(
+                                licenca.get("url") or licenca.get("@id") or ""
+                            )
+                        autor = valor.get("author") or valor.get("creator")
+                        if isinstance(autor, str):
+                            autor_imagem = autor_imagem or autor
+                        elif isinstance(autor, dict):
+                            autor_imagem = autor_imagem or autor.get("name")
+                        elif isinstance(autor, list):
+                            nomes = [
+                                item.get("name") if isinstance(item, dict) else item
+                                for item in autor
+                            ]
+                            autor_imagem = autor_imagem or ", ".join(
+                                str(item) for item in nomes if item
+                            )
                 for filho in valor.values():
                     percorrer(filho)
             elif isinstance(valor, list):
@@ -378,9 +392,8 @@ def _metadados_licenca_autor(html: str, url_final: str) -> tuple[str | None, str
             continue
         licenca = _normalizar_licenca_cc(url_licenca)
         if licenca:
-            return licenca, url_licenca, str(autor).strip() if autor else None
-    return None, None, str(autor).strip() if autor else None
-
+            return licenca, url_licenca, str(autor_imagem).strip() if autor_imagem else None
+    return None, None, str(autor_imagem).strip() if autor_imagem else None
 
 def extrair_og_image_segura(url: str) -> dict:
     """Extrai og:image e seus metadados; licença ausente nunca é presumida."""
@@ -400,7 +413,7 @@ def extrair_og_image_segura(url: str) -> dict:
             return {}
         imagem_url = urljoin(url_final, imagem_url.strip())
         _validar_url_publica(imagem_url)
-        licenca, licenca_url, autor = _metadados_licenca_autor(html, url_final)
+        licenca, licenca_url, autor = _metadados_licenca_autor(html, url_final, imagem_url)
         largura = metadados.get("og:image:width") or metadados.get("twitter:image:width")
         altura = metadados.get("og:image:height") or metadados.get("twitter:image:height")
         return {
