@@ -487,7 +487,7 @@ class RadarImagesTests(unittest.TestCase):
             "width": 1200,
             "height": 800,
         }
-        with patch.object(images, "_consultar_openverse", return_value=[candidato]), patch.object(
+        with patch.object(images, "_consultar_openverse", return_value={"results": [candidato]}), patch.object(
             images, "_buscar_imagem_commons", return_value=None
         ), patch.object(images, "_buscar_imagem_pexels", return_value=None):
             with self.assertRaises(images.RadarImageError) as contexto:
