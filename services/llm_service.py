@@ -35,6 +35,7 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 # ── Configuracoes Ollama ───────────────────────────────────────────────────
 OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("OLLAMA_MAX_OUTPUT_TOKENS", "1600")), 2048))
 
 # ── Modelos por provedor ───────────────────────────────────────────────────
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
