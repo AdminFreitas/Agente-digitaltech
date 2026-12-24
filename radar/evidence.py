@@ -264,39 +264,87 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
                 "papeis": {papel},
                 "grupo_proprietario": grupos.get(dominio, dominio),
                 "source_type": evidencia.get("source_type"),
+                "autores": {autor} if autor else set(),
             }
         else:
             atual["papeis"].add(papel)
+            if autor:
+                atual["autores"].add(autor)
 
     primarias = [item for item in por_dominio.values() if "primaria" in item["papeis"]]
     independentes = [item for item in por_dominio.values() if "independente" in item["papeis"]]
-    pares = [
-        (primaria, independente)
-        for primaria in primarias
-        for independente in independentes
-        if primaria["dominio"] != independente["dominio"]
-        and primaria["grupo_proprietario"] != independente["grupo_proprietario"]
-        and independente["dominio"] not in _DOMINIOS_NAO_INDEPENDENTES
+    grupos_primarios = {item["grupo_proprietario"] for item in primarias}
+    autores_primarios = {
+        autor for item in primarias for autor in item.get("autores", set())
+    }
+    independentes_validas = [
+        item for item in independentes
+        if item["grupo_proprietario"] not in grupos_primarios
+        and item["dominio"] not in _DOMINIOS_NAO_INDEPENDENTES
+        and not (item.get("autores", set()) & autores_primarios)
     ]
-    aprovada = bool(pares)
+
+    # Fontes da mesma organização ou do mesmo autor pertencem ao mesmo grupo
+    # e não podem ser contadas como confirmações independentes separadas.
+    pais: dict[str, str] = {}
+
+    def encontrar(chave: str) -> str:
+        pais.setdefault(chave, chave)
+        if pais[chave] != chave:
+            pais[chave] = encontrar(pais[chave])
+        return pais[chave]
+
+    def unir(a: str, b: str) -> None:
+        raiz_a, raiz_b = encontrar(a), encontrar(b)
+        if raiz_a != raiz_b:
+            pais[raiz_b] = raiz_a
+
+    for item in independentes_validas:
+        chave_dominio = f"dominio:{item['dominio']}"
+        unir(chave_dominio, f"grupo:{item['grupo_proprietario']}")
+        for autor in item.get("autores", set()):
+            unir(chave_dominio, f"autor:{autor}")
+
+    grupos_independentes = {
+        encontrar(f"dominio:{item['dominio']}")
+        for item in independentes_validas
+    }
+    total_grupos_independentes = len(grupos_independentes)
+    aprovada = bool(primarias) and total_grupos_independentes >= 2
+
     problemas = []
     if not primarias:
         problemas.append("fonte_primaria_extraida_ausente")
     if not independentes:
         problemas.append("fonte_independente_extraida_ausente")
-    if primarias and independentes and not pares:
-        problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
+    elif total_grupos_independentes < 2:
+        problemas.append("fontes_independentes_insuficientes")
+        if (
+            any(item["grupo_proprietario"] in grupos_primarios for item in independentes)
+            or len({item["grupo_proprietario"] for item in independentes_validas}) < len(independentes_validas)
+        ):
+            problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
+        autores_independentes = [
+            autor for item in independentes for autor in item.get("autores", set())
+        ]
+        if (
+            len(set(autores_independentes)) < len(autores_independentes)
+            or any(item.get("autores", set()) & autores_primarios for item in independentes)
+        ):
+            problemas.append("fontes_compartilham_autor")
     if fontes_invalidas:
         problemas.append("fontes_invalidas_ou_sem_extracao_adequada")
     return {
         "aprovada": aprovada,
         "fontes_primarias": [item["url"] for item in primarias],
         "fontes_independentes": [item["url"] for item in independentes],
+        "fontes_independentes_validas": [item["url"] for item in independentes_validas],
+        "total_grupos_independentes": total_grupos_independentes,
         "dominios": sorted(por_dominio),
         "total_dominios": len(por_dominio),
         "fontes_invalidas": fontes_invalidas,
         "problemas": problemas,
-        "limitacao": "dominios_distintos_nao_comprovam_proprietarios_distintos_sem_mapeamento_de_grupo",
+        "limitacao": "exige_uma_fonte_primaria_e_dois_grupos_independentes_por_organizacao_e_autoria",
     }
 
 
