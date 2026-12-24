@@ -113,7 +113,7 @@ class ArtigoPublicationImageGuardTests(unittest.TestCase):
 
     def test_atualizar_bloqueia_transicao_para_publicado_sem_capa(self):
         db = MagicMock()
-        db.execute.return_value.fetchone.return_value = (None,)
+        db.execute.return_value.fetchone.return_value = ("rascunho", None)
         repo = ArtigoRepository(db)
         with self.assertRaisesRegex(ValueError, "sem capa válida"):
             repo.atualizar(123, {"status": "publicado"})
