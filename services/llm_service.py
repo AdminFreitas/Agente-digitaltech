@@ -844,11 +844,11 @@ def gerar_json_com_metadados(
     schema: dict,
     tentativas_por_modelo: int = 2,
 ) -> dict:
-    """Gera argumentos JSON por tool calling usando exclusivamente endpoints gratuitos do OpenRouter.
+    """Gera JSON validado por schema; usa OpenRouter gratuito e fallback Groq/Gemini.
 
-    O endpoint gratuito Nemotron 3.5 Lightning aceita tools/tool_choice, mas não
-    response_format. Por isso a saída estruturada é obtida como chamada de função
-    e validada novamente pelo consumidor; não se relaxam os campos obrigatórios.
+    O tool calling do OpenRouter é priorizado quando disponível. Em erro, cota
+    esgotada ou ausência de chave, provedores gratuitos de texto podem responder
+    com JSON estrito, validado localmente contra o mesmo schema.
     """
     modelos = []
     for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
