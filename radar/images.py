@@ -215,11 +215,11 @@ def _buscar_imagem_commons(
 
 
 
-def _openverse_headers() -> dict[str, str]:
-    """Usa OAuth2 opcional; sem credenciais mantém acesso anônimo."""
+def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
+    """Usa OAuth2 opcional; sem credenciais ou após rejeição usa acesso anônimo."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-    if not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET):
+    if not usar_oauth or not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET):
         return headers
     if _OPENVERSE_TOKEN and time.time() < _OPENVERSE_TOKEN_EXPIRES_AT - 60:
         headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
@@ -343,12 +343,14 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
     if time.monotonic() < _OPENVERSE_COOLDOWN_UNTIL:
         raise RuntimeError(f"openverse_em_cooldown:{_OPENVERSE_COOLDOWN_REASON}")
-    for tentativa in range(1, 3):
-        headers = _openverse_headers()
+    usar_oauth = True
+    for tentativa in range(1, 4):
+        headers = _openverse_headers(usar_oauth=usar_oauth)
         try:
             response = http_get(
                 OPENVERSE_API,
-                params={"q": termo, "page_size": 40, "mature": "false"},
+                # 20 é compatível com a paginação anônima documentada pelo Openverse.
+                params={"q": termo, "page_size": 20, "mature": "false"},
                 headers=headers,
                 timeout=TIMEOUT,
             )
@@ -360,10 +362,13 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
         except Exception as exc:
             resposta = getattr(exc, "response", None)
             status = getattr(resposta, "status_code", None)
-            if status == 401 and headers.get("Authorization") and tentativa == 1:
+            if status == 401 and headers.get("Authorization") and usar_oauth:
+                # Não repetir indefinidamente credenciais inválidas: tenta uma vez
+                # sem bearer. O Openverse documenta acesso anônimo como suportado.
                 _OPENVERSE_TOKEN = None
                 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
-                print("[Radar Images] Token Openverse rejeitado; renovando OAuth2 uma vez.", flush=True)
+                usar_oauth = False
+                print("[Radar Images] Openverse rejeitou o bearer; repetindo uma vez sem autenticação.", flush=True)
                 continue
             retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
             transitorio = status == 429 or (status is not None and 500 <= status <= 599)
@@ -379,7 +384,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 continue
             if status in {401, 403}:
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 3600
-                _OPENVERSE_COOLDOWN_REASON = f"http_{status}"
+                _OPENVERSE_COOLDOWN_REASON = f"http_{status}_anonymous_or_authorization"
             elif status == 429:
                 try:
                     espera_cooldown = max(1, int(float(retry_after))) if retry_after else 60
@@ -403,7 +408,19 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         raise RadarImageError("item_visual_sem_identificacao")
 
     validar_url = (http_get is requests.get) if validar_url is None else bool(validar_url)
-    consultas = list(dict.fromkeys([consulta, nome]))
+    # Preserva o contexto editorial e cria consultas visuais específicas por assunto.
+    contexto = _normalizar_texto(consulta)
+    if any(t in contexto for t in ("interface", "software", "dashboard", "aplicativo", "app", "api", "sdk")):
+        alternativas = [consulta, f"{nome} interface screenshot", f"{nome} software screen", nome]
+    elif any(t in contexto for t in ("chip", "hardware", "dispositivo", "smartphone", "celular", "computador", "laptop", "camera", "sensor")):
+        alternativas = [consulta, f"{nome} product front view", f"{nome} hardware device", nome]
+    elif any(t in contexto for t in ("arquitetura", "architecture", "infraestrutura", "rede", "network", "protocolo", "protocol")):
+        alternativas = [consulta, f"{nome} architecture diagram", f"{nome} technical diagram", nome]
+    elif any(t in contexto for t in ("robo", "robot", "robotica", "robotics", "automacao", "automation")):
+        alternativas = [consulta, f"{nome} robot in operation", f"{nome} robotics", nome]
+    else:
+        alternativas = [consulta, f"{nome} official technical image", nome]
+    consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
 
