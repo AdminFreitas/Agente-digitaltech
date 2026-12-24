@@ -165,5 +165,99 @@ class PipelineNeonIntegrationTests(unittest.TestCase):
                 db.commit()
 
 
+
+    def test_publicacao_imediata_chama_publicador_apos_validacoes(self):
+        if SessionLocal is None:
+            self.fail("SessionLocal não foi configurada para o Neon de desenvolvimento")
+
+        identificador = uuid4().hex[:12]
+        tema = (
+            "Homologação de gestão de segredos e rotação de credenciais "
+            f"em serviços internos {identificador}"
+        )
+        slug = f"homologacao-publicacao-investigacao-{identificador}"
+        artigo = _artigo_fixture(slug)
+        artigo["titulo"] = f"Homologação técnica de gestão de segredos {identificador}"
+        briefing = {
+            "estado_pesquisa": "ok",
+            "problemas": [],
+            "evidencias": [
+                {
+                    "url": "https://www.nist.gov/example-secrets-guidance",
+                    "titulo": "Orientação técnica NIST sobre gestão de credenciais",
+                    "site_fonte": "NIST",
+                    "fonte_extraida": True,
+                    "conteudo_fonte": "Documento institucional de referência sobre gestão de credenciais e rotação de segredos.",
+                },
+                {
+                    "url": "https://www.reuters.com/example-secrets-report",
+                    "titulo": "Reportagem independente sobre segurança de credenciais",
+                    "site_fonte": "Reuters",
+                    "fonte_extraida": True,
+                    "conteudo_fonte": "Reportagem contextual sobre incidentes e proteção de credenciais digitais.",
+                },
+            ],
+        }
+
+        def revisar(valor, briefing=None):
+            valor["verificacao_factual"] = {"estado": "ok", "aprovada": True}
+            return valor
+
+        capa = {
+            "imagem_url": f"https://digitaltech.digital/homologacao/{identificador}.webp",
+            "imagem_alt": "Imagem temporária de homologação de publicação",
+            "imagem_autor": "DigitalTech QA",
+            "imagem_link": "https://digitaltech.digital/",
+            "imagem_fonte": "fixture_homologacao",
+            "imagem_query": "homologacao_publicacao",
+        }
+
+        try:
+            with (
+                patch.object(pipeline.pesquisador, "pesquisar_tema", return_value=briefing),
+                patch.object(pipeline.editor, "gerar_artigo_base", return_value=artigo),
+                patch.object(pipeline.revisor, "revisar_artigo", side_effect=revisar),
+                patch.object(pipeline.revisor, "verificar_artigo", return_value={"estado": "ok", "aprovada": True}),
+                patch.object(pipeline.seo, "otimizar_seo", side_effect=lambda valor, imagem=None: valor),
+                patch.object(pipeline, "criar_capa_artigo", return_value=capa),
+                patch.object(
+                    pipeline.publisher,
+                    "publicar",
+                    return_value={
+                        "id": 999,
+                        "status": "publicado",
+                        "github_url": "https://github.com/AdminFreitas/DigitalTech/test",
+                        "blog_url": "https://digitaltech.digital/investigacao-digital/test",
+                    },
+                ) as publicar,
+            ):
+                resultado = pipeline.gerar_e_processar_investigacao(
+                    tema=tema,
+                    subcategoria_slug="laboratorio-hacker",
+                    publicar_imediatamente=True,
+                )
+
+            self.assertEqual(resultado["status"], "publicado")
+            self.assertIsNotNone(resultado["publicacao"])
+            publicar.assert_called_once()
+        finally:
+            # O publicador é simulado: o registro permanece rascunho no Neon e
+            # somente o registro temporário criado por este teste é removido.
+            with SessionLocal() as db:
+                db.execute(
+                    text("""
+                        DELETE FROM artigos
+                        WHERE slug = :slug
+                          AND status = 'rascunho'
+                          AND titulo = :titulo
+                    """),
+                    {
+                        "slug": slug,
+                        "titulo": artigo["titulo"],
+                    },
+                )
+                db.commit()
+
+
 if __name__ == "__main__":
     unittest.main()
