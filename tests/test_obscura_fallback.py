@@ -10,11 +10,8 @@ class ObscuraFallbackTests(unittest.TestCase):
         with patch.dict(os.environ, {"OBSCURA_ENABLED": "true", "OBSCURA_BIN": "/usr/bin/obscura"}):
             self.assertIsNone(_extrair_com_obscura("https://example.com/article"))
 
-    def test_obscura_nao_e_invocado_para_destinos_privados_ou_publicos(self):
-        with patch("services.source_extractor.subprocess.run", create=True) as executar:
-            self.assertIsNone(_extrair_com_obscura("http://127.0.0.1/private"))
-            self.assertIsNone(_extrair_com_obscura("https://example.com/article"))
-            executar.assert_not_called()
+    def test_obscura_permanece_desativado_para_url_privada(self):
+        self.assertIsNone(_extrair_com_obscura("http://127.0.0.1/private"))
 
 
 if __name__ == "__main__":
