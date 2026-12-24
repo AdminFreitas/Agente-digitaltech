@@ -482,8 +482,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     campos_essenciais_ausentes = not all((
         briefing.pergunta_principal,
         briefing.angulo,
-        briefing.pontos_chave,
-    ))
+    )) or len(briefing.pontos_chave) < 3
     if any(erro.startswith("servico_llm_indisponivel") for erro in erros):
         briefing.estado_pesquisa = "erro_servico"
     elif campos_essenciais_ausentes:
@@ -821,6 +820,8 @@ def _validar_e_fallback_briefing(b: BriefingEvergreen) -> BriefingEvergreen:
         problemas.append("angulo ausente")
     if not b.pontos_chave:
         problemas.append("pontos_chave ausentes")
+    elif len(b.pontos_chave) < 3:
+        problemas.append("pontos_chave insuficientes: mínimo de três itens")
 
     # Entidades mínimas
     if not b.entidades:
