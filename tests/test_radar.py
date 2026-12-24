@@ -82,6 +82,7 @@ def sinais_com_independencia():
         sinal(150, external_id="1", source_url="https://github.com/acme/tool"),
         sinal(250, external_id="2", source_url="https://github.com/acme/tool-two"),
         sinal(12, source_type="rss", external_id="rss-1", source_url="https://independent.example.org/acme-tool"),
+        sinal(18, source_type="rss", external_id="rss-2", source_url="https://security-review.example.net/acme-tool"),
     ]
 
 
@@ -227,6 +228,20 @@ class RadarTests(unittest.TestCase):
             metrics={},
             raw={"source_role": "independent"},
         )
+        signal_c = RadarSignal(
+            topic="developer tools",
+            title="Acme Tool security review",
+            summary="A second independent technical analysis",
+            source_type="rss",
+            source_name="Security Review",
+            source_url="https://security-review.example.net/acme-tool",
+            external_id="rss-3",
+            observed_at=signal_a.observed_at,
+            period_start=signal_a.period_start,
+            period_end=signal_a.period_end,
+            metrics={},
+            raw={"source_role": "independent"},
+        )
         generated = {
             "titulo": "Sinal emergente em ferramentas de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
@@ -235,7 +250,7 @@ class RadarTests(unittest.TestCase):
             "categoria": "Radar Tech",
             "classificacao": "sinal_emergente",
             "justificativa_editorial": "Duas fontes independentes, sem histórico comparável.",
-            "fontes": ["https://github.com/acme/tool", "https://independent.example.org/acme-tool"],
+            "fontes": ["https://github.com/acme/tool", "https://independent.example.org/acme-tool", "https://security-review.example.net/acme-tool"],
             "periodo_analisado": {},
             "indicadores": {},
             "limitacoes": ["sem histórico comparável"],
@@ -243,6 +258,7 @@ class RadarTests(unittest.TestCase):
         evidencias = [
             {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Evidence one with enough extracted technical detail to validate the source independently."},
             {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Evidence two with enough independent editorial context to validate the source thoroughly."},
+            {"url": "https://security-review.example.net/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Evidence three with a separate security analysis and independent editorial context."},
         ]
         revisado = {
             "titulo": generated["titulo"],
@@ -263,7 +279,7 @@ class RadarTests(unittest.TestCase):
             }]),
             patch("pipeline.gerar_radar.revisor.revisar_artigo", return_value=revisado),
         ):
-            result = executar_radar(repository=repo, collector=FakeCollector([signal_a, signal_b]))
+            result = executar_radar(repository=repo, collector=FakeCollector([signal_a, signal_b, signal_c]))
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
@@ -299,6 +315,7 @@ class RadarTests(unittest.TestCase):
             "evidencias": [
                 {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
                 {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+                {"url": "https://security-review.example.net/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Segunda confirmação independente com análise técnica e contexto editorial próprios."},
             ],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
@@ -388,6 +405,14 @@ class RadarTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Publicação técnica independente que descreve o projeto e contextualiza a informação apresentada.",
+            },
+            {
+                "url": "https://security-review.example.net/acme-tool",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda publicação técnica independente com análise própria do projeto.",
+
             },
         ]
         prompts = []
