@@ -199,5 +199,18 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
         self.assertEqual(images._segundos_retry_http("500ms", 1), 1)
 
 
+    def test_openverse_message_only_401_is_classified_and_cooled_down(self):
+        images._OPENVERSE_COOLDOWN_UNTIL = 0.0
+        images._OPENVERSE_COOLDOWN_REASON = ""
+        with patch.object(images, "_openverse_headers", return_value={"Accept": "application/json"}):
+            with self.assertRaisesRegex(RuntimeError, "401 Unauthorized"):
+                images._consultar_openverse(
+                    "tema técnico",
+                    lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("401 Unauthorized")),
+                )
+        self.assertEqual(images._OPENVERSE_COOLDOWN_REASON, "http_401_anônimo")
+        self.assertGreater(images._OPENVERSE_COOLDOWN_UNTIL, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
