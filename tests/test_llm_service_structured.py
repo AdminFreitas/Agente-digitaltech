@@ -80,6 +80,8 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
     def test_usa_groq_quando_openrouter_nao_tem_chave(self):
         esperado = {"pergunta_principal": "Como validar uma fonte primária?"}
         with patch.object(llm_service, "OPENROUTER_KEY", None), patch.object(
+            llm_service, "GROQ_API_KEY", "test-groq-key"
+        ), patch.object(
             llm_service, "PROVEDORES", [("Groq", lambda _: json.dumps(esperado))]
         ), patch("httpx.post") as post:
             resultado = llm_service.gerar_json_com_metadados(
@@ -104,6 +106,8 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
         erro = httpx.HTTPStatusError("HTTP 429", request=request, response=response)
 
         with patch("httpx.post", side_effect=erro), patch.object(
+            llm_service, "GROQ_API_KEY", "test-groq-key"
+        ), patch.object(
             llm_service, "PROVEDORES", [("Groq", lambda _: json.dumps(esperado))]
         ):
             resultado = llm_service.gerar_json_com_metadados(
@@ -119,6 +123,8 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
 
     def test_rejeita_json_do_fallback_que_nao_respeita_schema(self):
         with patch.object(llm_service, "OPENROUTER_KEY", None), patch.object(
+            llm_service, "GEMINI_API_KEY", "test-gemini-key"
+        ), patch.object(
             llm_service, "PROVEDORES", [("Gemini", lambda _: '{"campo_extra":"x"}')]
         ):
             with self.assertRaisesRegex(RuntimeError, "pergunta_principal"):
