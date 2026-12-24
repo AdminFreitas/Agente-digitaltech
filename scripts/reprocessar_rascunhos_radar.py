@@ -244,6 +244,8 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 artigo["briefing"] = {"evidencias": novas, "estado_pesquisa": "ok"}
                 revisado = revisor.revisar_artigo(artigo, briefing=artigo["briefing"])
                 verificacao = revisado.get("verificacao_factual") or {}
+                artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
+                artigo["resumo"] = revisado.get("resumo") or artigo.get("resumo", "")
                 corpo = (
                     revisado.get("conteudo_markdown")
                     or artigo.get("conteudo_markdown")
