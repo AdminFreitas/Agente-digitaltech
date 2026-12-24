@@ -40,6 +40,68 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             self.assertFalse(llm_service._provedor_em_cooldown("Groq"))
         llm_service._PROVEDOR_COOLDOWNS.clear()
 
+    def test_any_groq_429_is_cooled_down_even_when_tpm_detail_is_truncated(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=100):
+            llm_service._registrar_falha_provedor(
+                "Groq", RuntimeError("HTTP 429: Limit 8000, Used 4777, Req")
+            )
+            self.assertTrue(llm_service._provedor_em_cooldown("Groq"))
+            self.assertFalse(llm_service._erro_transitorio(
+                RuntimeError("HTTP 429: Limit 8000, Used 4777, Req")
+            ))
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_openrouter_daily_free_quota_sets_long_cooldown_from_response_body(self):
+        class Response:
+            status_code = 429
+            text = '{"error":{"message":"Rate limit exceeded: free-models-per-day"}}'
+            headers = {}
+
+        class ApiError(Exception):
+            response = Response()
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=200):
+            llm_service._registrar_falha_provedor("OpenRouter", ApiError("HTTP 429"))
+            self.assertEqual(
+                llm_service._PROVEDOR_COOLDOWNS["openrouter"],
+                200 + 24 * 60 * 60,
+            )
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_gemini_retry_delay_is_respected_in_provider_cooldown(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=300):
+            llm_service._registrar_falha_provedor(
+                "Gemini",
+                RuntimeError('HTTP 429 RESOURCE_EXHAUSTED {"retryDelay":"37061s"}'),
+            )
+            self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["gemini"], 300 + 37061)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_text_generation_moves_to_next_provider_after_groq_429(self):
+        from unittest.mock import Mock
+
+        groq = Mock(side_effect=RuntimeError("HTTP 429: Limit 8000, Used 4777, Req"))
+        gemini = Mock(return_value="resposta válida")
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service, "PROVEDORES", [("Groq", groq), ("Gemini", gemini)]):
+            resultado = llm_service.gerar_texto("prompt", tentativas_por_provedor=2)
+        self.assertEqual(resultado, "resposta válida")
+        self.assertEqual(groq.call_count, 1)
+        self.assertEqual(gemini.call_count, 1)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_retry_after_header_text_is_respected(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=500):
+            llm_service._registrar_falha_provedor(
+                "Groq", RuntimeError("HTTP 429: Rate limit. Retry-After: 23")
+            )
+            self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["groq"], 523)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
 
 if __name__ == "__main__":
     unittest.main()
