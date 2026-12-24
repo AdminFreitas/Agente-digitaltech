@@ -417,6 +417,20 @@ class RadarImagesTests(unittest.TestCase):
         self.assertTrue(relevante)
         self.assertFalse(generica)
 
+        consultas = []
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+            consultas.append(termo) or {"results": []}
+        )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
+            "radar.images._buscar_imagem_pexels", return_value=None
+        ):
+            with self.assertRaises(RadarImageError):
+                buscar_imagem_item(
+                    "GPUScope",
+                    "GPUScope GPU side-channel attack exploit",
+                    validar_url=False,
+                )
+        self.assertIn("GPU side-channel attack visualization", consultas)
+
     def test_framework_and_tool_queries_include_logo_and_documentation_variants(self):
         chamadas = []
         with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
