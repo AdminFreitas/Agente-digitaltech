@@ -411,5 +411,37 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         ollama.assert_called_once()
 
 
+    def test_malformed_article_output_moves_to_next_provider_without_retry(self):
+        from unittest.mock import Mock
+
+        groq = Mock(return_value="resposta sem título nem corpo")
+        ollama = Mock(return_value=(
+            "TITULO: Artigo de teste\n"
+            "RESUMO: Resumo factual.\n"
+            "TEMPO_LEITURA: 3 min\n"
+            "===CORPO===\n"
+            "Conteúdo técnico validado para o teste."
+        ))
+        with patch.object(
+            llm_service, "PROVEDORES", [("Groq", groq), ("Ollama local", ollama)]
+        ), patch.object(llm_service, "GROQ_KEY", "test-key"), patch.object(
+            llm_service, "GEMINI_KEY", ""
+        ), patch.object(
+            llm_service, "_registrar_sucesso_provedor"
+        ) as sucesso, patch.object(
+            llm_service, "_registrar_falha_provedor"
+        ) as falha:
+            artigo = llm_service.gerar_artigo(
+                "Tema de teste", "Tecnologia", tentativas_por_provedor=2
+            )
+
+        self.assertEqual(artigo["titulo"], "Artigo de teste")
+        self.assertEqual(artigo["provedor"], "Ollama local")
+        groq.assert_called_once()
+        ollama.assert_called_once()
+        falha.assert_called_once()
+        sucesso.assert_called_once_with("Ollama local")
+
+
 if __name__ == "__main__":
     unittest.main()
