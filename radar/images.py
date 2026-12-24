@@ -414,10 +414,32 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     validar_url = (http_get is requests.get) if validar_url is None else bool(validar_url)
     # Preserva o contexto editorial e cria consultas visuais específicas por assunto.
     contexto = _normalizar_texto(consulta)
-    if any(t in contexto for t in ("interface", "software", "dashboard", "aplicativo", "app", "api", "sdk")):
-        alternativas = [consulta, f"{nome} interface screenshot", f"{nome} software screen", nome]
-    elif any(t in contexto for t in ("chip", "hardware", "dispositivo", "smartphone", "celular", "computador", "laptop", "camera", "sensor")):
-        alternativas = [consulta, f"{nome} product front view", f"{nome} hardware device", nome]
+    if any(t in contexto for t in (
+        "interface", "software", "dashboard", "aplicativo", "app", "api", "sdk",
+        "framework", "biblioteca", "library", "package", "pacote", "cli",
+        "ferramenta", "tool", "linguagem", "language", "logo", "logotipo",
+    )):
+        alternativas = [
+            consulta, f"{nome} logo", f"{nome} documentation screenshot",
+            f"{nome} software interface", nome,
+        ]
+    elif any(t in contexto for t in (
+        "chip", "hardware", "dispositivo", "smartphone", "celular", "computador",
+        "laptop", "camera", "sensor", "development board", "microcontroller",
+        "microcontrolador", "esp32",
+    )):
+        alternativas = [
+            consulta, f"{nome} development board", f"{nome} product front view",
+            f"{nome} hardware device", nome,
+        ]
+    elif any(t in contexto for t in (
+        "cybersecurity", "security", "ciberseguranca", "vulnerabilidade",
+        "exploit", "malware", "attack", "ataque", "side-channel",
+    )):
+        alternativas = [
+            consulta, f"{nome} security research diagram",
+            f"{nome} cybersecurity visualization", f"{nome} technical diagram", nome,
+        ]
     elif any(t in contexto for t in ("arquitetura", "architecture", "infraestrutura", "rede", "network", "protocolo", "protocol")):
         alternativas = [consulta, f"{nome} architecture diagram", f"{nome} technical diagram", nome]
     elif any(t in contexto for t in ("robo", "robot", "robotica", "robotics", "automacao", "automation")):
