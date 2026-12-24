@@ -8,6 +8,8 @@ on:
       - main
     paths:
       - "agents/pesquisador.py"
+      - "agents/revisor.py"
+      - "pipeline/gerar_investigacoes.py"
       - "services/llm_service.py"
       - ".github/workflows/gerar-investigacao-digital.yml"
   schedule:
