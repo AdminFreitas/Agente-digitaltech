@@ -7,6 +7,7 @@ Mudancas nesta versao:
 """
 
 import os
+import json
 import re
 import unicodedata
 import time
@@ -694,6 +695,140 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
                 break
 
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
+
+
+def gerar_json_com_metadados(
+    prompt: str,
+    nome_funcao: str,
+    descricao_funcao: str,
+    schema: dict,
+    tentativas_por_modelo: int = 2,
+) -> dict:
+    """Gera argumentos JSON por tool calling usando exclusivamente endpoints gratuitos do OpenRouter.
+
+    O endpoint gratuito Nemotron 3.5 Lightning aceita tools/tool_choice, mas não
+    response_format. Por isso a saída estruturada é obtida como chamada de função
+    e validada novamente pelo consumidor; não se relaxam os campos obrigatórios.
+    """
+    if not OPENROUTER_KEY:
+        raise RuntimeError("OPENROUTER_API_KEY nao configurada")
+
+    modelos = []
+    for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
+        modelo = str(modelo or "").strip()
+        if not modelo or modelo in modelos:
+            continue
+        # Proteção explícita: esta função nunca usa endpoint pago.
+        if not (modelo.endswith(":free") or modelo == "openrouter/free"):
+            print(f"[LLM] Modelo estruturado ignorado por não ser gratuito: {modelo}")
+            continue
+        modelos.append(modelo)
+
+    if not modelos:
+        raise RuntimeError("Nenhum endpoint gratuito do OpenRouter configurado para briefing estruturado.")
+
+    import httpx
+
+    base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
+    erros = []
+    inicio_total = time.monotonic()
+    ferramentas = [{
+        "type": "function",
+        "function": {
+            "name": nome_funcao,
+            "description": descricao_funcao,
+            "parameters": schema,
+        },
+    }]
+
+    for modelo in modelos:
+        prompt_atual = prompt
+        for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
+            try:
+                resposta = httpx.post(
+                    f"{base_url}/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {OPENROUTER_KEY}",
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": os.getenv("OPENROUTER_SITE_URL", "https://digitaltech.digital"),
+                        "X-Title": os.getenv("OPENROUTER_APP_NAME", "DigitalTech Agent"),
+                    },
+                    json={
+                        "model": modelo,
+                        "messages": [{"role": "user", "content": prompt_atual}],
+                        "tools": ferramentas,
+                        "tool_choice": {
+                            "type": "function",
+                            "function": {"name": nome_funcao},
+                        },
+                        "provider": {"require_parameters": True},
+                        "temperature": 0.1,
+                        "max_tokens": OPENROUTER_MAX_TOKENS,
+                        "reasoning": {"effort": "none", "exclude": True},
+                    },
+                    timeout=120,
+                )
+                resposta.raise_for_status()
+                payload = resposta.json()
+                escolhas = payload.get("choices") or []
+                mensagem = (escolhas[0] or {}).get("message") or {}
+                chamadas = mensagem.get("tool_calls") or []
+                chamada = next(
+                    (
+                        item for item in chamadas
+                        if ((item.get("function") or {}).get("name") == nome_funcao)
+                    ),
+                    None,
+                )
+                if not chamada:
+                    raise ValueError("modelo não retornou a chamada estruturada obrigatória")
+
+                argumentos = (chamada.get("function") or {}).get("arguments")
+                if isinstance(argumentos, str):
+                    dados = json.loads(argumentos)
+                elif isinstance(argumentos, dict):
+                    dados = argumentos
+                else:
+                    raise ValueError("argumentos da ferramenta ausentes ou em formato inválido")
+
+                if not isinstance(dados, dict):
+                    raise ValueError("argumentos estruturados não formam um objeto JSON")
+
+                modelo_real = payload.get("model") or modelo
+                MODELO_POR_PROVEDOR["OpenRouter"] = modelo_real
+                tempo_ms = int((time.monotonic() - inicio_total) * 1000)
+                print(f"[LLM] OpenRouter tool calling validado com {modelo_real}")
+                return {
+                    "dados": dados,
+                    "provedor": "OpenRouter",
+                    "modelo": modelo_real,
+                    "tempo_ms": tempo_ms,
+                }
+
+            except httpx.HTTPStatusError as exc:
+                detalhe = f"HTTP {exc.response.status_code}: {exc.response.text[:240]}"
+                erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
+                print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
+                if exc.response.status_code == 401:
+                    raise RuntimeError("Autenticação OpenRouter recusada.") from exc
+                if exc.response.status_code == 429:
+                    break
+            except Exception as exc:
+                erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
+                print(f"[LLM] Briefing estruturado {modelo} falhou: {type(exc).__name__}")
+                if tentativa < max(1, int(tentativas_por_modelo)):
+                    prompt_atual = (
+                        prompt
+                        + "\n\nA tentativa anterior não gerou uma chamada de ferramenta válida. "
+                        + f"Faça obrigatoriamente uma chamada à função {nome_funcao}, "
+                        + "preenchendo todos os campos do schema. Não responda com texto, "
+                        + "Markdown ou bloco de código."
+                    )
+
+    raise RuntimeError(
+        "Nenhum modelo gratuito conseguiu retornar briefing estruturado válido: "
+        + " | ".join(erros)
+    )
 
 
 def gerar_texto_com_metadados(
