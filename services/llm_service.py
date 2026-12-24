@@ -801,9 +801,9 @@ Solicitação:
     provedores_gratuitos = []
     for nome, funcao in PROVEDORES:
         nome_normalizado = nome.strip().lower()
-        if nome_normalizado == "groq" and not GROQ_API_KEY:
+        if nome_normalizado == "groq" and not GROQ_KEY:
             continue
-        if nome_normalizado == "gemini" and not GEMINI_API_KEY:
+        if nome_normalizado == "gemini" and not GEMINI_KEY:
             continue
         if nome_normalizado in {"groq", "gemini"}:
             provedores_gratuitos.append((nome, funcao))
