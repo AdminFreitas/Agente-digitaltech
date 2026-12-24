@@ -109,18 +109,48 @@ def dominio_registravel(url: str) -> str:
     return ".".join(partes[-2:]) if len(partes) >= 2 else host
 
 
+_GRUPOS_PROPRIETARIOS_PADRAO = {
+    "github.com": "github",
+    "github.blog": "github",
+    "google.com": "google",
+    "projectzero.google": "google",
+    "blog.google": "google",
+    "googleblog.com": "google",
+    "microsoft.com": "microsoft",
+    "amazon.com": "amazon",
+    "cloudflare.com": "cloudflare",
+    "nestjs.com": "nestjs",
+    "qdrant.tech": "qdrant",
+    "qdrant.io": "qdrant",
+    "elementary.io": "elementary",
+    "thoughtworks.com": "thoughtworks",
+    "anmolkabra.com": "anmolkabra",
+    "wired.com": "conde-nast",
+    "arstechnica.com": "conde-nast",
+    "theverge.com": "vox-media",
+    "vox.com": "vox-media",
+    "techcrunch.com": "yahoo",
+    "yahoo.com": "yahoo",
+    "tomshardware.com": "future",
+    "techradar.com": "future",
+}
+
+
 def _mapa_grupos_proprietarios() -> dict[str, str]:
-    """Permite agrupar domínios sabidamente controlados pela mesma organização."""
+    """Agrupa domínios conhecidos e permite complementação por configuração."""
+    resultado = {
+        dominio_registravel(f"https://{dominio}"): grupo
+        for dominio, grupo in _GRUPOS_PROPRIETARIOS_PADRAO.items()
+    }
     bruto = os.getenv("RADAR_SOURCE_OWNER_GROUPS", "").strip()
     if not bruto:
-        return {}
+        return resultado
     try:
         dados = json.loads(bruto)
     except json.JSONDecodeError as exc:
         raise ValueError("radar_source_owner_groups_json_invalido") from exc
     if not isinstance(dados, dict):
         raise ValueError("radar_source_owner_groups_formato_invalido")
-    resultado = {}
     for dominio, grupo in dados.items():
         chave = dominio_registravel(f"https://{dominio}")
         valor = str(grupo or "").strip().casefold()

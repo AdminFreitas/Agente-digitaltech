@@ -62,6 +62,15 @@ def _corresponde_ao_item(
     """Exige o nome do item e, quando indicado, contexto visual compatível."""
     if not tokens:
         return False, 0
+    contexto = _tokens(consulta_contexto)
+    # Nome de ferramenta pouco conhecido pode não aparecer no catálogo de imagens.
+    # Para pesquisa de canal lateral de GPU, exige ao menos dois sinais técnicos
+    # coincidentes; uma foto genérica de placa de vídeo não é suficiente.
+    if len(tokens) == 1 and {"gpu", "side", "channel"}.issubset(contexto) and {"attack", "exploit"}.intersection(contexto):
+        sinais_gpu = {"gpu", "side", "channel", "attack", "browser", "exploit"}
+        correspondencias_gpu = sinais_gpu.intersection(encontrados)
+        if len(correspondencias_gpu) >= 2:
+            return True, len(correspondencias_gpu)
     identificadores = {token for token in tokens if any(char.isdigit() for char in token)}
     if not identificadores.issubset(encontrados):
         return False, 0
@@ -69,7 +78,6 @@ def _corresponde_ao_item(
     cobertura = len(tokens.intersection(encontrados))
     if cobertura < minimo:
         return False, cobertura
-    contexto = _tokens(consulta_contexto)
     termos_contextuais = contexto & {
         "software", "interface", "app", "application", "dashboard",
         "editor", "design", "graphic", "screenshot", "screen", "ui",
@@ -431,6 +439,12 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         alternativas = [
             consulta, f"{nome} development board", f"{nome} product front view",
             f"{nome} hardware device", nome,
+        ]
+    elif "gpu" in contexto and any(t in contexto for t in ("side-channel", "attack", "exploit")):
+        alternativas = [
+            consulta, f"{nome} GPU side-channel diagram",
+            "GPU side-channel attack visualization",
+            "browser GPU side-channel attack diagram", nome,
         ]
     elif any(t in contexto for t in (
         "cybersecurity", "security", "ciberseguranca", "vulnerabilidade",

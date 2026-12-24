@@ -36,6 +36,7 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 OLLAMA_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("OLLAMA_MAX_OUTPUT_TOKENS", "1600")), 2048))
+OLLAMA_TIMEOUT_SECONDS = max(30, min(int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "240")), 300))
 
 # ── Modelos por provedor ───────────────────────────────────────────────────
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -328,18 +329,18 @@ def _tentar_ollama(prompt: str) -> str:
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
         "options": {
-            "num_predict": 4000,      # <-- AUMENTADO: evita corte do artigo
+            "num_predict": OLLAMA_MAX_OUTPUT_TOKENS,
             "temperature": 0.7,
             "num_ctx": 8192,          # <-- AUMENTADO: mais espaco de contexto
         },
         "keep_alive": "10m",
     }
-    print(f"[Ollama] Enviando (timeout=400s, model={OLLAMA_MODEL})...")
+    print(f"[Ollama] Enviando (timeout={OLLAMA_TIMEOUT_SECONDS}s, model={OLLAMA_MODEL})...")
     inicio = time.monotonic()
     resp = httpx.post(
         f"{OLLAMA_URL}/api/chat",
         json=payload,
-        timeout=400,
+        timeout=OLLAMA_TIMEOUT_SECONDS,
     )
     resp.raise_for_status()
     tempo = time.monotonic() - inicio

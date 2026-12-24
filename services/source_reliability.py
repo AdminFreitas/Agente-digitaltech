@@ -19,11 +19,17 @@ DOMINIOS_PRIMARIOS = {
     "blog.google", "googleprojectzero.blogspot.com", "letsencrypt.org",
     "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",
     "owasp.github.io", "certificate.transparency.dev",
+    "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io",
 }
 DOMINIOS_SECUNDARIOS = {
     "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
     "theverge.com", "techcrunch.com", "wired.com", "nature.com",
-    "science.org", "theregister.com",
+    "science.org", "theregister.com", "thoughtworks.com",
+    "projectzero.google", "anmolkabra.com", "tomshardware.com",
+    "bleepingcomputer.com", "securityweek.com", "darkreading.com",
+    "krebsonsecurity.com", "therecord.media", "infosecurity-magazine.com",
+    "helpnetsecurity.com", "scmagazine.com", "thehackernews.com",
+    "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
 }
 DOMINIOS_BAIXA_CONFIABILIDADE = {
     "reddit.com", "medium.com", "substack.com", "x.com",

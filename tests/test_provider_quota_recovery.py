@@ -17,6 +17,24 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             llm_service.GEMINI_MAX_OUTPUT_TOKENS,
         )
 
+    @patch("httpx.post")
+    def test_ollama_uses_configured_output_token_budget(self, post):
+        from unittest.mock import Mock
+
+        response = Mock()
+        response.json.return_value = {"message": {"content": "resposta"}}
+        post.return_value = response
+        self.assertEqual(llm_service._tentar_ollama("prompt"), "resposta")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(
+            payload["options"]["num_predict"],
+            llm_service.OLLAMA_MAX_OUTPUT_TOKENS,
+        )
+        self.assertEqual(
+            post.call_args.kwargs["timeout"],
+            llm_service.OLLAMA_TIMEOUT_SECONDS,
+        )
+
     def test_structured_json_fallback_includes_local_ollama(self):
         from unittest.mock import Mock
 
