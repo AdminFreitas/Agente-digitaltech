@@ -112,6 +112,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
                             "title": "Phone Alpha smartphone",
                             "alt": "Phone Alpha smartphone device",
                             "license": "by",
+                            "license_url": "https://creativecommons.org/licenses/by/4.0/",
                             "width": 1200,
                             "height": 800,
                         }]}
