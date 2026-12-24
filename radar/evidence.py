@@ -73,6 +73,87 @@ def compactar_evidencias_para_prompt(
         compactadas.append(item)
     return compactadas
 
+
+def classificar_tipo_evidencia(evidencia: dict[str, Any]) -> str:
+    """Distingue documentação, demonstração, adoção declarada e crescimento comprovado."""
+    if not isinstance(evidencia, dict):
+        return "evidencia_contextual"
+    url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "").casefold()
+    titulo = str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold()
+    conteudo = str(evidencia.get("conteudo_fonte") or "").casefold()
+    texto = f"{url} {titulo} {conteudo}"
+    termos_crescimento = (
+        "growth", "grew", "increase", "increased", "surge", "jump",
+        "crescimento", "cresceu", "aumento", "aumentou", "subiu",
+        "year-over-year", "month-over-month", "ano a ano", "mes a mes",
+        "mês a mês", "em relação ao ano anterior",
+    )
+    tem_valores_comparaveis = bool(re.search(
+        r"(?:\\b\\d+(?:[.,]\\d+)?\\s*%|\\b(?:de|from)\\s+\\d[\\d.,]*\\s+(?:para|to)\\s+\\d[\\d.,]*|\\b\\d[\\d.,]*\\s+(?:para|to)\\s+\\d[\\d.,]*)",
+        texto,
+    ))
+    if any(termo in texto for termo in termos_crescimento) and tem_valores_comparaveis:
+        return "indicador_crescimento"
+
+    termos_adocao = (
+        "case study", "customer story", "customer case", "clientes", "cliente",
+        "customers", "customer deployment", "production deployment",
+        "in production", "em produção", "em producao", "implantado em produção",
+        "implantado em producao", "caso de sucesso", "adotado por", "usado por",
+        "enterprise customer", "contrato comercial", "receita recorrente",
+        "revenue", "commercial adoption", "adoção comercial", "adocao comercial",
+    )
+    if any(termo in texto for termo in termos_adocao):
+        return "adocao_comercial_declarada"
+
+    termos_demo = (
+        "demo", "demonstration", "demonstracao", "demonstração", "showcase",
+        "prototype", "prototipo", "protótipo", "playground", "example", "exemplo",
+        "video demonstration", "vídeo de demonstração", "video de demonstracao",
+    )
+    if any(termo in texto for termo in termos_demo):
+        return "demonstracao_projeto"
+
+    termos_documentacao = (
+        "/docs", "/documentation", "/reference", "/manual", "/guide",
+        "/readme", "/api/", "documentation", "documentação",
+        "documentacao", "readme oficial", "api reference",
+        "technical specification", "especificação técnica",
+        "especificacao tecnica", "contributor guide",
+    )
+    if any(termo in texto for termo in termos_documentacao):
+        return "documentacao_tecnica"
+
+    metricas = evidencia.get("metrics") or {}
+    if isinstance(metricas, dict) and any(
+        chave in metricas for chave in (
+            "stars", "forks", "downloads", "installs", "users",
+            "comments", "points", "views",
+        )
+    ):
+        return "indicador_de_atividade"
+
+    papel = str(evidencia.get("source_role") or evidencia.get("papel_fonte") or "").casefold()
+    if papel in {"independent", "independente", "fonte_independente"}:
+        return "cobertura_independente"
+    return "evidencia_contextual"
+
+
+def enriquecer_classificacao_evidencias(
+    evidencias: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Anexa a classificação do tipo de evidência sem alterar o conteúdo original."""
+    resultado = []
+    for evidencia in evidencias or []:
+        if not isinstance(evidencia, dict):
+            continue
+        item = dict(evidencia)
+        if item.get("tipo") != "imagem_item_visual":
+            item["evidence_kind"] = classificar_tipo_evidencia(item)
+        resultado.append(item)
+    return resultado
+
+
 # Plataformas de discussão, redes sociais e distribuidores de comunicados não
 # contam como confirmação editorial independente por si só.
 _DOMINIOS_NAO_INDEPENDENTES = {
