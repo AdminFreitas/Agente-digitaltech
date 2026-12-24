@@ -308,7 +308,12 @@ def _publicar_lote_github(artes: list[tuple[dict, bytes]]) -> None:
                         raise
                     antigo = None
                 if antigo:
-                    tree_entries.append({"path": caminho_antigo, "sha": None})
+                    tree_entries.append({
+                        "path": caminho_antigo,
+                        "mode": "100644",
+                        "type": "blob",
+                        "sha": None,
+                    })
                     print(
                         f"[Recuperação] Removendo capa anterior classificada incorretamente: "
                         f"{caminho_antigo}.",
