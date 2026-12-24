@@ -12,7 +12,11 @@ from datetime import datetime, timezone
 
 from config.database import SessionLocal
 from agents import editor, pesquisador, publisher, revisor, seo
-from services.source_reliability import classificar_confiabilidade, dominio_registravel
+from services.source_reliability import (
+    classificar_confiabilidade,
+    dominio as _dominio,
+    dominio_registravel as _dominio_registravel,
+)
 from editorial.quality_gate import (
     anexar_fontes_consultadas,
     exigir_qualidade_editorial,
