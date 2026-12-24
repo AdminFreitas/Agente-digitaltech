@@ -912,6 +912,12 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         "http 401", "http 403", "unauthorized", "invalid api key", "permission denied",
     )):
         segundos = 60 * 60
+    elif any(token in mensagem for token in (
+        "http 500", "http 502", "http 503", "http 504",
+        "timeout", "timed out", "temporarily unavailable",
+        "connection reset", "connection refused", "server disconnected",
+    )):
+        segundos = 5 * 60
     if segundos:
         _PROVEDOR_COOLDOWNS[nome_normalizado] = time.monotonic() + segundos
         _persistir_cooldown_provedor(nome_normalizado, segundos, estado, erro)
