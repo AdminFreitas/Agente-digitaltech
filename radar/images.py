@@ -715,7 +715,7 @@ def buscar_imagem_item(
     nome: str, consulta: str, http_get=requests.get,
     validar_url: bool | None = None,
     diagnosticos: list[dict[str, Any]] | None = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
@@ -927,7 +927,7 @@ def buscar_imagens_radar(
     http_get=requests.get,
     validar_url: bool | None = None,
     evidencias_fontes: list[dict[str, Any]] | None = None,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Exige uma imagem correspondente e mantém auditoria das alternativas avaliadas."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
         raise RadarImageError("lista_de_itens_visuais_invalida")
