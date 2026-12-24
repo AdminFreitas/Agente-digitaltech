@@ -496,7 +496,13 @@ def _buscar_imagem_pexels(
             })
             print(f"[Radar Images] Pexels indisponível | tipo={type(exc).__name__}", flush=True)
             continue
-        for photo in (payload.get("photos") or []) if isinstance(payload, dict) else []:
+        photos = (payload.get("photos") or []) if isinstance(payload, dict) else []
+        if not photos:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Pexels", "consulta": termo,
+                "resultado": "sem_resultados", "motivo": "nenhuma_foto_compativel",
+            })
+        for photo in photos:
             if not isinstance(photo, dict):
                 continue
             alt = str(photo.get("alt") or "").strip()
