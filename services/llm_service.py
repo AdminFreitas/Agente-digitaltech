@@ -1306,6 +1306,7 @@ def gerar_json_com_metadados(
                     _aguardar_retry(tentativa, exc)
                     continue
                 # Saída inválida não é repetida no mesmo modelo: segue para outro modelo/provedor.
+                break
 
     return _gerar_json_com_provedores_gratuitos(
         prompt=prompt,
