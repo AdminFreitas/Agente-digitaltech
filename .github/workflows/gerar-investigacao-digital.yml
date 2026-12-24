@@ -1,8 +1,8 @@
 name: Gerar Investigação Digital
 
 on:
-  # Após integrar a correção do briefing, executa uma validação real do modelo
-  # gratuito e do pipeline de publicação. Os quality gates continuam obrigatórios.
+  # Gatilho pós-integração: valida modelo gratuito, persistência e publicação real.
+  # Os quality gates de fontes, revisão factual e capa continuam obrigatórios.
   push:
     branches:
       - main
