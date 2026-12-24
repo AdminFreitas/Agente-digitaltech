@@ -27,10 +27,10 @@ class RadarImagesTests(unittest.TestCase):
                     ]}
             return Response()
 
-        result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra product photo", fake_get)
+        result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra smartphone product photo", fake_get)
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
         self.assertEqual(result["nome"], "Samsung Galaxy S26 Ultra")
-        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra product photo")
+        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra smartphone product photo")
         self.assertEqual(result["imagem_url"], "https://img.example/phone.jpg")
         self.assertEqual(result["imagem_largura"], "1200")
         self.assertEqual(result["imagem_altura"], "800")
@@ -65,7 +65,7 @@ class RadarImagesTests(unittest.TestCase):
             return Response()
 
         items = [
-            {"nome": "Phone Alpha", "consulta": "Phone Alpha product photo"},
+            {"nome": "Phone Alpha", "consulta": "Phone Alpha smartphone product photo"},
             {"nome": "Phone Beta", "consulta": "Phone Beta product photo"},
             {"nome": "Phone Gamma", "consulta": "Phone Gamma product photo"},
             {"nome": "Phone Delta", "consulta": "Phone Delta product photo"},
@@ -250,7 +250,7 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
 
-        self.assertEqual(len(chamadas), 4)
+        self.assertEqual(len(chamadas), 7)
         for _, kwargs in chamadas:
             self.assertIn(
                 "digitaltech.digital/contato",

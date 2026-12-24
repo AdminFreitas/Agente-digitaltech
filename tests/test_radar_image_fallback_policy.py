@@ -120,7 +120,7 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
             return Response()
 
         result = images.buscar_imagens_radar(
-            [{"nome": "Phone Alpha", "consulta": "Phone Alpha product photo"}],
+            [{"nome": "Phone Alpha", "consulta": "Phone Alpha smartphone product photo"}],
             http_get=fake_get,
         )
         self.assertEqual(len(result), 1)
