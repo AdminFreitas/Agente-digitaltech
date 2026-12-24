@@ -1,10 +1,12 @@
 import base64
+import json
 import unittest
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from agents import revisor
-from pipeline.gerar_radar import _extrair_evidencia_github, executar_radar
+from pipeline.gerar_radar import _extrair_evidencia_github, _gerar_atualizacao, executar_radar
 from radar.images import RadarImageError
 from radar.models import RadarSignal
 from radar.analysis import avaliar_tendencia
@@ -89,6 +91,35 @@ def historico_comparavel():
     ]
 
 class RadarTests(unittest.TestCase):
+    def test_generator_limits_radar_update_to_one_primary_visual(self):
+        resposta = {
+            "titulo": "Nova ferramenta baseada em NestJS",
+            "resumo": "Atualização técnica com fonte primária e contexto.",
+            "corpo_markdown": "A ferramenta usa NestJS e Python para automação.",
+            "itens_visuais": [
+                {"nome": "NestJS", "consulta": "NestJS logo"},
+                {"nome": "Python", "consulta": "Python logo"},
+            ],
+        }
+        avaliacao = SimpleNamespace(
+            classification="sinal_emergente",
+            rationale="Há evidência técnica suficiente.",
+            limitations=[],
+            dimensions={},
+        )
+        agora = datetime.now(timezone.utc)
+        sinais = [SimpleNamespace(period_start=agora, period_end=agora)]
+
+        with patch(
+            "pipeline.gerar_radar.gerar_texto_com_metadados",
+            return_value={"texto": json.dumps(resposta), "provedor": "gemini"},
+        ):
+            artigo = _gerar_atualizacao("NestJS AI", sinais, avaliacao, [])
+
+        self.assertEqual(len(artigo["itens_visuais"]), 1)
+        self.assertEqual(artigo["itens_visuais"][0]["nome"], "NestJS")
+        self.assertEqual(artigo["aviso_visual"], "itens_visuais_excedentes_ignorados")
+
     def test_github_primary_source_uses_official_api_and_readme(self):
         readme_text = (
             "# Acme Project\n\n"
