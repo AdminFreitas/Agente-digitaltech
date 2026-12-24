@@ -432,7 +432,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
                     "extraídas. Não invente fontes, URLs, números ou fatos."
                 ),
                 schema=_BRIEFING_TOOL_SCHEMA,
-                tentativas_por_modelo=2,
+                tentativas_por_modelo=1,
             )
             briefing = _briefing_de_dados_estruturados(
                 resultado_llm.get("dados", {}),
