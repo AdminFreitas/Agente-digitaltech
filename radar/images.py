@@ -588,7 +588,7 @@ def _buscar_imagem_pexels(
                 "imagem_licenca_url": "https://www.pexels.com/license/",
                 "imagem_largura": str(width), "imagem_altura": str(height),
                 "imagem_validacao_status": "aprovada",
-                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
+                "imagem_validacao_motivo": "correspondencia_semantica; origem_verificada; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
             }
     return None
 
