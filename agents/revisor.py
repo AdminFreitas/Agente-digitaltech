@@ -16,7 +16,56 @@ services.llm_service.gerar_texto().
 import json
 import re
 
-from services.llm_service import gerar_texto
+from services.llm_service import (
+    OPENROUTER_KEY,
+    gerar_json_com_metadados,
+    gerar_texto,
+)
+
+_SCHEMA_VERIFICACAO_FACTUAL = {
+    "type": "object",
+    "properties": {
+        "afirmacoes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "texto": {"type": "string", "minLength": 1},
+                    "suportada": {"type": "boolean"},
+                    "fonte": {"type": "string"},
+                    "motivo": {"type": "string"},
+                },
+                "required": ["texto", "suportada", "fonte", "motivo"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["afirmacoes"],
+    "additionalProperties": False,
+}
+
+
+def _gerar_resposta_verificacao(prompt: str) -> str:
+    """Prefere tool calling com schema; mantém fallback textual estritamente validado."""
+    if OPENROUTER_KEY:
+        resultado = gerar_json_com_metadados(
+            prompt=prompt,
+            nome_funcao="verificar_afirmacoes_factuais",
+            descricao_funcao=(
+                "Avalia afirmações factuais do artigo somente contra as evidências fornecidas. "
+                "Cada afirmação deve apontar para uma URL exata ou ser marcada como não suportada."
+            ),
+            schema=_SCHEMA_VERIFICACAO_FACTUAL,
+            tentativas_por_modelo=2,
+        )
+        dados = resultado.get("dados") if isinstance(resultado, dict) else None
+        if not isinstance(dados, dict):
+            raise ValueError("resposta_estruturada_sem_objeto")
+        return json.dumps(dados, ensure_ascii=False)
+    # Ambiente sem chave (ex.: testes locais): o parser abaixo continua obrigatório.
+    return gerar_texto(prompt)
+
 
 
 def verificar_artigo(artigo: dict) -> dict:
@@ -33,7 +82,7 @@ def verificar_artigo(artigo: dict) -> dict:
     ultimo_erro = None
     for tentativa in range(2):
         try:
-            resposta = gerar_texto(prompt).strip()
+            resposta = _gerar_resposta_verificacao(prompt).strip()
         except Exception as exc:
             return _erro_verificacao("servico_verificacao_indisponivel", str(exc))
 
