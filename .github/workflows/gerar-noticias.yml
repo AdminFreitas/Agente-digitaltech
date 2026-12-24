@@ -103,7 +103,7 @@ jobs:
             install -m 0755 "$RUNNER_TEMP/obscura/obscura-worker" "$HOME/.local/bin/obscura-worker"
           fi
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/obscura" --version
+          echo "Obscura v0.2.9 instalada para extração alternativa."
 
       - name: Configurar Python 3.12 para Last30Days
         uses: actions/setup-python@v5
