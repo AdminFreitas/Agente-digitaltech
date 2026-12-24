@@ -9,6 +9,8 @@ on:
       - "scripts/reprocessar_rascunhos_radar.py"
       - "pipeline/gerar_radar.py"
       - "services/source_extractor.py"
+      - "services/source_reliability.py"
+      - "radar/evidence.py"
       - "radar/images.py"
   workflow_dispatch:
     inputs:
