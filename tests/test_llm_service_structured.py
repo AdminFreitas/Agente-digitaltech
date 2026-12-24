@@ -80,7 +80,7 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
     def test_usa_groq_quando_openrouter_nao_tem_chave(self):
         esperado = {"pergunta_principal": "Como validar uma fonte primária?"}
         with patch.object(llm_service, "OPENROUTER_KEY", None), patch.object(
-            llm_service, "GROQ_API_KEY", "test-groq-key"
+            llm_service, "GROQ_KEY", "test-groq-key"
         ), patch.object(
             llm_service, "PROVEDORES", [("Groq", lambda _: json.dumps(esperado))]
         ), patch("httpx.post") as post:
@@ -123,7 +123,7 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
 
     def test_rejeita_json_do_fallback_que_nao_respeita_schema(self):
         with patch.object(llm_service, "OPENROUTER_KEY", None), patch.object(
-            llm_service, "GEMINI_API_KEY", "test-gemini-key"
+            llm_service, "GEMINI_KEY", "test-gemini-key"
         ), patch.object(
             llm_service, "PROVEDORES", [("Gemini", lambda _: '{"campo_extra":"x"}')]
         ):
