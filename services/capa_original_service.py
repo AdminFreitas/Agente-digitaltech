@@ -172,31 +172,62 @@ def _validar_adequacao_tematica_local(titulo: str, tema: str, categoria: str) ->
     }
 
 
-def _verificar_capa_publicada(url: str, tentativas: int = 12, intervalo: int = 5) -> None:
-    """Aguarda o deploy do site e confirma que a URL pública serve uma imagem."""
+def _verificar_capa_publicada(
+    url: str,
+    tentativas: int = 90,
+    intervalo: int = 20,
+) -> None:
+    """Aguarda a publicação da imagem pela Vercel e confirma HTTP 200 + image/*.
+
+    O commit do asset no GitHub e o deploy de produção da Vercel são assíncronos.
+    Já houve deploy que levou mais de 20 minutos para ficar READY; a janela
+    anterior de 60 segundos encerrava o artigo antes da propagação do asset.
+    A janela agora é de até 30 minutos, abaixo do timeout de 45 minutos do job.
+    Se a URL não ficar pública nesse prazo, o artigo continua bloqueado.
+    """
     ultimo_status = None
     ultimo_erro = None
-    for tentativa in range(max(1, tentativas)):
+    total_tentativas = max(1, int(tentativas))
+    for tentativa in range(total_tentativas):
         try:
             response = httpx.get(
                 url,
-                timeout=10,
+                params={"_dt_verify": tentativa},
+                timeout=15,
                 follow_redirects=True,
-                headers={"User-Agent": "DigitalTechBot/1.0"},
+                headers={
+                    "User-Agent": "DigitalTechBot/1.0",
+                    "Cache-Control": "no-cache",
+                    "Pragma": "no-cache",
+                },
             )
             ultimo_status = response.status_code
             content_type = response.headers.get("Content-Type", "").lower()
             if response.status_code == 200 and content_type.startswith("image/"):
+                print(
+                    f"[Imagens] Capa pública confirmada após {tentativa + 1} tentativa(s).",
+                    flush=True,
+                )
                 return
             ultimo_erro = (
                 f"HTTP {response.status_code}, Content-Type={content_type or 'ausente'}"
             )
         except httpx.HTTPError as erro:
             ultimo_erro = str(erro)
-        if tentativa < tentativas - 1:
-            time.sleep(intervalo)
+
+        if tentativa < total_tentativas - 1:
+            if tentativa == 0 or (tentativa + 1) % 9 == 0:
+                print(
+                    f"[Imagens] Aguardando deploy da capa "
+                    f"({tentativa + 1}/{total_tentativas}); último resultado: "
+                    f"{ultimo_erro or f'HTTP {ultimo_status}'}.",
+                    flush=True,
+                )
+            time.sleep(max(1, int(intervalo)))
+
     raise RuntimeError(
-        f"A capa foi enviada ao GitHub, mas ainda não está acessível no site: "
+        f"A capa foi enviada ao GitHub, mas não ficou acessível no site em "
+        f"até {total_tentativas * max(1, int(intervalo))} segundos: "
         f"{ultimo_erro or f'HTTP {ultimo_status}'}. "
         "A publicação do artigo foi bloqueada."
     )
