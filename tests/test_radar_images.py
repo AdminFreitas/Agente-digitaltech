@@ -188,17 +188,15 @@ class RadarImagesTests(unittest.TestCase):
                         "query": {
                             "pages": {
                                 "123": {
-                                    "title": "File:Raspberry Pi5 8GB Packaging Box.jpg",
+                                    "title": "File:Raspberry Pi 5 single board computer.jpg",
                                     "imageinfo": [{
                                         "thumburl": "https://thumb.wikimedia.org/example.jpg",
-                                        "mime": "image/svg+xml",
-                                        "width": 1200,
-                                        "height": 800,
+                                        "mime": "image/jpeg",
                                         "width": 1200,
                                         "height": 800,
                                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi5.jpg",
                                         "extmetadata": {
-                                            "ImageDescription": {"value": "Raspberry Pi5 8GB"},
+                                            "ImageDescription": {"value": "Raspberry Pi 5 single board computer development kit"},
                                             "LicenseShortName": {"value": "CC BY-SA 4.0"},
                                             "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
                                             "Artist": {"value": "<a>Contributor</a>"},
@@ -210,7 +208,7 @@ class RadarImagesTests(unittest.TestCase):
                     }
             return Response()
 
-        result = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer", fake_get)
+        result = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer", fake_get, validar_url=False)
         self.assertEqual(result["imagem_fonte"], "Wikimedia Commons")
         self.assertEqual(result["imagem_licenca"], "by-sa")
         self.assertEqual(result["imagem_url"], "https://thumb.wikimedia.org/example.jpg")
@@ -300,6 +298,14 @@ class RadarImagesTests(unittest.TestCase):
             "Stylus graphic design software interface screenshot",
         )
         self.assertTrue(corresponde)
+
+    def test_rejects_physical_stylus_photo_for_software_logo_query(self):
+        tokens = _tokens("Stylus")
+        descricao_foto = _tokens("Samsung smartphone and stylus close-up")
+        corresponde, _ = _corresponde_ao_item(
+            tokens, descricao_foto, "Stylus software logo"
+        )
+        self.assertFalse(corresponde)
 
 
 if __name__ == "__main__":

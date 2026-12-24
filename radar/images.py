@@ -68,17 +68,19 @@ def _corresponde_ao_item(
     if cobertura < minimo:
         return False, cobertura
     contexto = _tokens(consulta_contexto)
-    if "logo" not in contexto:
-        termos_contextuais = contexto & {
-            "software", "interface", "app", "application", "dashboard",
-            "editor", "design", "graphic", "screenshot", "screen", "ui",
-            "code", "framework", "library", "api", "sdk", "board",
-            "chip", "hardware", "development", "robot", "robotics",
-            "sensor", "camera", "phone", "smartphone", "tablet",
-            "computer", "laptop", "monitor", "device",
-        }
-        if termos_contextuais and not termos_contextuais.intersection(encontrados):
+    termos_contextuais = contexto & {
+        "software", "interface", "app", "application", "dashboard",
+        "editor", "design", "graphic", "screenshot", "screen", "ui",
+        "code", "framework", "library", "api", "sdk", "board",
+        "chip", "hardware", "development", "robot", "robotics",
+        "sensor", "camera", "phone", "smartphone", "tablet",
+        "computer", "laptop", "monitor", "device",
+    }
+    if "logo" in contexto:
+        if "logo" not in encontrados and not termos_contextuais.intersection(encontrados):
             return False, cobertura
+    elif termos_contextuais and not termos_contextuais.intersection(encontrados):
+        return False, cobertura
     return True, cobertura
 
 
