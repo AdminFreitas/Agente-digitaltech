@@ -46,14 +46,14 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
             "url": "https://github.com/acme/project",
             "source_role": "primary",
             "fonte_extraida": True,
-            "conteudo_fonte": "README oficial documenta os componentes e requisitos técnicos do projeto.",
+            "conteudo_fonte": "README oficial documenta os componentes, requisitos técnicos e etapas de instalação do projeto com detalhes suficientes para reprodução.",
             "titulo_fonte": "Projeto técnico",
         }
         independente = {
             "url": "https://reuters.com/technology/project",
             "source_role": "independent",
             "fonte_extraida": True,
-            "conteudo_fonte": "Reportagem independente confirma o anúncio e descreve os fatos observados.",
+            "conteudo_fonte": "Reportagem independente confirma o anúncio, descreve os fatos observados e apresenta declarações de fontes externas sem republicar o texto original.",
             "titulo_fonte": "Cobertura independente",
         }
         with patch(
