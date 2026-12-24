@@ -1154,7 +1154,6 @@ def gerar_json_com_metadados(
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
                 if exc.response.status_code in {401, 429}:
-                    _registrar_falha_provedor("OpenRouter", exc)
                     detalhe_limite = str(exc.response.text or "").lower()
                     if exc.response.status_code == 401 or any(token in detalhe_limite for token in (
                         "free-models-per-day", "daily quota", "quota exceeded",
