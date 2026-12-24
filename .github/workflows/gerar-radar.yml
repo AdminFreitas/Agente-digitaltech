@@ -35,6 +35,7 @@ env:
   OLLAMA_URL: "http://localhost:11434"
   OLLAMA_MODEL: "qwen2.5:3b"
   OLLAMA_MAX_OUTPUT_TOKENS: "1600"
+  OLLAMA_TIMEOUT_SECONDS: "240"
   # Duas execuções agendadas por dia; no máximo uma atualização em cada execução.
   RADAR_MAX_UPDATES_PER_RUN: "1"
   RADAR_TIMEZONE: "America/Sao_Paulo"
