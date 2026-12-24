@@ -389,8 +389,8 @@ def _atualizar_neon(registros: list[dict]) -> None:
                 params["imagem_original_url"] = registro.get("imagem_url")
                 resultado = connection.execute(
                     text("""
-                        UPDATE public.noticias
-                        SET imagem_original_url = COALESCE(imagem_original_url, :imagem_original_url),
+                        UPDATE public.noticias AS n
+                        SET imagem_original_url = COALESCE(n.imagem_original_url, :imagem_original_url),
                             imagem_url = :imagem_url,
                             imagem_alt = :imagem_alt,
                             imagem_fonte = :imagem_fonte,
@@ -398,15 +398,15 @@ def _atualizar_neon(registros: list[dict]) -> None:
                             imagem_autor = :imagem_autor,
                             imagem_link = NULL,
                             atualizado_em = NOW()
-                        WHERE id = :id
-                          AND status = 'publicado'
+                        WHERE n.id = :id
+                          AND n.status = 'publicado'
                           AND (
-                            NULLIF(BTRIM(imagem_url), '') IS NULL
+                            NULLIF(BTRIM(n.imagem_url), '') IS NULL
                             OR NOT EXISTS (
                                 SELECT 1 FROM public.imagens i
-                                WHERE i.noticia_id = public.noticias.id
+                                WHERE i.noticia_id = n.id
                                   AND i.principal = TRUE
-                                  AND i.url = public.noticias.imagem_url
+                                  AND i.url = n.imagem_url
                             )
                           )
                     """),
