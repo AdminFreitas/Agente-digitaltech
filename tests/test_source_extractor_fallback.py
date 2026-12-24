@@ -16,7 +16,9 @@ class SourceExtractorSemanticFallbackTests(unittest.TestCase):
         html = (
             "<html><body><nav>Menu de navegação que não deve ser extraído.</nav>"
             "<main><article><h1>Guia técnico do projeto</h1>"
-            f"<p>{paragrafo}</p><p>{paragrafo}</p><p>{paragrafo}</p>"
+            f"<p>{paragrafo} Primeiro cenário de validação.</p>"
+            f"<p>{paragrafo} Segundo cenário de validação.</p>"
+            f"<p>{paragrafo} Terceiro cenário de validação.</p>"
             "</article></main><footer>Rodapé que não deve ser extraído.</footer>"
             "</body></html>"
         )
