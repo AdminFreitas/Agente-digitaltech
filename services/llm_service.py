@@ -473,7 +473,7 @@ def _tentar_openrouter(prompt: str) -> str:
 
     base_url = OPENROUTER_BASE_URL.rstrip("/")
     modelos = []
-    for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
+    for modelo in ([OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS] if OPENROUTER_KEY else []):
         if modelo and modelo not in modelos:
             modelos.append(modelo)
 
@@ -698,6 +698,145 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
 
 
+def _extrair_json_objeto(texto: str) -> dict:
+    bruto = str(texto or "").strip()
+    bruto = re.sub(r"^\x60\x60\x60(?:json)?\s*", "", bruto, count=1, flags=re.IGNORECASE)
+    bruto = re.sub(r"\s*\x60\x60\x60$", "", bruto, count=1)
+    decoder = json.JSONDecoder()
+    for indice, caractere in enumerate(bruto):
+        if caractere != "{":
+            continue
+        try:
+            dados, _ = decoder.raw_decode(bruto[indice:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(dados, dict):
+            if set(dados) == {"dados"} and isinstance(dados.get("dados"), dict):
+                return dados["dados"]
+            return dados
+    raise ValueError("provedor não retornou um objeto JSON válido")
+
+
+def _validar_schema_json(valor, schema: dict, caminho: str = "$") -> None:
+    tipo = schema.get("type")
+    tipos = tipo if isinstance(tipo, list) else [tipo]
+    tipos = [item for item in tipos if item]
+    validadores = {
+        "object": lambda item: isinstance(item, dict),
+        "array": lambda item: isinstance(item, list),
+        "string": lambda item: isinstance(item, str),
+        "boolean": lambda item: isinstance(item, bool),
+        "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
+        "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool),
+        "null": lambda item: item is None,
+    }
+    if tipos and not any(validadores.get(nome, lambda _: True)(valor) for nome in tipos):
+        raise ValueError(f"{caminho} deve respeitar o tipo {', '.join(tipos)}")
+
+    if "enum" in schema and valor not in schema["enum"]:
+        raise ValueError(f"{caminho} não pertence aos valores permitidos")
+
+    if isinstance(valor, dict):
+        obrigatorios = schema.get("required") or []
+        faltantes = [chave for chave in obrigatorios if chave not in valor]
+        if faltantes:
+            raise ValueError(f"{caminho} sem campos obrigatórios: {', '.join(faltantes)}")
+        propriedades = schema.get("properties") or {}
+        if schema.get("additionalProperties") is False:
+            extras = [chave for chave in valor if chave not in propriedades]
+            if extras:
+                raise ValueError(f"{caminho} contém campos não permitidos: {', '.join(extras)}")
+        for chave, regra in propriedades.items():
+            if chave in valor and isinstance(regra, dict):
+                _validar_schema_json(valor[chave], regra, f"{caminho}.{chave}")
+
+    if isinstance(valor, list):
+        minimo = schema.get("minItems")
+        maximo = schema.get("maxItems")
+        if minimo is not None and len(valor) < minimo:
+            raise ValueError(f"{caminho} exige pelo menos {minimo} itens")
+        if maximo is not None and len(valor) > maximo:
+            raise ValueError(f"{caminho} permite no máximo {maximo} itens")
+        regra_item = schema.get("items")
+        if isinstance(regra_item, dict):
+            for indice, item in enumerate(valor):
+                _validar_schema_json(item, regra_item, f"{caminho}[{indice}]")
+
+    if isinstance(valor, str):
+        minimo = schema.get("minLength")
+        maximo = schema.get("maxLength")
+        if minimo is not None and len(valor) < minimo:
+            raise ValueError(f"{caminho} exige no mínimo {minimo} caracteres")
+        if maximo is not None and len(valor) > maximo:
+            raise ValueError(f"{caminho} permite no máximo {maximo} caracteres")
+
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        if schema.get("minimum") is not None and valor < schema["minimum"]:
+            raise ValueError(f"{caminho} abaixo do mínimo permitido")
+        if schema.get("maximum") is not None and valor > schema["maximum"]:
+            raise ValueError(f"{caminho} acima do máximo permitido")
+
+
+def _gerar_json_com_provedores_gratuitos(
+    prompt: str,
+    nome_funcao: str,
+    descricao_funcao: str,
+    schema: dict,
+    tentativas_por_modelo: int,
+    erros_anteriores: list[str],
+) -> dict:
+    prompt_json = f"""Responda exclusivamente com um objeto JSON válido, sem Markdown, sem bloco de código e sem texto adicional.
+A resposta deve obedecer integralmente ao schema informado. Não omita campos obrigatórios, não crie campos extras e não invente fatos.
+
+Função solicitada: {nome_funcao}
+Descrição: {descricao_funcao}
+Schema JSON:
+{json.dumps(schema, ensure_ascii=False)}
+
+Solicitação:
+{prompt}
+"""
+    erros = list(erros_anteriores)
+    inicio_total = time.monotonic()
+    provedores_gratuitos = [
+        (nome, funcao) for nome, funcao in PROVEDORES
+        if nome.strip().lower() in {"groq", "gemini"}
+    ]
+    for nome, funcao in provedores_gratuitos:
+        prompt_atual = prompt_json
+        for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
+            try:
+                texto = funcao(prompt_atual)
+                dados = _extrair_json_objeto(texto)
+                _validar_schema_json(dados, schema)
+                modelo_real = MODELO_POR_PROVEDOR.get(nome, "")
+                tempo_ms = int((time.monotonic() - inicio_total) * 1000)
+                print(f"[LLM] JSON estruturado validado com {nome} ({modelo_real or 'modelo configurado'})")
+                return {
+                    "dados": dados,
+                    "provedor": nome,
+                    "modelo": modelo_real,
+                    "tempo_ms": tempo_ms,
+                }
+            except Exception as exc:
+                detalhe = f"{nome} tentativa {tentativa}: {type(exc).__name__}: {str(exc)[:240]}"
+                erros.append(detalhe)
+                print(f"[LLM] Fallback JSON {detalhe}")
+                if tentativa < max(1, int(tentativas_por_modelo)):
+                    if _erro_transitorio(exc):
+                        _aguardar_retry(tentativa)
+                    prompt_atual = (
+                        prompt_json
+                        + f"\n\nA resposta anterior falhou na validação: {str(exc)[:240]}. "
+                        + "Corrija a resposta e retorne somente o objeto JSON completo."
+                    )
+
+    raise RuntimeError(
+        "Nenhum provedor gratuito conseguiu retornar JSON estruturado válido: "
+        + " | ".join(erros)
+    )
+
+
 def gerar_json_com_metadados(
     prompt: str,
     nome_funcao: str,
@@ -711,9 +850,6 @@ def gerar_json_com_metadados(
     response_format. Por isso a saída estruturada é obtida como chamada de função
     e validada novamente pelo consumidor; não se relaxam os campos obrigatórios.
     """
-    if not OPENROUTER_KEY:
-        raise RuntimeError("OPENROUTER_API_KEY nao configurada")
-
     modelos = []
     for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
         modelo = str(modelo or "").strip()
@@ -725,8 +861,10 @@ def gerar_json_com_metadados(
             continue
         modelos.append(modelo)
 
-    if not modelos:
-        raise RuntimeError("Nenhum endpoint gratuito do OpenRouter configurado para briefing estruturado.")
+    if not OPENROUTER_KEY:
+        print("[LLM] OPENROUTER_API_KEY ausente; usando fallback JSON gratuito.")
+    elif not modelos:
+        print("[LLM] Nenhum endpoint gratuito do OpenRouter configurado; usando fallback JSON.")
 
     import httpx
 
@@ -810,9 +948,7 @@ def gerar_json_com_metadados(
                 detalhe = f"HTTP {exc.response.status_code}: {exc.response.text[:240]}"
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
-                if exc.response.status_code == 401:
-                    raise RuntimeError("Autenticação OpenRouter recusada.") from exc
-                if exc.response.status_code == 429:
+                if exc.response.status_code in {401, 429}:
                     break
             except Exception as exc:
                 erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
@@ -826,9 +962,13 @@ def gerar_json_com_metadados(
                         + "Markdown ou bloco de código."
                     )
 
-    raise RuntimeError(
-        "Nenhum modelo gratuito conseguiu retornar briefing estruturado válido: "
-        + " | ".join(erros)
+    return _gerar_json_com_provedores_gratuitos(
+        prompt=prompt,
+        nome_funcao=nome_funcao,
+        descricao_funcao=descricao_funcao,
+        schema=schema,
+        tentativas_por_modelo=tentativas_por_modelo,
+        erros_anteriores=erros,
     )
 
 
