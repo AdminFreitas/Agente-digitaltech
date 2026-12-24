@@ -6,6 +6,7 @@ from agents import revisor
 from pipeline.gerar_radar import executar_radar
 from radar.images import RadarImageError
 from radar.models import RadarSignal
+from radar.analysis import avaliar_tendencia
 from radar.sources import SourceCollection
 
 
@@ -54,28 +55,61 @@ class FakeCollector:
         return SourceCollection(signals=self.signals)
 
 
-def sinal(stars=150):
+def sinal(stars=150, *, source_type="github", external_id="1", source_url="https://github.com/acme/tool"):
     agora = datetime.now(timezone.utc)
     return RadarSignal(
         topic="developer tools",
-        title="acme/tool",
+        title=external_id,
         summary="Ferramenta técnica",
-        source_type="github",
-        source_name="GitHub public API",
-        source_url="https://github.com/acme/tool",
+        source_type=source_type,
+        source_name="GitHub public API" if source_type == "github" else "Independent RSS",
+        source_url=source_url,
         observed_at=agora,
         period_start=agora,
         period_end=agora,
         metrics={"stars": stars},
-        external_id="1",
+        external_id=external_id,
     )
 
 
 class RadarTests(unittest.TestCase):
+
+    def test_unrelated_repositories_do_not_create_historical_growth(self):
+        agora = datetime.now(timezone.utc)
+        sinais = [
+            sinal(300, external_id="repo-a", source_url="https://github.com/acme/repo-a"),
+            sinal(500, external_id="repo-b", source_url="https://github.com/acme/repo-b"),
+            sinal(25, source_type="rss", external_id="news-a", source_url="https://independent.example.org/topic"),
+        ]
+        historico = [
+            {"source_type": "github", "external_id": "old-repo-a", "source_url": "https://github.com/other/repo-a", "metrics": {"stars": 10}, "observed_at": agora},
+            {"source_type": "github", "external_id": "old-repo-b", "source_url": "https://github.com/other/repo-b", "metrics": {"stars": 20}, "observed_at": agora},
+        ]
+        avaliacao = avaliar_tendencia("developer tools", sinais, historico)
+        self.assertEqual(avaliacao.classification, "evidencia_insuficiente")
+        self.assertEqual(avaliacao.dimensions["crescimento"], 0.0)
+        self.assertFalse(avaliacao.approved_for_editorial)
+        self.assertTrue(any("histórico comparável" in item for item in avaliacao.limitations))
+
+    def test_multiple_github_repositories_are_not_independent_sources(self):
+        sinais = [
+            sinal(150, external_id="repo-a", source_url="https://github.com/acme/repo-a"),
+            sinal(200, external_id="repo-b", source_url="https://github.com/acme/repo-b"),
+        ]
+        avaliacao = avaliar_tendencia("developer tools", sinais, [])
+        self.assertEqual(avaliacao.classification, "evidencia_insuficiente")
+        self.assertFalse(avaliacao.approved_for_editorial)
+        self.assertTrue(any("fontes independentes" in item for item in avaliacao.limitations))
+
     def test_first_snapshot_does_not_claim_growth_or_generate_update(self):
         repo = FakeRepository()
         with patch("pipeline.gerar_radar._gerar_atualizacao") as generate:
-            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
+            sinais = [
+                sinal(150, external_id="1", source_url="https://github.com/acme/tool"),
+                sinal(250, external_id="2", source_url="https://github.com/acme/tool-two"),
+                sinal(12, source_type="rss", external_id="rss-1", source_url="https://independent.example.org/acme-tool"),
+            ]
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais))
         self.assertEqual(result["coletados"], 1)
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
         generate.assert_not_called()
@@ -136,7 +170,10 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].status, "aprovado")
 
     def test_comparable_history_allows_only_verified_update(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository([
+            {"source_type": "github", "external_id": "1", "source_url": "https://github.com/acme/tool", "metrics": {"stars": 100}},
+            {"source_type": "github", "external_id": "2", "source_url": "https://github.com/acme/tool-two", "metrics": {"stars": 200}},
+        ])
         generated = {
             "titulo": "Ferramentas de desenvolvimento em crescimento",
             "resumo": RESUMO_RADAR_VALIDO,
