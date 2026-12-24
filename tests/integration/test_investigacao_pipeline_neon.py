@@ -55,13 +55,19 @@ class PipelineNeonIntegrationTests(unittest.TestCase):
         if SessionLocal is None:
             self.fail("SessionLocal não foi configurada para o Neon de desenvolvimento")
 
-        # O workflow de homologação só pode usar o endpoint de modelos gratuitos.
-        from services import llm_service
-        self.assertEqual([nome for nome, _ in llm_service.PROVEDORES], ["OpenRouter"])
-        self.assertTrue(llm_service.OPENROUTER_MODEL.endswith(":free"))
+        # A homologação não chama provedores externos; valida a política de
+        # configuração gratuita sem exigir nem expor uma chave de API.
+        self.assertEqual(os.getenv("FALLBACK_ORDER", "").strip().lower(), "openrouter")
+        self.assertTrue(os.getenv("OPENROUTER_MODEL", "").endswith(":free"))
+        modelos_fallback = [
+            item.strip()
+            for item in os.getenv("OPENROUTER_FALLBACK_MODELS", "").split(",")
+            if item.strip()
+        ]
+        self.assertTrue(modelos_fallback)
         self.assertTrue(
             all(model.endswith(":free") or model == "openrouter/free"
-                for model in llm_service.OPENROUTER_FALLBACK_MODELS)
+                for model in modelos_fallback)
         )
 
         identificador = uuid4().hex[:12]
