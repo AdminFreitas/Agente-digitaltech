@@ -166,7 +166,11 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(len(queries), 2)
 
     def test_falls_back_to_wikimedia_commons_when_openverse_returns_401(self):
+        chamadas = []
+
         def fake_get(url, **kwargs):
+            chamadas.append((url, kwargs))
+
             class Response:
                 def raise_for_status(self):
                     if "api.openverse.org" in url:
@@ -180,6 +184,7 @@ class RadarImagesTests(unittest.TestCase):
                                     "title": "File:Raspberry Pi5 8GB Packaging Box.jpg",
                                     "imageinfo": [{
                                         "thumburl": "https://thumb.wikimedia.org/example.jpg",
+                                        "mime": "image/svg+xml",
                                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi5.jpg",
                                         "extmetadata": {
                                             "ImageDescription": {"value": "Raspberry Pi5 8GB"},
@@ -199,6 +204,10 @@ class RadarImagesTests(unittest.TestCase):
         self.assertEqual(result["imagem_licenca"], "by-sa")
         self.assertEqual(result["imagem_url"], "https://thumb.wikimedia.org/example.jpg")
         self.assertIn("commons.wikimedia.org/wiki/File", result["imagem_credito_url"])
+        consulta_commons = [
+            kwargs for url, kwargs in chamadas if "commons.wikimedia.org" in url
+        ][0]["params"]["gsrsearch"]
+        self.assertNotIn("filetype:bitmap", consulta_commons)
 
     def test_image_search_uses_identifiable_user_agent_and_commons_maxlag(self):
         chamadas = []
