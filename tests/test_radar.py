@@ -225,7 +225,7 @@ class RadarTests(unittest.TestCase):
             period_start=signal_a.period_start,
             period_end=signal_a.period_end,
             metrics={},
-            raw={},
+            raw={"source_role": "independent"},
         )
         generated = {
             "titulo": "Sinal emergente em ferramentas de desenvolvimento",
@@ -242,7 +242,7 @@ class RadarTests(unittest.TestCase):
         }
         evidencias = [
             {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Evidence one with enough extracted technical detail to validate the source independently."},
-            {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Evidence two with enough independent editorial context to validate the source thoroughly."},
+            {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Evidence two with enough independent editorial context to validate the source thoroughly."},
         ]
         revisado = {
             "titulo": generated["titulo"],
@@ -298,7 +298,7 @@ class RadarTests(unittest.TestCase):
             "conteudo_markdown": CORPO_RADAR_VALIDO,
             "evidencias": [
                 {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
-                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
             ],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
@@ -334,7 +334,7 @@ class RadarTests(unittest.TestCase):
             "conteudo_markdown": CORPO_RADAR_VALIDO,
             "evidencias": [
                 {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
-                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
             ],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
         }
@@ -385,6 +385,7 @@ class RadarTests(unittest.TestCase):
             {
                 "url": "https://independent.example.org/acme-tool",
                 "source_type": "rss",
+                "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Publicação técnica independente que descreve o projeto e contextualiza a informação apresentada.",
             },
@@ -451,7 +452,7 @@ class RadarTests(unittest.TestCase):
             "conteudo_markdown": "D",
             "evidencias": [
                 {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
-                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+                {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
             ],
             "verificacao_factual": {"estado": "ok", "aprovada": False, "afirmacoes": [{"suportada": False}]},
         }
