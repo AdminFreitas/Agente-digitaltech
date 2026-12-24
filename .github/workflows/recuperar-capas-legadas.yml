@@ -1,0 +1,60 @@
+name: Recuperar capas editoriais legadas
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/recuperar_capas_legadas.py"
+      - "services/capa_original_service.py"
+      - ".github/workflows/recuperar-capas-legadas.yml"
+
+concurrency:
+  group: digitaltech-legacy-cover-recovery
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  recuperar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUNBUFFERED: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+      GITHUB_OWNER: "AdminFreitas"
+      DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+      GITHUB_BRANCH: "main"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validar segredos obrigatórios
+        run: |
+          python - <<'PY'
+          import os
+          faltantes = [
+              nome for nome in ("DATABASE_URL", "DIGITALTECH_GITHUB_TOKEN")
+              if not os.getenv(nome)
+          ]
+          if faltantes:
+              raise SystemExit("Secrets ausentes: " + ", ".join(faltantes))
+          print("Configuração de banco e publicação presente.")
+          PY
+
+      - name: Validar classificação e qualidade das capas
+        run: python -m unittest tests.test_legacy_cover_recovery -v
+
+      - name: Recuperar somente a allowlist auditada
+        run: python -m scripts.recuperar_capas_legadas
