@@ -1,5 +1,6 @@
 import json
 import unittest
+import httpx
 from unittest.mock import MagicMock, patch
 
 from services import llm_service
@@ -64,9 +65,10 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
     @patch.object(llm_service, "OPENROUTER_KEY", "test-key")
     @patch.object(llm_service, "OPENROUTER_MODEL", "modelo-pago")
     @patch.object(llm_service, "OPENROUTER_FALLBACK_MODELS", [])
+    @patch.object(llm_service, "PROVEDORES", [])
     @patch("httpx.post")
     def test_recusa_modelo_pago_sem_fazer_requisicao(self, post):
-        with self.assertRaisesRegex(RuntimeError, "Nenhum endpoint gratuito"):
+        with self.assertRaisesRegex(RuntimeError, "Nenhum provedor gratuito"):
             llm_service.gerar_json_com_metadados(
                 prompt="prompt",
                 nome_funcao="registrar_briefing_investigativo",
@@ -74,6 +76,59 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
                 schema=self.schema,
             )
         post.assert_not_called()
+
+    def test_usa_groq_quando_openrouter_nao_tem_chave(self):
+        esperado = {"pergunta_principal": "Como validar uma fonte primária?"}
+        with patch.object(llm_service, "OPENROUTER_KEY", None), patch.object(
+            llm_service, "PROVEDORES", [("Groq", lambda _: json.dumps(esperado))]
+        ), patch("httpx.post") as post:
+            resultado = llm_service.gerar_json_com_metadados(
+                prompt="Use as evidências fornecidas.",
+                nome_funcao="registrar_briefing_investigativo",
+                descricao_funcao="Retorne o briefing.",
+                schema=self.schema,
+                tentativas_por_modelo=1,
+            )
+
+        self.assertEqual(resultado["dados"], esperado)
+        self.assertEqual(resultado["provedor"], "Groq")
+        post.assert_not_called()
+
+    @patch.object(llm_service, "OPENROUTER_KEY", "test-key")
+    @patch.object(llm_service, "OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")
+    @patch.object(llm_service, "OPENROUTER_FALLBACK_MODELS", [])
+    def test_faz_fallback_para_groq_quando_openrouter_retorna_429(self):
+        esperado = {"pergunta_principal": "Como confirmar uma atualização técnica?"}
+        request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+        response = httpx.Response(429, request=request, text="free daily limit")
+        erro = httpx.HTTPStatusError("HTTP 429", request=request, response=response)
+
+        with patch("httpx.post", side_effect=erro), patch.object(
+            llm_service, "PROVEDORES", [("Groq", lambda _: json.dumps(esperado))]
+        ):
+            resultado = llm_service.gerar_json_com_metadados(
+                prompt="Use as evidências fornecidas.",
+                nome_funcao="registrar_briefing_investigativo",
+                descricao_funcao="Retorne o briefing.",
+                schema=self.schema,
+                tentativas_por_modelo=1,
+            )
+
+        self.assertEqual(resultado["dados"], esperado)
+        self.assertEqual(resultado["provedor"], "Groq")
+
+    def test_rejeita_json_do_fallback_que_nao_respeita_schema(self):
+        with patch.object(llm_service, "OPENROUTER_KEY", None), patch.object(
+            llm_service, "PROVEDORES", [("Gemini", lambda _: '{"campo_extra":"x"}')]
+        ):
+            with self.assertRaisesRegex(RuntimeError, "pergunta_principal"):
+                llm_service.gerar_json_com_metadados(
+                    prompt="Use as evidências fornecidas.",
+                    nome_funcao="registrar_briefing_investigativo",
+                    descricao_funcao="Retorne o briefing.",
+                    schema=self.schema,
+                    tentativas_por_modelo=1,
+                )
 
     @patch.object(llm_service, "OPENROUTER_KEY", "test-key")
     @patch.object(llm_service, "OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")
