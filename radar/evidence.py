@@ -19,7 +19,7 @@ MIN_EXTRACTED_CHARS = 80
 _DOMINIOS_NAO_INDEPENDENTES = {
     "github.com", "github.io", "gitlab.com", "bitbucket.org",
     "reddit.com", "redd.it", "news.ycombinator.com", "ycombinator.com",
-    "medium.com", "substack.com", "linkedin.com", "facebook.com",
+    "medium.com", "substack.com", "pypi.org", "npmjs.com", "rubygems.org", "crates.io", "linkedin.com", "facebook.com",
     "instagram.com", "x.com", "twitter.com", "youtube.com", "youtu.be",
     "tiktok.com", "discord.com", "t.me",
 }
@@ -92,7 +92,7 @@ def _papel_fonte(evidencia: dict[str, Any], host: str) -> str:
     tipo = str(evidencia.get("source_type") or "").strip().lower()
     if tipo == "github" and host == "github.com":
         return "primaria"
-    if tipo in {"rss", "last30days"}:
+    if tipo in {"rss", "last30days", "hackernews"}:
         return "independente"
     return ""
 
@@ -173,7 +173,7 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
 
 def selecionar_sinais_para_pesquisa(sinais: list[Any], limite: int = MAX_RESEARCH_SOURCES) -> list[Any]:
     """Prioriza a origem primária e seleciona no máximo uma URL por domínio."""
-    prioridade = {"github": 0, "rss": 1, "last30days": 2}
+    prioridade = {"github": 0, "rss": 1, "hackernews": 2, "last30days": 3}
     ordenados = sorted(
         sinais or [],
         key=lambda item: prioridade.get(str(getattr(item, "source_type", "")).lower(), 3),
