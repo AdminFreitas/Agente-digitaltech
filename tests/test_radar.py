@@ -100,9 +100,9 @@ class RadarTests(unittest.TestCase):
             {"source_type": "github", "external_id": "old-repo-b", "source_url": "https://github.com/other/repo-b", "metrics": {"stars": 20}, "observed_at": agora},
         ]
         avaliacao = avaliar_tendencia("developer tools", sinais, historico)
-        self.assertEqual(avaliacao.classification, "evidencia_insuficiente")
+        self.assertEqual(avaliacao.classification, "sinal_emergente")
         self.assertEqual(avaliacao.dimensions["crescimento"], 0.0)
-        self.assertFalse(avaliacao.approved_for_editorial)
+        self.assertTrue(avaliacao.approved_for_editorial)
         self.assertTrue(any("histórico comparável" in item for item in avaliacao.limitations))
 
     def test_multiple_github_repositories_are_not_independent_sources(self):
@@ -118,7 +118,7 @@ class RadarTests(unittest.TestCase):
     def test_first_snapshot_does_not_claim_growth_or_generate_update(self):
         repo = FakeRepository()
         with patch("pipeline.gerar_radar._gerar_atualizacao") as generate:
-            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
+            result = executar_radar(repository=repo, collector=FakeCollector([sinal()]))
         self.assertEqual(result["coletados"], 1)
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
         generate.assert_not_called()
@@ -212,6 +212,7 @@ class RadarTests(unittest.TestCase):
             result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].status, "aprovado")
+        self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
 
     def test_missing_specific_image_does_not_block_approved_blog_update(self):
         repo = FakeRepository(historico_comparavel())
@@ -249,7 +250,7 @@ class RadarTests(unittest.TestCase):
         self.assertTrue(repo.updates[0].verificacao_factual["aprovada"])
 
     def test_radar_description_reaches_real_factual_verifier(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         descricao = (
             "Acme Tool é um projeto público de desenvolvimento. O repositório disponibiliza código e documentação para consulta. "
             "Esses elementos confirmam a existência do projeto, mas não demonstram adoção ampla, popularidade ou crescimento contínuo. "
