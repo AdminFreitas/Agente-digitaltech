@@ -72,6 +72,20 @@ def sinal(stars=150, *, source_type="github", external_id="1", source_url="https
     )
 
 
+def sinais_com_independencia():
+    return [
+        sinal(150, external_id="1", source_url="https://github.com/acme/tool"),
+        sinal(250, external_id="2", source_url="https://github.com/acme/tool-two"),
+        sinal(12, source_type="rss", external_id="rss-1", source_url="https://independent.example.org/acme-tool"),
+    ]
+
+
+def historico_comparavel():
+    return [
+        {"source_type": "github", "external_id": "1", "source_url": "https://github.com/acme/tool", "metrics": {"stars": 100}},
+        {"source_type": "github", "external_id": "2", "source_url": "https://github.com/acme/tool-two", "metrics": {"stars": 200}},
+    ]
+
 class RadarTests(unittest.TestCase):
 
     def test_unrelated_repositories_do_not_create_historical_growth(self):
@@ -104,12 +118,7 @@ class RadarTests(unittest.TestCase):
     def test_first_snapshot_does_not_claim_growth_or_generate_update(self):
         repo = FakeRepository()
         with patch("pipeline.gerar_radar._gerar_atualizacao") as generate:
-            sinais = [
-                sinal(150, external_id="1", source_url="https://github.com/acme/tool"),
-                sinal(250, external_id="2", source_url="https://github.com/acme/tool-two"),
-                sinal(12, source_type="rss", external_id="rss-1", source_url="https://independent.example.org/acme-tool"),
-            ]
-            result = executar_radar(repository=repo, collector=FakeCollector(sinais))
+            result = executar_radar(repository=repo, collector=FakeCollector(sinais_com_independencia()))
         self.assertEqual(result["coletados"], 1)
         self.assertEqual(result["atualizacoes_aprovadas"], 0)
         generate.assert_not_called()
@@ -170,10 +179,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].status, "aprovado")
 
     def test_comparable_history_allows_only_verified_update(self):
-        repo = FakeRepository([
-            {"source_type": "github", "external_id": "1", "source_url": "https://github.com/acme/tool", "metrics": {"stars": 100}},
-            {"source_type": "github", "external_id": "2", "source_url": "https://github.com/acme/tool-two", "metrics": {"stars": 200}},
-        ])
+        repo = FakeRepository(historico_comparavel())
         generated = {
             "titulo": "Ferramentas de desenvolvimento em crescimento",
             "resumo": RESUMO_RADAR_VALIDO,
@@ -208,7 +214,7 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(repo.updates[0].status, "aprovado")
 
     def test_missing_specific_image_does_not_block_approved_blog_update(self):
-        repo = FakeRepository([{"metrics": {"stars": 100}}])
+        repo = FakeRepository(historico_comparavel())
         generated = {
             "titulo": "Ferramenta Acme ganha atenção",
             "resumo": RESUMO_RADAR_VALIDO,
