@@ -444,7 +444,7 @@ Responda somente JSON válido com exatamente estas chaves:
   "itens_visuais": [{{"nome": "nome exato do produto ou assunto", "consulta": "consulta específica para localizar a imagem correspondente"}}]
 }}
 IMAGEM É OBRIGATÓRIA PARA PUBLICAÇÃO NO SITE:
-- Retorne pelo menos um item_visual diretamente relacionado ao assunto central da atualização.
+- Retorne exatamente um item_visual principal, diretamente relacionado ao assunto central da atualização.
 - O nome do item deve aparecer literalmente no corpo_markdown e a consulta deve identificar o assunto com precisão.
 - Prefira nomes curtos e visualmente pesquisáveis (marca, tecnologia, produto, modelo ou logotipo público), com 1 a 3 termos relevantes.
 - Evite nomes internos de repositórios, slugs ou conceitos abstratos quando não houver referência visual pública; escolha um componente técnico representativo que esteja explicitamente citado no corpo.
@@ -505,7 +505,9 @@ Evidências: {evidencias}
                 itens_validos.append({"nome": nome, "consulta": consulta})
             else:
                 aviso_visual = "item_visual_invalido_ignorado"
-    itens = itens_validos
+    if len(itens_validos) > 1:
+        aviso_visual = "itens_visuais_excedentes_ignorados"
+    itens = itens_validos[:1]
     if not titulo or not resumo or not corpo:
         raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
     return {
