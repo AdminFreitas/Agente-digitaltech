@@ -263,7 +263,7 @@ _BRIEFING_TOOL_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "nome": {"type": "string"},
-                    "tipo": {"type": "string", "enum": ["primaria", "secundaria", "nao_classificada"]},
+                    "tipo": {"type": "string"},
                 },
                 "required": ["nome", "tipo"],
                 "additionalProperties": False,
