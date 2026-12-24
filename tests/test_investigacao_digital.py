@@ -52,6 +52,18 @@ class InvestigacaoDigitalTests(unittest.TestCase):
         ])
         self.assertTrue(validar_corroboracao(fontes)["aprovada"])
 
+
+    def test_subdominios_do_mesmo_dominio_nao_sao_fontes_independentes(self):
+        fontes, _ = normalizar_evidencias([
+            {"url": "https://www.nist.gov/a", "fonte_extraida": True, "conteudo_fonte": "Documento oficial."},
+            {"url": "https://csrc.nist.gov/b", "fonte_extraida": True, "conteudo_fonte": "Outro documento oficial."},
+            {"url": "https://reuters.com/c", "fonte_extraida": True, "conteudo_fonte": "Reportagem independente."},
+        ])
+        resultado = validar_corroboracao(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertEqual(resultado["dominios_independentes"], 2)
+        self.assertIn("sem_corroboração_secundaria_independente", resultado["problemas"])
+
     def test_nao_inventa_subcategoria_quando_tema_e_ambiguo(self):
         self.assertIsNone(inferir_subcategoria("Um assunto tecnológico amplo sem contexto editorial."))
 
