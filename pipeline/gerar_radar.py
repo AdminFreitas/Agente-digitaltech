@@ -327,6 +327,9 @@ def _extrair_evidencia_github(url: str) -> dict[str, Any] | None:
     else:
         conteudo_readme = conteudo_codificado
 
+    if len(conteudo_readme.strip()) < MIN_EXTRACTED_CHARS:
+        return None
+
     campos = [
         f"Repositório: {metadados.get('full_name') or owner + '/' + repo}",
         f"Descrição oficial: {metadados.get('description') or 'Não informada'}",
