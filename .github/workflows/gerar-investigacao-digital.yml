@@ -7,15 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       subcategoria:
-        description: "Editoria a executar (vazio = rotação do dia)"
+        description: "Slug de uma das cinco editorias; vazio = rotação do dia"
         required: false
-        type: choice
-        options:
-          - submundo-digital
-          - arquivos-ocultos
-          - teorias-sob-investigacao
-          - laboratorio-hacker
-          - fronteiras-da-tecnologia
+        type: string
       tema:
         description: "Tema específico opcional; vazio = sugestão do pesquisador"
         required: false
