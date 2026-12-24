@@ -110,14 +110,18 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
     agora = datetime.now(timezone.utc)
     resultado = {"solicitados": ids, "reprocessados": [], "ignorados": [], "erros": []}
     try:
-        registros, _ = repo.listar_atualizacoes(status="rascunho", limite=500)
-        por_id = {int(item["id"]): item for item in registros}
+        registros, _ = repo.listar_atualizacoes(limite=500)
+        status_reprocessaveis = {"rascunho", "erro_verificacao", "rejeitado"}
+        por_id = {
+            int(item["id"]): item for item in registros
+            if item.get("status") in status_reprocessaveis
+        }
         collector = RadarCollector()
 
         for update_id in ids:
             registro = por_id.get(update_id)
             if not registro:
-                resultado["ignorados"].append({"id": update_id, "motivo": "rascunho_nao_encontrado"})
+                resultado["ignorados"].append({"id": update_id, "motivo": "registro_nao_encontrado_ou_ja_publicado"})
                 continue
 
             try:
