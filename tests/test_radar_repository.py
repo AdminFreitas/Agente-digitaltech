@@ -60,6 +60,27 @@ class RadarRepositoryTests(unittest.TestCase):
         self.assertIn("status = :status", db.statement)
         self.assertEqual(db.params["status"], "rascunho")
 
+    def test_busca_registros_por_ids_exatos_sem_paginacao(self):
+        class Result:
+            def mappings(self):
+                return self
+
+            def all(self):
+                return [{"id": 2, "status": "rascunho"}, {"id": 8, "status": "erro_verificacao"}]
+
+        class QueryDB:
+            def execute(self, statement, params):
+                self.statement = str(statement)
+                self.params = params
+                return Result()
+
+        db = QueryDB()
+        registros = RadarRepository(db).buscar_atualizacoes_por_ids([2, 4, 5, 6, 8])
+
+        self.assertEqual([item["id"] for item in registros], [2, 8])
+        self.assertIn("WHERE id IN (:id_0, :id_1, :id_2, :id_3, :id_4)", db.statement)
+        self.assertEqual(db.params, {"id_0": 2, "id_1": 4, "id_2": 5, "id_3": 6, "id_4": 8})
+
     def test_salvar_sinal_e_idempotente_por_id_externo_ou_url(self):
         db = FakeDB()
         repo = RadarRepository(db)
