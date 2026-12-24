@@ -647,18 +647,12 @@ def _erro_transitorio(erro: Exception) -> bool:
 
 
 def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
-    """Backoff exponencial limitado; respeita Retry-After quando disponível."""
+    """Backoff exponencial limitado; respeita Retry-After e headers de reset."""
     espera = min(2 ** max(1, tentativa), 30)
-    resposta = getattr(erro, "response", None)
-    retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
-    if not retry_after and erro is not None:
-        correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", str(erro), re.IGNORECASE)
-        retry_after = correspondencia.group(1) if correspondencia else None
-    if retry_after:
-        try:
-            espera = min(60, max(0, int(float(retry_after))))
-        except (TypeError, ValueError):
-            pass
+    if erro is not None:
+        retry = _segundos_retry_informados(str(erro), getattr(erro, "response", None))
+        if retry is not None:
+            espera = min(60, retry)
     print(f"[LLM] Aguardando {espera}s antes de repetir a chamada...")
     time.sleep(espera)
 
@@ -683,6 +677,12 @@ def _registrar_inicio_provedor(nome: str, prompt: str = "") -> None:
     estado = _estado_provedor(nome)
     estado["requisicoes"] += 1
     estado["caracteres_prompt"] += len(str(prompt or ""))
+    print(
+        f"[LLM] Consumo {nome}: requisicao={estado['requisicoes']} "
+        f"prompt_chars={len(str(prompt or ''))} "
+        f"prompt_chars_total={estado['caracteres_prompt']}",
+        flush=True,
+    )
 
 
 def _registrar_sucesso_provedor(nome: str) -> None:
