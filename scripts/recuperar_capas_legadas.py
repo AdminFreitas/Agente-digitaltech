@@ -275,22 +275,45 @@ def _publicar_lote_github(artes: list[tuple[dict, bytes]]) -> None:
                     f"{registro['imagem_path']}.",
                     flush=True,
                 )
-                continue
-            blob = _github(
-                client,
-                "POST",
-                "git/blobs",
-                json={
-                    "content": base64.b64encode(conteudo).decode("ascii"),
-                    "encoding": "base64",
-                },
-            )
-            tree_entries.append({
-                "path": registro["imagem_path"],
-                "mode": "100644",
-                "type": "blob",
-                "sha": blob["sha"],
-            })
+            else:
+                blob = _github(
+                    client,
+                    "POST",
+                    "git/blobs",
+                    json={
+                        "content": base64.b64encode(conteudo).decode("ascii"),
+                        "encoding": "base64",
+                    },
+                )
+                tree_entries.append({
+                    "path": registro["imagem_path"],
+                    "mode": "100644",
+                    "type": "blob",
+                    "sha": blob["sha"],
+                })
+
+            tag = _tag_recuperacao(registro)
+            if tag != RECOVERY_TAG:
+                caminho_antigo = (
+                    f"public/images/covers/{registro['slug']}-{RECOVERY_TAG}.jpg"
+                )
+                try:
+                    antigo = _github(
+                        client,
+                        "GET",
+                        f"contents/{caminho_antigo}?ref={SITE_BRANCH}",
+                    )
+                except RuntimeError as erro:
+                    if "HTTP 404" not in str(erro):
+                        raise
+                    antigo = None
+                if antigo:
+                    tree_entries.append({"path": caminho_antigo, "sha": None})
+                    print(
+                        f"[Recuperação] Removendo capa anterior classificada incorretamente: "
+                        f"{caminho_antigo}.",
+                        flush=True,
+                    )
 
         if not tree_entries:
             print("[Recuperação] Nenhum asset novo; usando arquivos já versionados.", flush=True)
