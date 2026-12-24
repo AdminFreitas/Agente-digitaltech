@@ -166,6 +166,8 @@ def executar_radar(
                 "imagem_credito_url": imagem["imagem_credito_url"],
                 "imagem_licenca": imagem["imagem_licenca"],
                 "imagem_licenca_url": imagem["imagem_licenca_url"],
+                "imagem_largura": imagem.get("imagem_largura"),
+                "imagem_altura": imagem.get("imagem_altura"),
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}

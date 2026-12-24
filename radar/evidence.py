@@ -1,6 +1,7 @@
 """Validação determinística de independência e seleção de fontes do Radar Tech."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -164,6 +165,8 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
     grupos = _mapa_grupos_proprietarios()
     por_dominio: dict[str, dict[str, Any]] = {}
     fontes_invalidas = 0
+    fingerprints: set[str] = set()
+    titulos_autores: set[tuple[str, str]] = set()
 
     for evidencia in evidencias or []:
         if not isinstance(evidencia, dict):
@@ -190,6 +193,24 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         if not papel:
             fontes_invalidas += 1
             continue
+
+        # Republicações idênticas não contam como confirmação independente,
+        # mesmo quando aparecem em domínios diferentes.
+        titulo = re.sub(r"\\s+", " ", str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold()).strip()
+        autor = re.sub(r"\\s+", " ", str(evidencia.get("autor_fonte") or evidencia.get("autor") or "").casefold()).strip()
+        corpo = re.sub(r"\\W+", " ", conteudo.casefold(), flags=re.UNICODE).strip()
+        fingerprint = hashlib.sha256(corpo[:6000].encode("utf-8")).hexdigest() if corpo else ""
+        chave_titulo_autor = (titulo, autor) if titulo and autor else None
+        duplicada = bool(fingerprint and fingerprint in fingerprints)
+        duplicada = duplicada or bool(chave_titulo_autor and chave_titulo_autor in titulos_autores)
+        if duplicada:
+            fontes_invalidas += 1
+            continue
+        if fingerprint:
+            fingerprints.add(fingerprint)
+        if chave_titulo_autor:
+            titulos_autores.add(chave_titulo_autor)
+
         atual = por_dominio.get(dominio)
         if atual is None:
             por_dominio[dominio] = {

@@ -597,28 +597,29 @@ def _construir_fallback_chain() -> list:
 
 
 def _erro_transitorio(erro: Exception) -> bool:
-    """Identifica falhas temporárias que justificam nova tentativa antes do fallback."""
+    """Classifica falhas; cotas esgotadas e autenticação seguem para fallback."""
     mensagem = str(erro).lower()
-
-    # Um 429 por tokens-per-minute não será liberado em 5–10 segundos.
-    # Repetir imediatamente só consome mais chamadas; nesse caso, avance
-    # para o próximo provedor da cadeia (por exemplo, Gemini).
-    # Um 429 do provedor upstream gratuito não será liberado em 5 segundos;
-    # _tentar_openrouter já tentou os demais modelos antes de chegar aqui.
     if "temporarily rate-limited upstream" in mensagem:
         return False
-
-    limite_tpm = (
-        "429" in mensagem
-        and (
-            "tokens per minute" in mensagem
-            or "tokens-per-minute" in mensagem
-            or " tpm" in mensagem
-        )
-    )
-    if limite_tpm:
+    # Cotas diárias/mensais não são liberadas por novas tentativas no mesmo workflow.
+    if any(token in mensagem for token in (
+        "resource_exhausted", "quota exceeded", "quota_exceeded",
+        "daily quota", "per day", "per-day", "limit: 0",
+        "billing not enabled", "insufficient_quota",
+    )):
         return False
-
+    # Erros permanentes de credencial, permissão ou modelo.
+    if any(token in mensagem for token in (
+        "http 401", "http 403", "http 404", "unauthorized",
+        "invalid api key", "permission denied",
+    )):
+        return False
+    # TPM/RPM: avançar para outro provedor, sem repetir chamada que consome cota.
+    if "429" in mensagem and any(token in mensagem for token in (
+        "tokens per minute", "tokens-per-minute", " tpm",
+        "requests per minute", "rate limit", "rate_limit",
+    )):
+        return False
     marcadores = (
         "408", "409", "425", "429", "500", "502", "503", "504",
         "timeout", "timed out", "temporarily unavailable",
@@ -628,9 +629,16 @@ def _erro_transitorio(erro: Exception) -> bool:
     return any(marcador in mensagem for marcador in marcadores)
 
 
-def _aguardar_retry(tentativa: int) -> None:
-    """Backoff curto para não repetir imediatamente chamadas limitadas ou indisponíveis."""
-    espera = min(5 * tentativa, 15)
+def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
+    """Backoff exponencial limitado; respeita Retry-After quando disponível."""
+    espera = min(2 ** max(1, tentativa), 30)
+    resposta = getattr(erro, "response", None)
+    retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
+    if retry_after:
+        try:
+            espera = min(60, max(0, int(float(retry_after))))
+        except (TypeError, ValueError):
+            pass
     print(f"[LLM] Aguardando {espera}s antes de repetir a chamada...")
     time.sleep(espera)
 
@@ -655,7 +663,7 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
                 print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {e}")
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
-                    _aguardar_retry(tentativa)
+                    _aguardar_retry(tentativa, e)
                     continue
                 break
 
@@ -829,7 +837,7 @@ Solicitação:
                 print(f"[LLM] Fallback JSON {detalhe}")
                 if tentativa < max(1, int(tentativas_por_modelo)):
                     if _erro_transitorio(exc):
-                        _aguardar_retry(tentativa)
+                        _aguardar_retry(tentativa, exc)
                     prompt_atual = (
                         prompt_json
                         + f"\n\nA resposta anterior falhou na validação: {str(exc)[:240]}. "

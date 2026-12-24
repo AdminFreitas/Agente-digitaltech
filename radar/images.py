@@ -7,7 +7,9 @@ de imagem nem chaves de serviços pagos. Se o Openverse falhar, consulta o Wikim
 from __future__ import annotations
 
 import math
+import os
 import re
+import time
 import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,7 +19,11 @@ import requests
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
-USER_AGENT = "DigitalTechRadar/1.2 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
+USER_AGENT = "DigitalTechRadar/1.3 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
+OPENVERSE_CLIENT_ID = os.getenv("OPENVERSE_CLIENT_ID", "").strip()
+OPENVERSE_CLIENT_SECRET = os.getenv("OPENVERSE_CLIENT_SECRET", "").strip()
+_OPENVERSE_TOKEN = None
+_OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
@@ -177,6 +183,80 @@ def _buscar_imagem_commons(
                 "imagem_credito_url": credito_url or "https://commons.wikimedia.org/",
                 "imagem_licenca": licenca,
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+                "imagem_largura": str(largura),
+                "imagem_altura": str(altura),
+            }
+    return None
+
+
+
+def _openverse_headers() -> dict[str, str]:
+    """Usa OAuth2 opcional; sem credenciais mantém acesso anônimo."""
+    global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
+    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    if not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET):
+        return headers
+    if _OPENVERSE_TOKEN and time.time() < _OPENVERSE_TOKEN_EXPIRES_AT - 60:
+        headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
+        return headers
+    try:
+        response = requests.post(
+            "https://api.openverse.org/v1/auth_tokens/token/",
+            data={"grant_type": "client_credentials", "client_id": OPENVERSE_CLIENT_ID,
+                  "client_secret": OPENVERSE_CLIENT_SECRET},
+            headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        token = payload.get("access_token") if isinstance(payload, dict) else None
+        if not token:
+            raise ValueError("openverse_token_ausente")
+        _OPENVERSE_TOKEN = str(token)
+        _OPENVERSE_TOKEN_EXPIRES_AT = time.time() + max(300, int(payload.get("expires_in", 36000)))
+        headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
+    except Exception as exc:
+        print(f"[Radar Images] OAuth Openverse indisponível | tipo={type(exc).__name__}", flush=True)
+    return headers
+
+
+def _buscar_imagem_pexels(nome: str, consultas: list[str]) -> dict[str, str] | None:
+    """Fallback Pexels gratuito e opcional, ativado somente com chave configurada."""
+    api_key = os.getenv("PEXELS_API_KEY", "").strip()
+    if not api_key:
+        return None
+    tokens = _tokens(nome)
+    for termo in consultas:
+        try:
+            response = requests.get(
+                "https://api.pexels.com/v1/search",
+                params={"query": termo, "per_page": 30, "orientation": "landscape"},
+                headers={"Authorization": api_key, "User-Agent": USER_AGENT},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            print(f"[Radar Images] Pexels indisponível | tipo={type(exc).__name__}", flush=True)
+            continue
+        for photo in (payload.get("photos") or []) if isinstance(payload, dict) else []:
+            if not isinstance(photo, dict):
+                continue
+            alt = str(photo.get("alt") or "").strip()
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt))
+            src = photo.get("src") or {}
+            url = _https_publica(src.get("large2x") or src.get("large") or src.get("original"))
+            width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
+            if not corresponde or not url or min(width, height) < 320:
+                continue
+            return {
+                "produto": nome, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
+                "imagem_fonte": "Pexels",
+                "imagem_autor": str(photo.get("photographer") or "Autor não informado")[:180],
+                "imagem_credito_url": _https_publica(photo.get("url")) or "https://www.pexels.com/",
+                "imagem_licenca": "Pexels License",
+                "imagem_licenca_url": "https://www.pexels.com/license/",
+                "imagem_largura": str(width), "imagem_altura": str(height),
             }
     return None
 
@@ -198,16 +278,18 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
             response = http_get(
                 OPENVERSE_API,
                 params={"q": termo, "page_size": 40, "mature": "false"},
-                headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+                headers=_openverse_headers(),
                 timeout=TIMEOUT,
             )
             response.raise_for_status()
             payload = response.json()
         except Exception as exc:
             erro_servico = exc
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            # HTTP 401/403 não justifica repetir a mesma chamada; usa as fontes alternativas.
             print(
-                f"[Radar Images] Openverse falhou | consulta={termo[:100]} | "
-                f"erro={type(exc).__name__}: {str(exc)[:180]}",
+                f"[Radar Images] Openverse falhou | status_http={status or 'indisponivel'} | "
+                f"tipo={type(exc).__name__}; fallback habilitado",
                 flush=True,
             )
             continue
@@ -226,6 +308,9 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
                 continue
             licenca = str(item.get("license") or "").strip().lower()
             if licenca not in LICENCAS_PERMITIDAS:
+                continue
+            largura, altura = int(item.get("width") or 0), int(item.get("height") or 0)
+            if min(largura, altura) < 320:
                 continue
 
             texto = " ".join(
@@ -262,6 +347,9 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get) -> dict[
     commons = _buscar_imagem_commons(nome, consultas, http_get=http_get)
     if commons is not None:
         return commons
+    pexels = _buscar_imagem_pexels(nome, consultas)
+    if pexels is not None:
+        return pexels
     if erro_servico is not None:
         raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
