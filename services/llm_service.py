@@ -481,7 +481,7 @@ def _tentar_openrouter(prompt: str) -> str:
     for modelo in modelos:
         try:
             resp = httpx.post(
-                f"{base_url}/v1/chat/completions",
+                f"{base_url}/chat/completions",
                 headers={
                     "Authorization": f"Bearer {OPENROUTER_KEY}",
                     "Content-Type": "application/json",
