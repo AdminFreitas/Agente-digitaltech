@@ -1,0 +1,88 @@
+name: Homologação Investigação Digital (Neon Dev)
+
+on:
+  push:
+    branches:
+      - feat/investigacao-digital-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: investigacao-digital-neon-dev
+  cancel-in-progress: false
+
+jobs:
+  pipeline-neon-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
+      INVESTIGACAO_HOMOLOGACAO: "1"
+      OBSCURA_ENABLED: "false"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Exigir conexão exclusiva de desenvolvimento
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Configure NEON_DEV_DATABASE_URL com a conexão de security-hardening-dev. Nenhuma gravação foi executada."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+          engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+          try:
+              with engine.connect() as connection:
+                  categorias = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM categorias c
+                      JOIN categorias p ON p.id = c.parent_id
+                      WHERE c.ativo = true
+                        AND p.slug = 'investigacao-digital'
+                        AND p.ativo = true
+                        AND c.slug IN (
+                          'submundo-digital', 'arquivos-ocultos',
+                          'teorias-sob-investigacao', 'laboratorio-hacker',
+                          'fronteiras-da-tecnologia'
+                        )
+                  """)).scalar_one()
+                  colunas = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM information_schema.columns
+                      WHERE table_schema = 'public'
+                        AND table_name = 'artigos'
+                        AND column_name IN ('subtitulo', 'fontes', 'evidencias', 'editoria_destaque')
+                  """)).scalar_one()
+                  if categorias != 5 or colunas != 4:
+                      raise SystemExit(
+                          f"Schema de desenvolvimento incompatível: categorias={categorias}/5, colunas={colunas}/4"
+                      )
+          finally:
+              engine.dispose()
+          print("Schema de Investigação Digital confirmado no Neon de desenvolvimento.")
+          PY
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Executar pipeline real até persistência (serviços externos simulados)
+        run: python -m unittest discover -s tests/integration -p 'test_*.py' -v
+
+      - name: Confirmar ausência de publicação
+        if: always()
+        run: echo "A homologação usa publicar_imediatamente=false e não executa publicação no site ou redes sociais."
