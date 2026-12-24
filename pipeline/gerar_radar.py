@@ -471,7 +471,7 @@ Tema: {topic}
 Classificação: {avaliacao.classification}
 Justificativa: {avaliacao.rationale}
 Limitações: {', '.join(avaliacao.limitations) or 'nenhuma'}
-Evidências: {evidencias}
+Evidências: {evidencias_prompt}
 """
     dados = None
     erros_formato = []
