@@ -155,6 +155,28 @@ def _licenca_commons(value: Any) -> str | None:
     return None
 
 
+def _licenca_cc_url_verificavel(url: str | None, licenca: str | None) -> bool:
+    if not url or not licenca:
+        return False
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    if parsed.scheme.lower() != "https" or parsed.hostname not in {
+        "creativecommons.org", "www.creativecommons.org"
+    }:
+        return False
+    caminho = parsed.path.lower()
+    caminhos = {
+        "by": "/licenses/by/",
+        "by-sa": "/licenses/by-sa/",
+        "by-nd": "/licenses/by-nd/",
+        "cc0": "/publicdomain/zero/",
+        "pdm": "/publicdomain/mark/",
+    }
+    return caminho.startswith(caminhos.get(str(licenca).lower(), "__licenca_invalida__"))
+
+
 def _texto_metadata(value: Any) -> str:
     bruto = str(value or "")
     bruto = re.sub(r"<[^>]+>", " ", bruto)
@@ -209,13 +231,17 @@ def _imagem_commons_de_paginas(
             })
             continue
         licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
-        if licenca not in LICENCAS_PERMITIDAS:
+        licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
+        if (
+            licenca not in LICENCAS_PERMITIDAS
+            or not _licenca_cc_url_verificavel(licenca_url, licenca)
+        ):
             _adicionar_diagnostico(diagnosticos, {
                 "fonte": "Wikimedia Commons", "resultado": "reprovada",
-                "motivo": "licenca_ausente_ou_nao_permitida",
+                "motivo": "licenca_ausente_nao_permitida_ou_url_nao_verificavel",
                 "titulo": titulo, "licenca": licenca or "não informada",
                 "licenca_original": (metadata.get("LicenseShortName") or {}).get("value"),
-                "url": url_candidata,
+                "licenca_url": licenca_url, "url": url_candidata,
             })
             continue
         image_url = _https_publica(url_candidata)
@@ -227,7 +253,6 @@ def _imagem_commons_de_paginas(
             })
             continue
         credito_url = _https_publica(info.get("descriptionurl"))
-        licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
         autor = _texto_metadata((metadata.get("Artist") or {}).get("value")) or "Autor não informado"
         return {
             "produto": nome,
@@ -778,12 +803,16 @@ def buscar_imagem_item(
                 })
                 continue
             licenca = str(item.get("license") or "").strip().lower()
-            if licenca not in LICENCAS_PERMITIDAS:
+            licenca_url = _https_publica(item.get("license_url"))
+            if (
+                licenca not in LICENCAS_PERMITIDAS
+                or not _licenca_cc_url_verificavel(licenca_url, licenca)
+            ):
                 _adicionar_diagnostico(diagnosticos, {
                     "fonte": "Openverse", "resultado": "reprovada",
-                    "motivo": "licenca_ausente_ou_nao_permitida",
-                    "licenca": licenca or "não informada", "url": url,
-                    "credito_url": item.get("foreign_landing_url"),
+                    "motivo": "licenca_ausente_nao_permitida_ou_url_nao_verificavel",
+                    "licenca": licenca or "não informada", "licenca_url": licenca_url,
+                    "url": url, "credito_url": item.get("foreign_landing_url"),
                 })
                 continue
             largura, altura = int(item.get("width") or 0), int(item.get("height") or 0)
@@ -822,7 +851,7 @@ def buscar_imagem_item(
                 "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
                 "imagem_credito_url": credito_url or "https://openverse.org/",
                 "imagem_licenca": licenca,
-                "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+                "imagem_licenca_url": licenca_url,
                 "imagem_largura": str(largura),
                 "imagem_altura": str(altura),
                 "imagem_validacao_status": "aprovada",
