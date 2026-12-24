@@ -384,5 +384,32 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         self.assertIn("ollama local", llm_service._PROVEDOR_COOLDOWNS)
 
 
+    def test_invalid_json_moves_to_next_free_provider_without_retrying_same_one(self):
+        from unittest.mock import Mock
+
+        groq = Mock(return_value="resposta sem JSON")
+        ollama = Mock(return_value='{"ok": true}')
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        with patch.object(
+            llm_service, "PROVEDORES", [("Groq", groq), ("Ollama local", ollama)]
+        ), patch.object(llm_service, "GROQ_KEY", "test-key"), patch.object(
+            llm_service, "GEMINI_KEY", ""
+        ):
+            resultado = llm_service._gerar_json_com_provedores_gratuitos(
+                "prompt", "validar", "descrição", schema,
+                tentativas_por_modelo=2, erros_anteriores=[],
+            )
+
+        self.assertEqual(resultado["dados"], {"ok": True})
+        self.assertEqual(resultado["provedor"], "Ollama local")
+        groq.assert_called_once()
+        ollama.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
