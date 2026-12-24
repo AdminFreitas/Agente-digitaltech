@@ -57,6 +57,7 @@ class RadarEvidenceTests(unittest.TestCase):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
             evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
+            evidencia("https://security-review.example.net/report", "rss", source_role="independent"),
             {
                 "tipo": "imagem_item_visual",
                 "imagem_url": "https://images.example.org/photo.jpg",
@@ -67,14 +68,48 @@ class RadarEvidenceTests(unittest.TestCase):
         self.assertTrue(resultado["aprovada"], resultado)
         self.assertEqual(resultado["fontes_invalidas"], 0)
 
-    def test_exige_fonte_primaria_e_confirmacao_independente(self):
+    def test_exige_uma_fonte_primaria_e_duas_independentes_de_grupos_distintos(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent", autor="Ana"),
+            evidencia("https://security-review.example.net/report", "rss", source_role="independent", autor="Bruno"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertTrue(resultado["aprovada"], resultado)
-        self.assertEqual(resultado["total_dominios"], 2)
+        self.assertEqual(resultado["total_dominios"], 3)
+        self.assertEqual(resultado["total_grupos_independentes"], 2)
+
+    def test_apenas_uma_fonte_independente_nao_aprova(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fontes_independentes_insuficientes", resultado["problemas"])
+        self.assertEqual(resultado["total_grupos_independentes"], 1)
+
+    def test_duas_publicacoes_do_mesmo_grupo_contam_como_uma_fonte(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary"),
+            evidencia("https://www.wired.com/story/example", "rss", source_role="independent", autor="Ana"),
+            evidencia("https://arstechnica.com/security/example", "rss", source_role="independent", autor="Bruno"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fontes_independentes_insuficientes", resultado["problemas"])
+        self.assertIn("fontes_compartilham_dominio_ou_grupo_proprietario", resultado["problemas"])
+
+    def test_duas_fontes_do_mesmo_autor_nao_contam_como_independentes(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary"),
+            evidencia("https://revista-a.example.org/noticia", "rss", source_role="independent", autor="Maria Silva"),
+            evidencia("https://revista-b.example.net/reportagem", "rss", source_role="independent", autor="Maria Silva"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fontes_independentes_insuficientes", resultado["problemas"])
+        self.assertIn("fontes_compartilham_autor", resultado["problemas"])
 
     def test_domains_owned_by_same_group_do_not_count_as_independent(self):
         fontes = [
