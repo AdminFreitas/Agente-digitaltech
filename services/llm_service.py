@@ -704,6 +704,8 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
                 print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {e}")
                 _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                if _erro_limite_provedor(e):
+                    break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
                     _aguardar_retry(tentativa, e)
                     continue
@@ -730,6 +732,9 @@ gerar_slug = _gerar_slug
 def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
     erros = []
     for nome, funcao in PROVEDORES:
+        if _provedor_em_cooldown(nome):
+            print(f"[LLM] Ignorando {nome}: provedor em cooldown nesta execução.")
+            continue
         for tentativa in range(1, tentativas_por_provedor + 1):
             try:
                 print(f"[LLM] (gerar_texto) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
@@ -739,14 +744,16 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
                 raise RuntimeError("resposta vazia")
             except Exception as e:
                 print(f"[LLM] (gerar_texto) {nome} falhou: {e}")
+                _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                if _erro_limite_provedor(e):
+                    break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
-                    _aguardar_retry(tentativa)
+                    _aguardar_retry(tentativa, e)
                     continue
                 break
 
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
-
 
 def _extrair_json_objeto(texto: str) -> dict:
     bruto = str(texto or "").strip()
@@ -878,6 +885,8 @@ Solicitação:
                 detalhe = f"{nome} tentativa {tentativa}: {type(exc).__name__}: {str(exc)[:240]}"
                 erros.append(detalhe)
                 print(f"[LLM] Fallback JSON {detalhe}")
+                if _erro_limite_provedor(exc):
+                    break
                 if tentativa < max(1, int(tentativas_por_modelo)):
                     if _erro_transitorio(exc):
                         _aguardar_retry(tentativa, exc)
@@ -1011,14 +1020,10 @@ def gerar_json_com_metadados(
                 detalhe = f"HTTP {exc.response.status_code}: {exc.response.text[:240]}"
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
-                if exc.response.status_code == 429 and any(token in detalhe.lower() for token in (
-                    "free-models-per-day", "quota", "per day", "daily limit",
-                )):
+                if exc.response.status_code in {401, 429}:
                     quota_openrouter_esgotada = True
                     _registrar_falha_provedor("OpenRouter", exc)
-                    print("[LLM] Cota diária do OpenRouter esgotada; interrompendo tentativas em outros modelos.")
-                    break
-                if exc.response.status_code in {401, 429}:
+                    print("[LLM] OpenRouter indisponível por autenticação/limite; interrompendo tentativas em outros modelos.")
                     break
             except Exception as exc:
                 erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
@@ -1072,9 +1077,12 @@ def gerar_texto_com_metadados(
                 raise RuntimeError("resposta vazia")
             except Exception as e:
                 print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {e}")
+                _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                if _erro_limite_provedor(e):
+                    break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
-                    _aguardar_retry(tentativa)
+                    _aguardar_retry(tentativa, e)
                     continue
                 break
 
