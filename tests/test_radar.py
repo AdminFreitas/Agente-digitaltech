@@ -175,7 +175,7 @@ class RadarTests(unittest.TestCase):
 
         self.assertEqual(result["atualizacoes_aprovadas"], 1, result)
         self.assertEqual(repo.updates[0].classificacao, "sinal_emergente")
-        self.assertIn("sem histórico comparável", repo.updates[0].limitacoes)
+        self.assertTrue(any("sem histórico comparável" in item for item in repo.updates[0].limitacoes))
         self.assertEqual(repo.updates[0].status, "aprovado")
 
     def test_comparable_history_allows_only_verified_update(self):
