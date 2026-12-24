@@ -1166,14 +1166,11 @@ Solicitação:
                 print(f"[LLM] Fallback JSON {detalhe}")
                 if _erro_limite_provedor(exc):
                     break
-                if tentativa < max(1, int(tentativas_por_modelo)):
-                    if _erro_transitorio(exc):
-                        _aguardar_retry(tentativa, exc)
-                    prompt_atual = (
-                        prompt_json
-                        + f"\n\nA resposta anterior falhou na validação: {str(exc)[:240]}. "
-                        + "Corrija a resposta e retorne somente o objeto JSON completo."
-                    )
+                if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
+                    _aguardar_retry(tentativa, exc)
+                    continue
+                # JSON inválido/schema reprovado: não repetir no mesmo provedor.
+                break
 
     raise RuntimeError(
         "Nenhum provedor gratuito conseguiu retornar JSON estruturado válido: "
