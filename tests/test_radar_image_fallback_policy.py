@@ -20,6 +20,12 @@ class FakeResponse:
 
 
 class RadarImageFallbackPolicyTests(unittest.TestCase):
+    def setUp(self):
+        images._OPENVERSE_COOLDOWN_UNTIL = 0.0
+        images._OPENVERSE_COOLDOWN_REASON = ""
+        images._OPENVERSE_TOKEN = None
+        images._OPENVERSE_TOKEN_EXPIRES_AT = 0.0
+
     def test_openverse_401_does_not_prevent_commons_fallback(self):
         def fake_get(url, **kwargs):
             if "api.openverse.org" in url:

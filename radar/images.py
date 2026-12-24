@@ -1,6 +1,6 @@
 """Imagens editoriais do Radar Tech, com busca específica por item visual.
 
-Este módulo é exclusivo do Radar Tech; a recuperação é limitada; somente ativos com origem, licença e validação técnica registradas podem ser aprovados. Não altera o serviço de imagens dos
+Este módulo é exclusivo do Radar Tech; a recuperação é limitada; consultas distintas continuam sendo avaliadas pelos provedores. Não altera o serviço de imagens dos
 artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não usa geração de imagem nem serviços pagos. Cada fonte exige validação de relevância, acessibilidade e licença.
 """
 from __future__ import annotations
@@ -23,6 +23,8 @@ OPENVERSE_CLIENT_ID = os.getenv("OPENVERSE_CLIENT_ID", "").strip()
 OPENVERSE_CLIENT_SECRET = os.getenv("OPENVERSE_CLIENT_SECRET", "").strip()
 _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
+_OPENVERSE_COOLDOWN_UNTIL = 0.0
+_OPENVERSE_COOLDOWN_REASON = ""
 LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
@@ -52,18 +54,36 @@ def _tokens(value: str) -> set[str]:
     }
 
 
-def _corresponde_ao_item(tokens: set[str], encontrados: set[str]) -> tuple[bool, int]:
-    """Aceita pequenas variações descritivas, mas exige identificadores de modelo."""
+def _corresponde_ao_item(
+    tokens: set[str],
+    encontrados: set[str],
+    consulta_contexto: str = "",
+) -> tuple[bool, int]:
+    """Exige o nome do item e, quando indicado, contexto visual compatível."""
     if not tokens:
         return False, 0
-
     identificadores = {token for token in tokens if any(char.isdigit() for char in token)}
     if not identificadores.issubset(encontrados):
         return False, 0
-
     minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else math.ceil(len(tokens) * 0.75)
     cobertura = len(tokens.intersection(encontrados))
-    return cobertura >= minimo, cobertura
+    if cobertura < minimo:
+        return False, cobertura
+    contexto = _tokens(consulta_contexto)
+    termos_contextuais = contexto & {
+        "software", "interface", "app", "application", "dashboard",
+        "editor", "design", "graphic", "screenshot", "screen", "ui",
+        "code", "framework", "library", "api", "sdk", "board",
+        "chip", "hardware", "development", "robot", "robotics",
+        "sensor", "camera", "phone", "smartphone", "tablet",
+        "computer", "laptop", "monitor", "device",
+    }
+    if "logo" in contexto:
+        if "logo" not in encontrados and not termos_contextuais.intersection(encontrados):
+            return False, cobertura
+    elif termos_contextuais and not termos_contextuais.intersection(encontrados):
+        return False, cobertura
+    return True, cobertura
 
 
 def _https_publica(value: Any) -> str | None:
@@ -105,6 +125,7 @@ def _buscar_imagem_commons(
     nome: str,
     consultas: list[str],
     http_get=requests.get,
+    consulta_contexto: str = "",
 ) -> dict[str, str] | None:
     """Fallback gratuito do Wikimedia Commons, com licença e crédito explícitos."""
     tokens = _tokens(nome)
@@ -163,7 +184,7 @@ def _buscar_imagem_commons(
                 or (metadata.get("ObjectName") or {}).get("value")
                 or ""
             )
-            corresponde, _ = _corresponde_ao_item(tokens, _tokens(titulo + " " + descricao))
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(titulo + " " + descricao), consulta_contexto)
             if not corresponde:
                 continue
 
@@ -178,6 +199,8 @@ def _buscar_imagem_commons(
             autor = _texto_metadata((metadata.get("Artist") or {}).get("value")) or "Autor não informado"
             return {
                 "produto": nome,
+                "nome": nome,
+                "consulta": consulta_contexto,
                 "imagem_url": image_url,
                 "imagem_alt": (descricao or titulo or nome)[:300],
                 "imagem_fonte": "Wikimedia Commons",
@@ -270,7 +293,7 @@ def _validar_url_imagem(url: str) -> bool:
         return False
 
 
-def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True) -> dict[str, str] | None:
+def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
     """Fallback Pexels gratuito e opcional, ativado somente com chave configurada."""
     api_key = os.getenv("PEXELS_API_KEY", "").strip()
     if not api_key:
@@ -293,7 +316,7 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             if not isinstance(photo, dict):
                 continue
             alt = str(photo.get("alt") or "").strip()
-            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt))
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
             src = photo.get("src") or {}
             url = _https_publica(src.get("large2x") or src.get("large") or src.get("original"))
             width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
@@ -302,7 +325,7 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             if validar_url and not _validar_url_imagem(url):
                 continue
             return {
-                "produto": nome, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
+                "produto": nome, "nome": nome, "consulta": consulta_contexto, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
                 "imagem_fonte": "Pexels",
                 "imagem_autor": str(photo.get("photographer") or "Autor não informado")[:180],
                 "imagem_credito_url": _https_publica(photo.get("url")) or "https://www.pexels.com/",
@@ -317,6 +340,9 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
+    global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
+    if time.monotonic() < _OPENVERSE_COOLDOWN_UNTIL:
+        raise RuntimeError(f"openverse_em_cooldown:{_OPENVERSE_COOLDOWN_REASON}")
     for tentativa in range(1, 3):
         headers = _openverse_headers()
         try:
@@ -339,18 +365,31 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
                 print("[Radar Images] Token Openverse rejeitado; renovando OAuth2 uma vez.", flush=True)
                 continue
+            retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
             transitorio = status == 429 or (status is not None and 500 <= status <= 599)
             transitorio = transitorio or isinstance(
                 exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)
             )
             if transitorio and tentativa < 2:
-                retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
                 try:
                     espera = min(30, max(0, int(float(retry_after)))) if retry_after else 2 ** tentativa
                 except (TypeError, ValueError):
                     espera = 2 ** tentativa
                 time.sleep(espera)
                 continue
+            if status in {401, 403}:
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 3600
+                _OPENVERSE_COOLDOWN_REASON = f"http_{status}"
+            elif status == 429:
+                try:
+                    espera_cooldown = max(1, int(float(retry_after))) if retry_after else 60
+                except (TypeError, ValueError):
+                    espera_cooldown = 60
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + min(24 * 60 * 60, espera_cooldown)
+                _OPENVERSE_COOLDOWN_REASON = "http_429"
+            elif transitorio:
+                _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 30
+                _OPENVERSE_COOLDOWN_REASON = "falha_transitoria"
             raise
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
@@ -405,7 +444,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 for key in ("title", "alt", "description")
             )
             encontrados = _tokens(texto)
-            corresponde, cobertura = _corresponde_ao_item(tokens, encontrados)
+            corresponde, cobertura = _corresponde_ao_item(tokens, encontrados, consulta)
             if not corresponde:
                 continue
 
@@ -413,6 +452,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             licenca_url = _https_publica(item.get("license_url"))
             imagem = {
                 "produto": nome,
+                "nome": nome,
+                "consulta": consulta,
                 "imagem_url": url,
                 "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
                 "imagem_fonte": "Openverse",
@@ -420,6 +461,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 "imagem_credito_url": credito_url or "https://openverse.org/",
                 "imagem_licenca": licenca,
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
+                "imagem_largura": str(largura),
+                "imagem_altura": str(altura),
             }
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
@@ -436,12 +479,12 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             return melhor[1]
         print("[Radar Images] Melhor resultado Openverse reprovado na validação HTTP/formato.", flush=True)
 
-    commons = _buscar_imagem_commons(nome, consultas, http_get=http_get)
+    commons = _buscar_imagem_commons(nome, consultas, http_get=http_get, consulta_contexto=consulta)
     if commons is not None:
         if not validar_url or _validar_url_imagem(commons["imagem_url"]):
             return commons
         print("[Radar Images] Imagem Commons reprovada na validação HTTP/formato.", flush=True)
-    pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url)
+    pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
     if pexels is not None:
         return pexels
     if erro_servico is not None:

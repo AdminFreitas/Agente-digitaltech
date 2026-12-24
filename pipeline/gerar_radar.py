@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -159,6 +160,8 @@ def executar_radar(
                 "tipo": "imagem_item_visual",
                 "titulo": imagem["produto"],
                 "produto": imagem["produto"],
+                "nome": imagem.get("nome") or imagem["produto"],
+                "consulta": imagem.get("consulta"),
                 "imagem_url": imagem["imagem_url"],
                 "imagem_alt": imagem["imagem_alt"],
                 "imagem_fonte": imagem["imagem_fonte"],
@@ -450,6 +453,39 @@ def _extrair_json_resposta(texto: str) -> dict[str, Any]:
     return dados
 
 
+
+def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
+    """Rejeita nomes de repositório e consultas sem um alvo visual específico."""
+    nome = str(nome or "").strip()
+    consulta = str(consulta or "").strip()
+    if not nome or not consulta or nome.casefold() not in str(corpo or "").casefold():
+        return False
+    nome_normalizado = re.sub(r"\s+", " ", nome.casefold()).strip()
+    consulta_normalizada = re.sub(r"\s+", " ", consulta.casefold()).strip()
+    if nome_normalizado == consulta_normalizada or "/" in nome or "\\" in nome:
+        return False
+    tokens_nome = re.findall(r"[a-z0-9]+", nome.casefold())
+    tokens_consulta = set(re.findall(r"[a-z0-9]+", consulta.casefold()))
+    if not 1 <= len(tokens_nome) <= 3:
+        return False
+    termos_repositorio = {"repo", "repository", "github", "playground", "project", "projeto", "slug"}
+    if any(token in termos_repositorio for token in tokens_nome):
+        return False
+    if nome_normalizado in {"ai", "generative ai", "artificial intelligence", "technology", "software"}:
+        return False
+    if not all(token in tokens_consulta for token in tokens_nome):
+        return False
+    descritores_visuais = {
+        "logo", "logotipo", "interface", "screenshot", "captura", "dashboard",
+        "painel", "placa", "board", "chip", "hardware", "produto", "product",
+        "device", "app", "aplicativo", "diagrama", "diagram", "arquitetura",
+        "architecture", "terminal", "foto", "photo", "photograph", "imagem",
+        "image", "framework", "library", "biblioteca", "modelo", "model",
+        "sensor", "tela", "screen", "robot", "robotica",
+    }
+    return bool(tokens_consulta & descritores_visuais)
+
+
 def _gerar_atualizacao(topic, sinais, avaliacao, evidencias) -> dict[str, Any]:
     evidencias_prompt = compactar_evidencias_para_prompt(evidencias, str(topic))
     prompt = f"""Você é editor do Radar Tech do DigitalTech. Escreva uma atualização curta em português brasileiro.
@@ -464,9 +500,12 @@ Responda somente JSON válido com exatamente estas chaves:
 }}
 IMAGEM É OBRIGATÓRIA PARA PUBLICAÇÃO NO SITE:
 - Retorne exatamente um item_visual principal, diretamente relacionado ao assunto central da atualização.
-- O nome do item deve aparecer literalmente no corpo_markdown e a consulta deve identificar o assunto com precisão.
-- Prefira nomes curtos e visualmente pesquisáveis (marca, tecnologia, produto, modelo ou logotipo público), com 1 a 3 termos relevantes.
-- Evite nomes internos de repositórios, slugs ou conceitos abstratos quando não houver referência visual pública; escolha um componente técnico representativo que esteja explicitamente citado no corpo.
+- O nome do item deve aparecer literalmente no corpo_markdown e ter de 1 a 3 termos.
+- A consulta deve ser diferente do nome e conter um descritor visual específico: logo, interface screenshot, dashboard, development board, chip, hardware, product photo ou architecture diagram.
+- Para projetos/repositórios de software, NÃO use nome do repositório, proprietário, slug ou "playground". Escolha a tecnologia, framework, produto, dispositivo ou interface real explicitamente citada nas evidências. Exemplo: nome "NestJS"; consulta "NestJS framework logo".
+- Para hardware, prefira o modelo exato da placa/dispositivo. Exemplo: nome "ESP32"; consulta "ESP32 development board photo".
+- Para aplicativos, prefira o nome do produto e a interface real. Exemplo: nome "GlowGuide AI"; consulta "GlowGuide AI app interface screenshot".
+- Não use "IA", "tecnologia" ou outro conceito amplo como único nome visual.
 - Não invente imagens, autores, licenças ou fontes. Não use consultas genéricas ou imagens decorativas.
 - Se não houver imagem específica adequada, descreva um item visual alternativo realmente representativo do assunto; nunca declare que a imagem existe. O código fará a busca e validará a correspondência e a licença.
 - Uma atualização sem imagem válida não pode ser aprovada nem publicada.
@@ -479,6 +518,7 @@ Evidências: {evidencias_prompt}
     dados = None
     erros_formato = []
     provedores_excluidos: set[str] = set()
+    aviso_visual_final = None
     for tentativa in range(3):
         resultado = None
         try:
@@ -492,6 +532,41 @@ Evidências: {evidencias_prompt}
             corpo_teste = str(candidato.get("corpo_markdown") or "").strip()
             if not titulo_teste or not resumo_teste or not corpo_teste:
                 raise ValueError("resposta_radar_sem_campos_editoriais_obrigatorios")
+            itens_teste = candidato.get("itens_visuais")
+            itens_teste_validos = []
+            if isinstance(itens_teste, list):
+                for item_teste in itens_teste:
+                    item_teste = item_teste if isinstance(item_teste, dict) else {}
+                    if _item_visual_valido(
+                        item_teste.get("nome"), item_teste.get("consulta"), corpo_teste
+                    ):
+                        itens_teste_validos.append({
+                            "nome": str(item_teste.get("nome")).strip(),
+                            "consulta": str(item_teste.get("consulta")).strip(),
+                        })
+            if itens_teste_validos:
+                candidato["itens_visuais"] = itens_teste_validos[:1]
+                if len(itens_teste_validos) > 1:
+                    candidato["aviso_visual"] = "itens_visuais_excedentes_ignorados"
+                dados = candidato
+                break
+            aviso_visual_final = (
+                "item_visual_invalido_ignorado"
+                if isinstance(itens_teste, list) and itens_teste
+                else "itens_visuais_ausentes_ou_invalidos"
+            )
+            erros_formato.append(aviso_visual_final)
+            if tentativa < 2:
+                prompt += (
+                    "\n\nRECUPERAÇÃO VISUAL: o item visual anterior não foi específico ou verificável. "
+                    "Não use nome de repositório, proprietário, slug, playground ou conceito abstrato. "
+                    "Escolha uma tecnologia, produto, dispositivo ou interface explicitamente citada "
+                    "no corpo e nas evidências. O nome deve ter 1 a 3 termos, aparecer literalmente "
+                    "no corpo e a consulta deve ser diferente do nome, conter o nome completo e "
+                    "um descritor visual específico (logo, interface screenshot, dashboard, "
+                    "development board, chip ou product photo). Retorne exatamente um item visual."
+                )
+                continue
             dados = candidato
             break
         except (ValueError, json.JSONDecodeError) as exc:
@@ -507,12 +582,11 @@ Evidências: {evidencias_prompt}
                 )
     if dados is None:
         raise ValueError("resposta_radar_invalida_apos_recuperacao:" + ";".join(erros_formato))
-
     titulo = str(dados.get("titulo") or "").strip()
     resumo = str(dados.get("resumo") or "").strip()
     corpo = str(dados.get("corpo_markdown") or "").strip()
     itens = dados.get("itens_visuais")
-    aviso_visual = None
+    aviso_visual = dados.get("aviso_visual") or aviso_visual_final
     itens_validos = []
     if not isinstance(itens, list):
         aviso_visual = "itens_visuais_ausentes_ou_invalidos"
@@ -520,7 +594,7 @@ Evidências: {evidencias_prompt}
         for item in itens:
             nome = str(item.get("nome") or "").strip() if isinstance(item, dict) else ""
             consulta = str(item.get("consulta") or "").strip() if isinstance(item, dict) else ""
-            if nome and consulta and nome.casefold() in corpo.casefold():
+            if _item_visual_valido(nome, consulta, corpo):
                 itens_validos.append({"nome": nome, "consulta": consulta})
             else:
                 aviso_visual = "item_visual_invalido_ignorado"

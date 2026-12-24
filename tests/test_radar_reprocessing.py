@@ -5,6 +5,8 @@ from scripts.reprocessar_rascunhos_radar import (
     _mesclar_evidencias,
     _pesquisar_fontes_com_retry,
     _sinais_das_fontes_registradas,
+    _remover_anexos_visuais_antigos,
+    _remover_anexos_visuais_antigos,
 )
 
 
@@ -111,6 +113,15 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertEqual(len(sinais), 1)
         self.assertEqual(sinais[0].source_type, "official")
         self.assertEqual(sinais[0].raw["source_role"], "primary")
+
+    def test_old_visual_attachments_are_removed_before_reprocessing(self):
+        evidencias = [
+            {"tipo": "fonte", "url": "https://example.com/source"},
+            {"tipo": "imagem_item_visual", "imagem_url": "https://example.com/old.jpg"},
+        ]
+        result = _remover_anexos_visuais_antigos(evidencias)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["tipo"], "fonte")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,19 @@
 import unittest
+from unittest.mock import patch
 
-from radar.images import RadarImageError, buscar_imagem_item, buscar_imagens_radar
+import radar.images as images
+
+from radar.images import (
+    RadarImageError, _consultar_openverse, _corresponde_ao_item, _tokens,
+    buscar_imagem_item, buscar_imagens_radar,
+)
 
 
 class RadarImagesTests(unittest.TestCase):
+    def setUp(self):
+        images._OPENVERSE_COOLDOWN_UNTIL = 0.0
+        images._OPENVERSE_COOLDOWN_REASON = ""
+
     def test_accepts_only_image_metadata_matching_the_exact_product(self):
         def fake_get(url, **kwargs):
             class Response:
@@ -19,7 +29,11 @@ class RadarImagesTests(unittest.TestCase):
 
         result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra product photo", fake_get)
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
+        self.assertEqual(result["nome"], "Samsung Galaxy S26 Ultra")
+        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra product photo")
         self.assertEqual(result["imagem_url"], "https://img.example/phone.jpg")
+        self.assertEqual(result["imagem_largura"], "1200")
+        self.assertEqual(result["imagem_altura"], "800")
 
     def test_rejects_generic_image_when_exact_model_is_not_identified(self):
         def fake_get(url, **kwargs):
@@ -181,17 +195,15 @@ class RadarImagesTests(unittest.TestCase):
                         "query": {
                             "pages": {
                                 "123": {
-                                    "title": "File:Raspberry Pi5 8GB Packaging Box.jpg",
+                                    "title": "File:Raspberry Pi 5 single board computer.jpg",
                                     "imageinfo": [{
                                         "thumburl": "https://thumb.wikimedia.org/example.jpg",
-                                        "mime": "image/svg+xml",
-                                        "width": 1200,
-                                        "height": 800,
+                                        "mime": "image/jpeg",
                                         "width": 1200,
                                         "height": 800,
                                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi5.jpg",
                                         "extmetadata": {
-                                            "ImageDescription": {"value": "Raspberry Pi5 8GB"},
+                                            "ImageDescription": {"value": "Raspberry Pi 5 single board computer development kit"},
                                             "LicenseShortName": {"value": "CC BY-SA 4.0"},
                                             "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"},
                                             "Artist": {"value": "<a>Contributor</a>"},
@@ -203,7 +215,7 @@ class RadarImagesTests(unittest.TestCase):
                     }
             return Response()
 
-        result = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer", fake_get)
+        result = buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5 single board computer", fake_get, validar_url=False)
         self.assertEqual(result["imagem_fonte"], "Wikimedia Commons")
         self.assertEqual(result["imagem_licenca"], "by-sa")
         self.assertEqual(result["imagem_url"], "https://thumb.wikimedia.org/example.jpg")
@@ -273,6 +285,63 @@ class RadarImagesTests(unittest.TestCase):
 
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Raspberry Pi 5", "Raspberry Pi 5", fake_get)
+
+    def test_rejects_physical_stylus_photo_for_graphic_design_software(self):
+        tokens = _tokens("Stylus")
+        descricao_foto = _tokens(
+            "Close-up of a Samsung smartphone and stylus highlighting rear cameras"
+        )
+        corresponde, _ = _corresponde_ao_item(
+            tokens, descricao_foto,
+            "Stylus graphic design software interface screenshot",
+        )
+        self.assertFalse(corresponde)
+
+    def test_accepts_screenshot_matching_software_visual_context(self):
+        tokens = _tokens("Stylus")
+        descricao = _tokens("Stylus graphic design software interface screenshot")
+        corresponde, _ = _corresponde_ao_item(
+            tokens, descricao,
+            "Stylus graphic design software interface screenshot",
+        )
+        self.assertTrue(corresponde)
+
+    def test_rejects_physical_stylus_photo_for_software_logo_query(self):
+        tokens = _tokens("Stylus")
+        descricao_foto = _tokens("Samsung smartphone and stylus close-up")
+        corresponde, _ = _corresponde_ao_item(
+            tokens, descricao_foto, "Stylus software logo"
+        )
+        self.assertFalse(corresponde)
+
+    def test_openverse_401_enters_cooldown_and_skips_repeated_requests(self):
+        class UnauthorizedResponse:
+            status_code = 401
+            headers = {}
+            def raise_for_status(self):
+                error = images.requests.HTTPError("401 Unauthorized")
+                error.response = self
+                raise error
+            def json(self):
+                return {}
+
+        chamadas = []
+        def fake_get(url, **kwargs):
+            chamadas.append(url)
+            return UnauthorizedResponse()
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", ""), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", ""
+        ), patch.object(images, "_OPENVERSE_COOLDOWN_UNTIL", 0.0), patch.object(
+            images, "_OPENVERSE_COOLDOWN_REASON", ""
+        ), patch.object(images.time, "monotonic", side_effect=[100, 100, 101]):
+            with self.assertRaisesRegex(images.requests.HTTPError, "401"):
+                _consultar_openverse("Stylus software logo", fake_get)
+            self.assertEqual(images._OPENVERSE_COOLDOWN_UNTIL, 3700)
+            with self.assertRaisesRegex(RuntimeError, "openverse_em_cooldown"):
+                _consultar_openverse("GlowGuide AI app interface", fake_get)
+
+        self.assertEqual(len(chamadas), 1)
 
 
 if __name__ == "__main__":
