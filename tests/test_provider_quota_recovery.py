@@ -205,5 +205,76 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         llm_service._PROVEDOR_COOLDOWNS.clear()
 
 
+    def test_loads_persisted_gemini_cooldown_from_neon(self):
+        import json
+
+        class Result:
+            def fetchall(self):
+                return [(
+                    "ai_provider_status_gemini",
+                    json.dumps({
+                        "provider": "gemini",
+                        "estado": "cota_excedida",
+                        "ultimo_erro": "daily quota",
+                        "cooldown_until_epoch": 2000,
+                    }),
+                )]
+
+        class Session:
+            def execute(self, *args, **kwargs):
+                return Result()
+            def close(self):
+                return None
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        with patch("config.database.SessionLocal", return_value=Session()), patch.object(
+            llm_service, "_PERSISTENCIA_COOLDOWNS_CARREGADA", False
+        ), patch.object(llm_service.time, "time", return_value=1000), patch.object(
+            llm_service.time, "monotonic", return_value=50
+        ):
+            self.assertTrue(llm_service._provedor_em_cooldown("Gemini"))
+            self.assertEqual(llm_service._ESTADO_PROVEDORES["gemini"]["estado"], "cota_excedida")
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        llm_service._PERSISTENCIA_COOLDOWNS_CARREGADA = False
+
+    def test_persists_daily_quota_cooldown_to_neon(self):
+        import json
+
+        class Session:
+            def __init__(self):
+                self.sql = ""
+                self.params = {}
+                self.committed = False
+            def execute(self, statement, params):
+                self.sql = str(statement)
+                self.params = params
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                return None
+            def close(self):
+                return None
+
+        session = Session()
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch("config.database.SessionLocal", return_value=session), patch.object(
+            llm_service.time, "time", return_value=1000
+        ), patch.object(llm_service.time, "monotonic", return_value=50):
+            llm_service._registrar_falha_provedor(
+                "Gemini", RuntimeError("HTTP 429 daily quota exceeded")
+            )
+
+        payload = json.loads(session.params["valor"])
+        self.assertEqual(session.params["chave"], "ai_provider_status_gemini")
+        self.assertEqual(payload["provider"], "gemini")
+        self.assertEqual(payload["estado"], "cota_excedida")
+        self.assertEqual(payload["cooldown_until_epoch"], 1000 + 24 * 60 * 60)
+        self.assertIn("ON CONFLICT", session.sql)
+        self.assertTrue(session.committed)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
