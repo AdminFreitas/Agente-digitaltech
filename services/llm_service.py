@@ -738,6 +738,16 @@ def _persistir_cooldown_provedor(
             r"\1\2[REDACTED]",
             str(erro)[:240],
         )
+        mensagem = re.sub(
+            r"(?i)([?&](?:key|api_key|token|secret)=)[^&\s]+",
+            r"\1[REDACTED]",
+            mensagem,
+        )
+        mensagem = re.sub(
+            r"(?i)(bearer\s+)[A-Za-z0-9._-]+",
+            r"\1[REDACTED]",
+            mensagem,
+        )
         payload = json.dumps({
             "provider": nome,
             "estado": estado.get("estado") or "indisponivel",
