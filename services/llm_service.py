@@ -732,9 +732,18 @@ def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
             60 if unidade in {"m", "min", "minutes"} else 1
         )
         return max(1, min(24 * 60 * 60, int(quantidade * fator + 0.999)))
-    correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", mensagem, re.IGNORECASE)
+    correspondencia = re.search(
+        r"retry-after\s*[:=]\s*(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hr|hours)?",
+        mensagem, re.IGNORECASE,
+    )
     if correspondencia:
-        return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
+        valor = float(correspondencia.group(1))
+        unidade = (correspondencia.group(2) or "s").lower()
+        fator = 0.001 if unidade == "ms" else (
+            3600 if unidade in {"h", "hr", "hours"} else
+            60 if unidade in {"m", "min", "minutes"} else 1
+        )
+        return max(1, min(24 * 60 * 60, int(valor * fator + 0.999)))
     correspondencia = re.search(r"retryDelay[^0-9]{0,20}(\d+)\s*s", mensagem, re.IGNORECASE)
     if correspondencia:
         return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
@@ -766,7 +775,7 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         cota_diaria = any(token in mensagem for token in (
             "resource_exhausted", "quota exceeded", "quota_exceeded",
             "daily quota", "free-models-per-day", "per day", "per-day",
-            "perday", "per_day", "requests_per_day", "daily_limit",
+            "perday", "per_day", "requests_per_day", "requestsperday", "free_tier_requests", "daily_limit",
             "daily limit", "insufficient_quota", "limit: 0",
         ))
         segundos = retry or (24 * 60 * 60 if cota_diaria and (
@@ -1140,6 +1149,7 @@ def gerar_json_com_metadados(
                 }
 
             except httpx.HTTPStatusError as exc:
+                _registrar_falha_provedor("OpenRouter", exc)
                 detalhe = f"HTTP {exc.response.status_code}: {exc.response.text[:240]}"
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
@@ -1161,6 +1171,7 @@ def gerar_json_com_metadados(
                     print("[LLM] Limite do OpenRouter atingido; interrompendo modelos do mesmo provedor.")
                     break
             except Exception as exc:
+                _registrar_falha_provedor("OpenRouter", exc)
                 erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {type(exc).__name__}")
                 if tentativa < max(1, int(tentativas_por_modelo)):
