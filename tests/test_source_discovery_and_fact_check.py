@@ -358,5 +358,25 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
                 self.assertEqual(classificar_confiabilidade(url)["nivel"], "alta")
 
 
+    def test_rss_de_documentacao_oficial_e_primario_e_imprensa_e_independente(self):
+        from agents.pesquisador import _papel_fonte_por_url
+
+        self.assertEqual(
+            _papel_fonte_por_url("https://learn.microsoft.com/security/blog/feed/"),
+            "primary",
+        )
+        self.assertEqual(
+            _papel_fonte_por_url("https://www.reuters.com/technology/example/"),
+            "independent",
+        )
+
+    def test_dominio_sem_classificacao_nao_e_promovido_a_fonte_independente(self):
+        from agents.pesquisador import _papel_fonte_por_url
+
+        self.assertEqual(
+            _papel_fonte_por_url("https://unknown-blog.example/article"),
+            "unclassified",
+        )
+
 if __name__ == "__main__":
     unittest.main()
