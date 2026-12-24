@@ -228,7 +228,10 @@ def _tentar_deepseek(prompt: str) -> str:
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]
     except httpx.HTTPStatusError as e:
-        raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:200]}")
+        retry_after = e.response.headers.get("Retry-After", "")
+        raise RuntimeError(
+            f"HTTP {e.response.status_code}: {e.response.text[:200]} Retry-After: {retry_after}"
+        )
 
 
 def _tentar_huggingface(prompt: str) -> str:
@@ -634,6 +637,9 @@ def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
     espera = min(2 ** max(1, tentativa), 30)
     resposta = getattr(erro, "response", None)
     retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
+    if not retry_after and erro is not None:
+        correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", str(erro), re.IGNORECASE)
+        retry_after = correspondencia.group(1) if correspondencia else None
     if retry_after:
         try:
             espera = min(60, max(0, int(float(retry_after))))
@@ -652,6 +658,9 @@ def _provedor_em_cooldown(nome: str) -> bool:
 
 def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
     mensagem = str(erro).lower()
+    resposta = getattr(erro, "response", None)
+    corpo_resposta = getattr(resposta, "text", "") if resposta is not None else ""
+    mensagem = f"{mensagem} {str(corpo_resposta).lower()}"
     segundos = 0
     if any(token in mensagem for token in (
         "resource_exhausted", "quota exceeded", "quota_exceeded",
@@ -908,6 +917,9 @@ def gerar_json_com_metadados(
             continue
         modelos.append(modelo)
 
+    if _provedor_em_cooldown("OpenRouter"):
+        modelos = []
+        print("[LLM] OpenRouter em cooldown; pulando chamadas até o próximo workflow.")
     if not OPENROUTER_KEY:
         print("[LLM] OPENROUTER_API_KEY ausente; usando fallback JSON gratuito.")
     elif not modelos:
