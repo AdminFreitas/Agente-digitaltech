@@ -148,11 +148,11 @@ def _carregar_registros() -> list[dict]:
                 rows = connection.execute(
                     text("""
                         SELECT a.id, a.slug, a.titulo, a.resumo, a.conteudo_md,
-                               a.imagem_url, c.nome AS categoria
+                               a.imagem_url, a.imagem_alt, a.imagem_fonte,
+                               FALSE AS principal_ok, c.nome AS categoria
                         FROM public.artigos a
                         LEFT JOIN public.categorias c ON c.id = a.categoria_id
                         WHERE a.id = ANY(:ids) AND a.status = 'publicado'
-                          AND NULLIF(BTRIM(a.imagem_url), '') IS NULL
                         ORDER BY a.id
                     """),
                     {"ids": list(ids)},
@@ -161,19 +161,15 @@ def _carregar_registros() -> list[dict]:
                 rows = connection.execute(
                     text("""
                         SELECT n.id, n.slug, n.titulo, n.resumo, n.conteudo_md,
-                               n.imagem_url, n.url_fonte, c.nome AS categoria
+                               n.imagem_url, n.imagem_alt, n.imagem_fonte, n.url_fonte,
+                               EXISTS (
+                                   SELECT 1 FROM public.imagens i
+                                   WHERE i.noticia_id = n.id AND i.principal = TRUE AND i.url = n.imagem_url
+                               ) AS principal_ok,
+                               c.nome AS categoria
                         FROM public.noticias n
                         LEFT JOIN public.categorias c ON c.id = n.categoria_id
                         WHERE n.id = ANY(:ids) AND n.status = 'publicado'
-                          AND (
-                            NULLIF(BTRIM(n.imagem_url), '') IS NULL
-                            OR NOT EXISTS (
-                                SELECT 1 FROM public.imagens i
-                                WHERE i.noticia_id = n.id
-                                  AND i.principal = TRUE
-                                  AND i.url = n.imagem_url
-                            )
-                          )
                         ORDER BY n.id
                     """),
                     {"ids": list(ids)},
@@ -182,14 +178,33 @@ def _carregar_registros() -> list[dict]:
             faltantes = set(ids) - encontrados
             if faltantes:
                 raise RuntimeError(
-                    f"Allowlist {tipo}: registros não estão mais no estado esperado: {sorted(faltantes)}. "
-                    "Nenhuma imagem ou linha do banco foi alterada."
+                    f"Allowlist {tipo}: registros não encontrados ou não publicados: {sorted(faltantes)}."
                 )
             for row in rows:
                 registro = dict(row)
                 registro["tipo"] = tipo
                 registro["justificativa_auditoria"] = ids[int(row["id"])]
                 _validar_texto(tipo, registro)
+                url_atual = str(registro.get("imagem_url") or "")
+                imagem_principal_ok = bool(registro.get("principal_ok", False))
+                ja_recuperado = (
+                    f"-{RECOVERY_TAG}.jpg" in url_atual
+                    and bool(registro.get("imagem_alt"))
+                    and bool(registro.get("imagem_fonte"))
+                    and (tipo == "artigos" or imagem_principal_ok)
+                )
+                if ja_recuperado:
+                    print(f"[Recuperação] Já recuperado anteriormente: {tipo} #{registro['id']}.")
+                    continue
+                estado_esperado = (
+                    not url_atual if tipo == "artigos"
+                    else (not url_atual or not imagem_principal_ok)
+                )
+                if not estado_esperado:
+                    raise RuntimeError(
+                        f"{tipo} {registro['id']}: imagem foi alterada fora desta recuperação; "
+                        "interrompendo para nova auditoria."
+                    )
                 registros.append(registro)
     return registros
 
@@ -240,10 +255,12 @@ def _publicar_lote_github(artes: list[tuple[dict, bytes]]) -> None:
                     raise
                 existente = None
             if existente:
-                raise RuntimeError(
-                    f"Asset de recuperação já existe no GitHub: {registro['imagem_path']}. "
-                    "Interrompendo para não sobrescrever arquivo sem auditoria."
+                print(
+                    f"[Recuperação] Asset já versionado; reutilizando sem sobrescrever: "
+                    f"{registro['imagem_path']}.",
+                    flush=True,
                 )
+                continue
             blob = _github(
                 client,
                 "POST",
@@ -260,6 +277,9 @@ def _publicar_lote_github(artes: list[tuple[dict, bytes]]) -> None:
                 "sha": blob["sha"],
             })
 
+        if not tree_entries:
+            print("[Recuperação] Nenhum asset novo; usando arquivos já versionados.", flush=True)
+            return
         nova_arvore = _github(
             client,
             "POST",
@@ -455,7 +475,10 @@ def _verificar_persistencia(registros: list[dict]) -> None:
 
 def main() -> None:
     registros = _carregar_registros()
-    print(f"[Recuperação] {len(registros)} conteúdos elegíveis após auditoria.", flush=True)
+    print(f"[Recuperação] {len(registros)} conteúdos pendentes após auditoria.", flush=True)
+    if not registros:
+        print("[Recuperação] Todos os conteúdos da allowlist já possuem capas recuperadas.")
+        return
     for registro in registros:
         print(
             f"[Auditoria] {registro['tipo']} #{registro['id']} — "
