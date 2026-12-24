@@ -780,7 +780,7 @@ def buscar_imagem_item(
     else:
         alternativas = [consulta, nome]
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
-    melhor: tuple[tuple[int, int], dict[str, str]] | None = None
+    melhor: tuple[tuple[int, int], dict[str, Any]] | None = None
     erro_servico: Exception | None = None
     diagnosticos = diagnosticos if diagnosticos is not None else []
 
