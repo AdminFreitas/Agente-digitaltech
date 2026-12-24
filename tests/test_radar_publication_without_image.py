@@ -136,7 +136,12 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             repository.saved_update.verificacao_factual["estado_visual"],
             "reprovado",
         )
-        self.assertEqual(repository.saved_update.evidencias, source_evidence)
+        evidencias_salvas = repository.saved_update.evidencias
+        self.assertEqual(
+            [{k: v for k, v in item.items() if k != "evidence_kind"} for item in evidencias_salvas],
+            source_evidence,
+        )
+        self.assertTrue(all(item.get("evidence_kind") for item in evidencias_salvas))
         self.assertTrue(repository.saved_update.verificacao_factual["publicacao_bloqueada"])
 
 
