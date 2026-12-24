@@ -681,7 +681,11 @@ def _buscar_imagem_original_da_fonte(
     return None
 
 
-def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
+def buscar_imagem_item(
+    nome: str, consulta: str, http_get=requests.get,
+    validar_url: bool | None = None,
+    diagnosticos: list[dict[str, Any]] | None = None,
+) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
@@ -733,13 +737,18 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
+    diagnosticos = diagnosticos if diagnosticos is not None else []
 
     for termo in consultas:
         try:
             payload = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
-            status = getattr(getattr(exc, "response", None), "status_code", None)
+            status = _status_http_exception(exc)
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Openverse", "consulta": termo, "resultado": "erro",
+                "status_http": status, "motivo": f"{type(exc).__name__}: {str(exc)[:160]}",
+            })
             print(
                 f"[Radar Images] Openverse falhou | status_http={status or 'indisponivel'} | "
                 f"tipo={type(exc).__name__}; fallback habilitado",
@@ -749,6 +758,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
 
         results = payload.get("results", []) if isinstance(payload, dict) else []
         if not results:
+            _adicionar_diagnostico(diagnosticos, {
+                "fonte": "Openverse", "consulta": termo,
+                "resultado": "sem_resultados", "motivo": "nenhum_resultado_compativel",
+            })
             print(
                 f"[Radar Images] Openverse sem resultados | consulta={termo[:100]}",
                 flush=True,
@@ -756,14 +769,31 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         for item in results:
             if not isinstance(item, dict):
                 continue
-            url = _https_publica(item.get("url") or item.get("thumbnail"))
+            url_bruta = item.get("url") or item.get("thumbnail")
+            url = _https_publica(url_bruta)
             if not url:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse", "resultado": "reprovada",
+                    "motivo": "url_nao_https_publica", "url": url_bruta,
+                })
                 continue
             licenca = str(item.get("license") or "").strip().lower()
             if licenca not in LICENCAS_PERMITIDAS:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse", "resultado": "reprovada",
+                    "motivo": "licenca_ausente_ou_nao_permitida",
+                    "licenca": licenca or "não informada", "url": url,
+                    "credito_url": item.get("foreign_landing_url"),
+                })
                 continue
             largura, altura = int(item.get("width") or 0), int(item.get("height") or 0)
             if min(largura, altura) < 320:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse", "resultado": "reprovada",
+                    "motivo": "dimensoes_minimas_nao_atendidas",
+                    "largura": largura, "altura": altura, "url": url,
+                    "licenca": licenca,
+                })
                 continue
 
             texto = " ".join(
@@ -773,6 +803,11 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             encontrados = _tokens(texto)
             corresponde, cobertura = _corresponde_ao_item(tokens, encontrados, consulta)
             if not corresponde:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse", "resultado": "reprovada",
+                    "motivo": "correspondencia_semantica_reprovada",
+                    "alt": texto[:180], "url": url, "licenca": licenca,
+                })
                 continue
 
             credito_url = _https_publica(item.get("foreign_landing_url"))
@@ -797,6 +832,11 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
             if cobertura == len(tokens):
                 if validar_url and not _validar_url_imagem(url):
+                    _adicionar_diagnostico(diagnosticos, {
+                        "fonte": "Openverse", "resultado": "reprovada",
+                        "motivo": "url_inacessivel_ou_formato_invalido",
+                        "url": url, "licenca": licenca,
+                    })
                     print("[Radar Images] URL Openverse inacessível ou formato inválido.", flush=True)
                     continue
                 return imagem
@@ -806,19 +846,42 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     if melhor is not None:
         if not validar_url or _validar_url_imagem(melhor[1]["imagem_url"]):
             return melhor[1]
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Openverse", "resultado": "reprovada",
+            "motivo": "melhor_resultado_inacessivel_ou_formato_invalido",
+            "url": melhor[1].get("imagem_url"), "licenca": melhor[1].get("imagem_licenca"),
+        })
         print("[Radar Images] Melhor resultado Openverse reprovado na validação HTTP/formato.", flush=True)
 
-    commons = _buscar_imagem_commons(nome, consultas, http_get=http_get, consulta_contexto=consulta)
+    commons = _buscar_imagem_commons(
+        nome, consultas, http_get=http_get, consulta_contexto=consulta,
+        diagnosticos=diagnosticos,
+    )
     if commons is not None:
         if not validar_url or _validar_url_imagem(commons["imagem_url"]):
             return commons
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Wikimedia Commons", "resultado": "reprovada",
+            "motivo": "url_inacessivel_ou_formato_invalido",
+            "url": commons.get("imagem_url"), "licenca": commons.get("imagem_licenca"),
+        })
         print("[Radar Images] Imagem Commons reprovada na validação HTTP/formato.", flush=True)
-    pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
+    else:
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Wikimedia Commons", "resultado": "sem_imagem_aprovada",
+            "motivo": "nenhuma_imagem_compativel_com_licenca_e_relevancia",
+        })
+    pexels = _buscar_imagem_pexels(
+        nome, consultas, validar_url=validar_url, consulta_contexto=consulta,
+        diagnosticos=diagnosticos,
+    )
     if pexels is not None:
         return pexels
     if erro_servico is not None:
-        raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
-    raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
+        raise RadarImageError(
+            f"openverse_indisponivel_commons_sem_correspondencia:{nome}", diagnosticos
+        ) from erro_servico
+    raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}", diagnosticos)
 
 
 def buscar_imagens_radar(
