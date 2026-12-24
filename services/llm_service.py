@@ -470,7 +470,7 @@ def _tentar_openrouter(prompt: str) -> str:
         raise RuntimeError("OPENROUTER_API_KEY nao configurada")
     import httpx
 
-    base_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api")
+    base_url = OPENROUTER_BASE_URL.rstrip("/")
     modelos = []
     for modelo in [OPENROUTER_MODEL, *OPENROUTER_FALLBACK_MODELS]:
         if modelo and modelo not in modelos:
@@ -746,7 +746,7 @@ def gerar_json_com_metadados(
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
                 resposta = httpx.post(
-                    f"{base_url}/v1/chat/completions",
+                    f"{base_url}/chat/completions",
                     headers={
                         "Authorization": f"Bearer {OPENROUTER_KEY}",
                         "Content-Type": "application/json",
