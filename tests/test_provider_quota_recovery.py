@@ -281,5 +281,82 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         llm_service._PROVEDOR_COOLDOWNS.clear()
 
 
+    def test_openrouter_invalid_structured_output_moves_to_next_model_without_same_model_retry(self):
+        from unittest.mock import Mock
+        import httpx
+
+        response = httpx.Response(
+            200,
+            json={"choices": [{"message": {"tool_calls": []}}]},
+            request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+        )
+        post = Mock(return_value=response)
+        fallback_result = {
+            "dados": {"ok": True},
+            "provedor": "Ollama local",
+            "modelo": "qwen2.5:3b",
+            "tempo_ms": 12,
+        }
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        with patch.object(llm_service, "OPENROUTER_KEY", "test-key"), patch.object(
+            llm_service, "OPENROUTER_MODEL", "model-one:free"
+        ), patch.object(
+            llm_service, "OPENROUTER_FALLBACK_MODELS", ["model-two:free"]
+        ), patch("httpx.post", post), patch.object(
+            llm_service, "_gerar_json_com_provedores_gratuitos",
+            return_value=fallback_result,
+        ) as fallback:
+            resultado = llm_service.gerar_json_com_metadados(
+                "prompt", "validar", "descrição", schema, tentativas_por_modelo=2
+            )
+
+        self.assertEqual(resultado, fallback_result)
+        self.assertEqual(post.call_count, 2)
+        fallback.assert_called_once()
+
+    def test_openrouter_429_stops_other_models_and_uses_external_fallback(self):
+        from unittest.mock import Mock
+        import httpx
+
+        response = httpx.Response(
+            429,
+            text='{"error":{"message":"free-models-per-day quota exceeded"}}',
+            request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+        )
+        post = Mock(return_value=response)
+        fallback_result = {
+            "dados": {"ok": True},
+            "provedor": "Ollama local",
+            "modelo": "qwen2.5:3b",
+            "tempo_ms": 12,
+        }
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        with patch.object(llm_service, "OPENROUTER_KEY", "test-key"), patch.object(
+            llm_service, "OPENROUTER_MODEL", "model-one:free"
+        ), patch.object(
+            llm_service, "OPENROUTER_FALLBACK_MODELS", ["model-two:free"]
+        ), patch("httpx.post", post), patch.object(
+            llm_service, "_gerar_json_com_provedores_gratuitos",
+            return_value=fallback_result,
+        ) as fallback:
+            resultado = llm_service.gerar_json_com_metadados(
+                "prompt", "validar", "descrição", schema, tentativas_por_modelo=2
+            )
+
+        self.assertEqual(resultado, fallback_result)
+        self.assertEqual(post.call_count, 1)
+        fallback.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
