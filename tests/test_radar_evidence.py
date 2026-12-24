@@ -1,0 +1,99 @@
+import os
+import unittest
+from unittest.mock import patch
+
+from radar.evidence import (
+    avaliar_fontes_independentes,
+    dominio_registravel,
+    selecionar_sinais_para_pesquisa,
+)
+
+
+def evidencia(url, tipo, conteudo=None, **extra):
+    return {
+        "url": url,
+        "source_type": tipo,
+        "fonte_extraida": True,
+        "conteudo_fonte": conteudo or ("Conteúdo técnico extraído e suficientemente longo para permitir uma verificação editorial objetiva. " * 2),
+        **extra,
+    }
+
+
+class RadarEvidenceTests(unittest.TestCase):
+    def test_subdominios_nao_contam_como_dominios_independentes(self):
+        fontes = [
+            evidencia("https://docs.acme.com/guide", "github", source_role="primary"),
+            evidencia("https://blog.acme.com/post", "rss", source_role="independent"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fontes_compartilham_dominio_ou_grupo_proprietario", resultado["problemas"])
+
+    def test_exige_fonte_primaria_e_confirmacao_independente(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github"),
+            evidencia("https://revista-tech.example.org/noticia", "rss"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertTrue(resultado["aprovada"], resultado)
+        self.assertEqual(resultado["total_dominios"], 2)
+
+    def test_dois_dominios_de_fontes_secundarias_nao_substituem_fonte_primaria(self):
+        fontes = [
+            evidencia("https://revista-a.example.org/noticia", "rss"),
+            evidencia("https://revista-b.example.net/noticia", "rss"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fonte_primaria_extraida_ausente", resultado["problemas"])
+
+    def test_distribuidor_de_press_release_nao_conta_como_independente(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github"),
+            evidencia("https://www.prnewswire.com/release", "rss"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertIn("fonte_independente_extraida_ausente", resultado["problemas"])
+
+    def test_fonte_sem_extracao_nao_e_contabilizada(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github"),
+            {"url": "https://revista-tech.example.org/noticia", "source_type": "rss",
+             "fonte_extraida": False, "conteudo_fonte": ""},
+        ]
+        self.assertFalse(avaliar_fontes_independentes(fontes)["aprovada"])
+
+    def test_grupos_de_proprietario_bloqueiam_dominio_relacionado(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
+        ]
+        with patch.dict(os.environ, {
+            "RADAR_SOURCE_OWNER_GROUPS": '{"github.com":"acme","example.org":"acme"}'
+        }):
+            resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+
+    def test_dominio_registravel_remove_subdominios(self):
+        self.assertEqual(dominio_registravel("https://docs.example.co.uk/page"), "example.co.uk")
+
+    def test_selecao_prioriza_fontes_distintas_e_descarta_repetidas(self):
+        class Signal:
+            def __init__(self, source_type, url):
+                self.source_type = source_type
+                self.source_url = url
+
+        sinais = [
+            Signal("github", "https://github.com/a/repo"),
+            Signal("github", "https://github.com/b/repo"),
+            Signal("rss", "https://site-a.example.org/post"),
+            Signal("rss", "https://site-b.example.net/post"),
+        ]
+        selecionados = selecionar_sinais_para_pesquisa(sinais)
+        self.assertEqual(len(selecionados), 3)
+        self.assertEqual([item.source_type for item in selecionados], ["github", "rss", "rss"])
+
+
+if __name__ == "__main__":
+    unittest.main()
