@@ -53,6 +53,7 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
 
         self.assertEqual(resultado["dados"], esperado)
         self.assertEqual(resultado["provedor"], "OpenRouter")
+        self.assertEqual(post.call_args.args[0], "https://openrouter.ai/api/v1/chat/completions")
         payload = post.call_args.kwargs["json"]
         self.assertIn("tools", payload)
         self.assertIn("tool_choice", payload)
