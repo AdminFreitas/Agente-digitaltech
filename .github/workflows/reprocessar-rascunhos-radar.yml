@@ -1,4 +1,4 @@
-name: Reprocessar rascunhos do Radar Tech
+name: Reprocessar e publicar Radar Tech
 
 on:
   workflow_dispatch:
