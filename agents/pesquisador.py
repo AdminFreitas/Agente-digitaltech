@@ -48,16 +48,17 @@ from services.source_reliability import classificar_confiabilidade, dominio_regi
 # ═══════════════════════════════════════════════════════════════
 
 FEEDS_NOTICIAS_TECH = [
-    "https://techcrunch.com/feed/",
-    "https://www.theverge.com/rss/index.xml",
-    "https://feeds.arstechnica.com/arstechnica/technology-lab",
-    "https://hnrss.org/frontpage",
+    # Fontes primárias/oficiais primeiro; veículos independentes depois.
     "https://www.microsoft.com/en-us/security/blog/feed/",
     "https://aws.amazon.com/blogs/security/feed/",
     "https://github.blog/category/security/feed/",
     "https://blog.cloudflare.com/tag/security/rss/",
     "https://projectzero.google/feed.xml",
     "https://isc.sans.edu/rssfeed.xml",
+    "https://techcrunch.com/feed/",
+    "https://www.theverge.com/rss/index.xml",
+    "https://feeds.arstechnica.com/arstechnica/technology-lab",
+    "https://hnrss.org/frontpage",
 ]
 
 # Intenções de busca válidas
@@ -650,7 +651,11 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         except Exception:
             erros.append("falha_na_descoberta_de_fontes")
             continue
+        limite_por_feed = 6 if busca_especializada else 3
+        adicionados_feed = 0
         for entrada in getattr(feed, "entries", [])[:30 if busca_especializada else 20]:
+            if adicionados_feed >= limite_por_feed:
+                break
             titulo = str(getattr(entrada, "title", "") or "").strip()
             resumo = str(getattr(entrada, "summary", "") or "").strip()
             url = str(getattr(entrada, "link", "") or "").strip()
@@ -665,10 +670,11 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "resumo": resumo,
                     "fonte": fonte or ("Google News RSS" if busca_especializada else url_feed),
                 })
+                adicionados_feed += 1
 
     # Não encerrar a coleta nos primeiros cinco resultados: Google News pode
     # devolver várias republicações secundárias antes da documentação oficial.
-    limite_candidatos = min(max(max(1, int(max_fontes)) * 3, 12), 24)
+    limite_candidatos = min(max(max(1, int(max_fontes)) * 5, 20), 24)
     evidencias_brutas = []
     urls_tentadas = set()
     for candidato in candidatos:
