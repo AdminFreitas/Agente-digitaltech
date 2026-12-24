@@ -378,5 +378,55 @@ class RevisorEvidenceTests(unittest.TestCase):
         salvar.assert_not_called()
 
 
+    def test_prefers_structured_tool_call_for_factual_verification(self):
+        from agents.revisor import verificar_artigo
+
+        dados = {
+            "afirmacoes": [{
+                "texto": "A afirmação foi publicada.",
+                "suportada": True,
+                "fonte": EVIDENCIA["url"],
+                "motivo": "",
+            }]
+        }
+        with patch("agents.revisor.OPENROUTER_KEY", "configured"), \\
+             patch("agents.revisor.gerar_json_com_metadados", return_value={
+                 "dados": dados, "provedor": "OpenRouter", "modelo": "model:free"
+             }) as estruturado, \\
+             patch("agents.revisor.gerar_texto") as texto_livre:
+            resultado = verificar_artigo(artigo())
+
+        self.assertEqual(resultado["estado"], "ok")
+        self.assertTrue(resultado["aprovada"])
+        estruturado.assert_called_once()
+        texto_livre.assert_not_called()
+        schema = estruturado.call_args.kwargs["schema"]
+        self.assertEqual(schema["required"], ["afirmacoes"])
+        self.assertTrue(schema["additionalProperties"] is False)
+        self.assertEqual(
+            schema["properties"]["afirmacoes"]["items"]["required"],
+            ["texto", "suportada", "fonte", "motivo"],
+        )
+
+    def test_structured_output_still_rejects_source_not_in_evidence(self):
+        from agents.revisor import verificar_artigo
+
+        dados = {
+            "afirmacoes": [{
+                "texto": "A afirmação foi publicada.",
+                "suportada": True,
+                "fonte": "https://fonte-inventada.invalid",
+                "motivo": "",
+            }]
+        }
+        with patch("agents.revisor.OPENROUTER_KEY", "configured"), \\
+             patch("agents.revisor.gerar_json_com_metadados", return_value={"dados": dados}):
+            resultado = verificar_artigo(artigo())
+
+        self.assertEqual(resultado["estado"], "erro")
+        self.assertEqual(resultado["erro"], "resposta_verificacao_invalida")
+        self.assertFalse(resultado.get("aprovada", False))
+
+
 if __name__ == "__main__":
     unittest.main()
