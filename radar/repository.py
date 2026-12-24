@@ -122,7 +122,7 @@ class RadarRepository:
         return int(row.scalar_one())
 
     def atualizar_rascunho_por_id(self, update_id: int, update: RadarUpdate) -> int:
-        """Atualiza somente o rascunho identificado, sem atingir outro tópico homônimo."""
+        """Atualiza somente o registro identificado ainda não publicado."""
         params = {
             "id": update_id,
             "topic": update.topic,
@@ -158,7 +158,7 @@ class RadarRepository:
                 limitacoes = CAST(:limitacoes AS JSONB),
                 verificacao_factual = CAST(:verificacao_factual AS JSONB),
                 status = :status
-            WHERE id = :id AND status = 'rascunho'
+            WHERE id = :id AND status IN ('rascunho', 'erro_verificacao', 'rejeitado')
             RETURNING id
         """), params).first()
         if not row:
