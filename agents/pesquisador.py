@@ -641,7 +641,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         return [], ["servico_descoberta_indisponivel"]
 
     termos = _termos_busca_artigo(tema)
-    candidatos = []
+    candidatos = _fontes_primarias_tematicas(tema)
+    fontes_primarias_tematicas = len(candidatos)
     erros = []
 
     from urllib.parse import quote_plus
@@ -717,11 +718,12 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
+        f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}"
     )
 
-    # Tenta primeiro a consulta precisa. Só amplia a busca se ela não trouxer
-    # nenhum candidato; o fallback continua sujeito a extração e validação.
+    # Consulta precisa e fallback são coletados em conjunto para ampliar a
+    # cobertura de domínios sem substituir relevância nem os quality gates.
     for indice_consulta, consulta in enumerate(consultas_google):
         url_google_news = (
             "https://news.google.com/rss/search?q=" + quote_plus(consulta)
@@ -748,8 +750,6 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "fonte": fonte or "Google News RSS",
                 })
                 adicionados_feed += 1
-        if candidatos:
-            break
 
     # Feeds diretos: fontes oficiais/institucionais aparecem antes da imprensa.
     for url_feed in FEEDS_NOTICIAS_TECH:
