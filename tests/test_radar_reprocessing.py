@@ -205,6 +205,7 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
                 "estado_visual": "reprovado",
                 "erro_visual": "erro antigo de Openverse",
                 "validacao_fontes": {"aprovada": False},
+                "diagnosticos_imagens": [{"motivo": "erro antigo"}],
                 "afirmacoes": [{"texto": "alegação antiga"}],
                 "claims": [{"claim": "old"}],
                 "fontes": ["fonte antiga"],
@@ -215,6 +216,7 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertNotIn("estado_visual", base)
         self.assertNotIn("erro_visual", base)
         self.assertNotIn("validacao_fontes", base)
+        self.assertNotIn("diagnosticos_imagens", base)
         self.assertNotIn("afirmacoes", base)
         self.assertNotIn("claims", base)
         self.assertNotIn("fontes", base)
