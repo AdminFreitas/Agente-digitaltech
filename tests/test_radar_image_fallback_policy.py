@@ -53,6 +53,71 @@ class RadarImageFallbackPolicyTests(unittest.TestCase):
         self.assertEqual(result["imagem_fonte"], "Wikimedia Commons")
         self.assertEqual(result["imagem_licenca"], "by-sa")
 
+    def test_image_url_validator_rejects_html_response(self):
+        class Probe:
+            status_code = 200
+            headers = {"Content-Type": "text/html; charset=utf-8"}
+            def close(self):
+                pass
+
+        with patch("services.source_extractor._validar_url_publica"), patch.object(
+            images.requests, "head", return_value=Probe()
+        ):
+            self.assertFalse(images._validar_url_imagem("https://images.example.test/photo.jpg"))
+
+    def test_image_url_validator_accepts_accessible_raster_image(self):
+        class Probe:
+            status_code = 200
+            headers = {"Content-Type": "image/jpeg"}
+            def close(self):
+                pass
+
+        with patch("services.source_extractor._validar_url_publica"), patch.object(
+            images.requests, "head", return_value=Probe()
+        ):
+            self.assertTrue(images._validar_url_imagem("https://images.example.test/photo.jpg"))
+
+    def test_image_url_validator_rejects_redirect_to_private_http_target(self):
+        class Redirect:
+            status_code = 302
+            headers = {"Location": "http://127.0.0.1/private"}
+            def close(self):
+                pass
+
+        with patch("images.requests.head", return_value=Redirect()):
+            self.assertFalse(images._validar_url_imagem("https://images.example.test/photo.jpg"))
+
+    def test_missing_image_is_researched_with_alternate_visual_query(self):
+        consultas = []
+
+        def fake_get(url, **kwargs):
+            termo = kwargs["params"]["q"]
+            consultas.append(termo)
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    if "fotografia tecnologia" in termo:
+                        return {"results": [{
+                            "url": "https://img.example/phone-alpha.jpg",
+                            "title": "Phone Alpha",
+                            "alt": "Phone Alpha device",
+                            "license": "by",
+                            "width": 1200,
+                            "height": 800,
+                        }]}
+                    if "api.openverse.org" in url:
+                        return {"results": []}
+                    return {"query": {"pages": {}}}
+            return Response()
+
+        result = images.buscar_imagens_radar(
+            [{"nome": "Phone Alpha", "consulta": "Phone Alpha product photo"}],
+            http_get=fake_get,
+        )
+        self.assertEqual(len(result), 1)
+        self.assertIn("fotografia tecnologia", consultas[2])
+
 
 if __name__ == "__main__":
     unittest.main()
