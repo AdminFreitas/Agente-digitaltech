@@ -33,7 +33,7 @@ logging.basicConfig(level=logging.INFO)
 
 # Evita consultas repetidas ao Neon para exibir o indicador de saúde do painel.
 _PAINEL_HEALTH_CACHE_TTL = 300
-_PAINEL_HEALTH_CACHE = {"checked_at": 0.0, "banco": "não verificado"}
+_PAINEL_HEALTH_CACHE = {"checked_at": -1e12, "banco": "não verificado"}
 _PAINEL_HEALTH_CACHE_LOCK = Lock()
 
 
