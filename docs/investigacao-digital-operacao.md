@@ -23,7 +23,7 @@ Para reavaliar o Obscura será necessário um componente de navegação isolado,
 
 A descoberta consulta primeiro o Google News RSS e depois feeds oficiais e veículos secundários. Para evitar que muitos resultados de agregadores ocupem toda a coleta, o Google News contribui com no máximo seis candidatos e cada feed adicional com até três; os feeds institucionais/oficiais são consultados antes dos veículos jornalísticos.
 
-O extrator avalia um conjunto ampliado de candidatos (até 24 páginas, conforme o limite configurado), sem persistir páginas completas. A seleção final prioriza uma fonte primária e uma fonte secundária em domínios registráveis distintos, preenchendo as vagas restantes com fontes de maior confiabilidade. Subdomínios do mesmo domínio registrável contam como uma única origem.
+A busca começa com uma consulta temática precisa; se não houver resultados, tenta uma segunda consulta OR com até três conceitos do tema para ampliar a recuperação sem inventar fontes. O extrator avalia um conjunto ampliado de candidatos (até 24 páginas, conforme o limite configurado), sem persistir páginas completas. A seleção final prioriza uma fonte primária e uma fonte secundária em domínios registráveis distintos, preenchendo as vagas restantes com fontes de maior confiabilidade. Subdomínios do mesmo domínio registrável contam como uma única origem.
 
 A corroboração continua exigindo ao menos uma fonte primária e uma fonte secundária reconhecida em domínios registráveis distintos. A classificação de domínio é apenas um sinal de triagem, não prova automática de veracidade ou independência editorial. Se a coleta não encontrar essa combinação, a publicação permanece bloqueada.
 
