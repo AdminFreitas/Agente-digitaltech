@@ -33,8 +33,19 @@ class NewsPipelineTests(unittest.TestCase):
             buscar_por_url_fonte=lambda url: None,
             buscar_por_rss_guid=lambda guid: None,
             buscar_por_slug=lambda slug: None,
-            criar=lambda **kwargs: 42,
+            criar=Mock(return_value=42),
+            validar_imagem_para_publicacao=Mock(),
+            publicar=Mock(),
         )
+        self.repo = repo
+        imagem = {
+            "imagem_url": "https://digitaltech.digital/images/covers/nova-ferramenta.jpg",
+            "imagem_alt": "Capa editorial sobre a nova ferramenta de segurança",
+            "imagem_fonte": "DigitalTech — composição gráfica original local",
+            "imagem_autor": "DigitalTech",
+            "imagem_link": None,
+            "imagem_query": "Nova ferramenta de segurança",
+        }
         return [
             patch.object(pipeline.pesquisador, "pesquisar_noticias", return_value=[{"titulo": item.titulo}]),
             patch.object(pipeline, "_sessao_curta", return_value=nullcontext(object())),
@@ -44,7 +55,7 @@ class NewsPipelineTests(unittest.TestCase):
             patch.object(pipeline.editor, "gerar_noticia_base", return_value=artigo),
             patch.object(pipeline.revisor, "revisar_artigo", return_value=revisado),
             patch.object(pipeline.seo, "otimizar_seo", side_effect=lambda texto: texto),
-            patch.object(pipeline, "_extrair_imagem_og", return_value=None),
+            patch.object(pipeline, "criar_capa_artigo", return_value=imagem),
             patch.object(pipeline, "exigir_qualidade_editorial", return_value={"aprovada": True, "palavras": 100, "fontes": 1}),
         ]
 
@@ -63,6 +74,15 @@ class NewsPipelineTests(unittest.TestCase):
              patch.object(pipeline, "publicar_noticia"):
             resultado = pipeline.gerar_e_processar_noticia()
         self.assertEqual(resultado["id"], 42)
+        self.assertTrue(resultado["imagem_encontrada"])
+        self.assertEqual(
+            self.repo.criar.call_args.kwargs["imagem_url"],
+            "https://digitaltech.digital/images/covers/nova-ferramenta.jpg",
+        )
+        self.assertEqual(
+            self.repo.criar.call_args.kwargs["imagem_fonte"],
+            "DigitalTech — composição gráfica original local",
+        )
         fonte = editor.call_args.args[0]
         self.assertEqual(fonte["evidencias"][0]["conteudo_fonte"], evidencia["conteudo_fonte"])
 
@@ -90,7 +110,7 @@ class NewsPipelineTests(unittest.TestCase):
         revisado = {**artigo, "verificacao_factual": {"estado": "erro", "erro": "resposta_verificacao_invalida"}}
         patches = self._patch_common(pipeline, item, evidencia, artigo, revisado)
         with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6], \
-             patch.object(pipeline, "_extrair_imagem_og", return_value=None):
+             patch.object(pipeline, "criar_capa_artigo", return_value=None):
             with self.assertRaises(RuntimeError):
                 pipeline.gerar_e_processar_noticia()
 
@@ -126,6 +146,61 @@ class NewsPipelineTests(unittest.TestCase):
                 pipeline.gerar_e_processar_noticia()
 
 
+
+
+    def test_news_blocks_storage_when_cover_generation_fails(self):
+        from pipeline import gerar_noticias as pipeline
+
+        item = self._item()
+        evidencia = self._briefing_evidencia()
+        artigo = {
+            "slug": "nova-ferramenta",
+            "titulo": "Nova ferramenta",
+            "conteudo_markdown": "Texto",
+            "evidencias": [evidencia],
+        }
+        revisado = {
+            **artigo,
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
+        }
+        patches = self._patch_common(pipeline, item, evidencia, artigo, revisado)
+        patches[8] = patch.object(
+            pipeline,
+            "criar_capa_artigo",
+            side_effect=RuntimeError("nenhuma capa disponível"),
+        )
+        with patches[0], patches[1], patches[2], patches[3], patches[4], \
+             patches[5], patches[6], patches[7], patches[8], patches[9]:
+            with self.assertRaisesRegex(RuntimeError, "capa_obrigatoria_indisponivel"):
+                pipeline.gerar_e_processar_noticia()
+
+        self.repo.criar.assert_not_called()
+
+    def test_news_validates_persisted_cover_before_external_publication(self):
+        from pipeline import gerar_noticias as pipeline
+
+        item = self._item()
+        evidencia = self._briefing_evidencia()
+        artigo = {
+            "slug": "nova-ferramenta",
+            "titulo": "Nova ferramenta",
+            "conteudo_markdown": "Texto",
+            "evidencias": [evidencia],
+        }
+        revisado = {
+            **artigo,
+            "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": []},
+        }
+        patches = self._patch_common(pipeline, item, evidencia, artigo, revisado)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], \
+             patches[5], patches[6], patches[7], patches[8], patches[9], \
+             patch.object(pipeline.revisor, "verificar_artigo", return_value={"estado": "ok", "aprovada": True, "afirmacoes": []}), \
+             patch.object(pipeline, "publicar_noticia", return_value={"github_url": "https://github.com/example/news.md"}):
+            result = pipeline.gerar_e_processar_noticia(publicar_imediatamente=True)
+
+        self.assertEqual(result["status"], "publicado")
+        self.repo.validar_imagem_para_publicacao.assert_called_once_with(42)
+        self.repo.publicar.assert_called_once_with(42)
 
 if __name__ == "__main__":
     unittest.main()
