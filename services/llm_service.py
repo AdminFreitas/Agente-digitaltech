@@ -770,13 +770,13 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
     mensagem = f"{mensagem} {str(corpo_resposta).lower()}"
     nome_normalizado = nome.strip().lower()
     segundos = 0
-    if "429" in mensagem:
+    if _erro_limite_provedor(erro):
         retry = _segundos_retry_informados(mensagem, resposta)
         cota_diaria = any(token in mensagem for token in (
-            "resource_exhausted", "quota exceeded", "quota_exceeded",
-            "daily quota", "free-models-per-day", "per day", "per-day",
-            "perday", "per_day", "requests_per_day", "requestsperday", "free_tier_requests", "daily_limit",
-            "daily limit", "insufficient_quota", "limit: 0",
+            "daily quota", "free-models-per-day", "free-tier-per-day",
+            "per day", "per-day", "perday", "per_day",
+            "requests_per_day", "requestsperday", "free_tier_requests",
+            "daily_limit", "daily limit", "quota per day",
         ))
         segundos = retry or (24 * 60 * 60 if cota_diaria and (
             "gemini" in nome_normalizado or "openrouter" in nome_normalizado
