@@ -7,6 +7,8 @@ from scripts.reprocessar_rascunhos_radar import (
     _sinais_das_fontes_registradas,
     _remover_anexos_visuais_antigos,
     _consulta_pesquisa_registro,
+    _filtrar_evidencias_por_relevancia,
+    _verificacao_base_reprocessamento,
 )
 
 
@@ -130,6 +132,40 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         })
         self.assertTrue(consulta.startswith("pyWhat:"))
         self.assertIn("cybersecurity", consulta)
+
+    def test_relevance_filter_keeps_pywhat_sources_and_drops_unrelated_security_news(self):
+        evidencias = [
+            {"url": "https://github.com/bee-san/pyWhat", "titulo": "pyWhat repository"},
+            {"url": "https://pypi.org/project/pywhat/", "titulo": "pyWhat on PyPI"},
+            {"url": "https://www.tomshardware.com/security/gpuscope", "titulo": "GPUScope browser extension"},
+            {"url": "https://techcrunch.com/security/microsoft", "titulo": "Microsoft cybersecurity report"},
+        ]
+        filtradas = _filtrar_evidencias_por_relevancia(
+            "pyWhat: ferramenta para identificar formatos e padrões em arquivos e texto",
+            evidencias,
+        )
+        urls = {item["url"] for item in filtradas}
+        self.assertIn("https://github.com/bee-san/pyWhat", urls)
+        self.assertIn("https://pypi.org/project/pywhat/", urls)
+        self.assertNotIn("https://www.tomshardware.com/security/gpuscope", urls)
+        self.assertNotIn("https://techcrunch.com/security/microsoft", urls)
+
+    def test_reprocess_verification_base_clears_stale_error_fields(self):
+        base = _verificacao_base_reprocessamento({
+            "verificacao_factual": {
+                "estado": "erro",
+                "erro": "erro antigo",
+                "erro_visual": "imagem GPUScope",
+                "validacao_fontes": {"aprovada": False},
+                "publicacao_bloqueada": True,
+                "imagens_reprovadas": [{"url": "https://example.com/old.jpg"}],
+            }
+        })
+        self.assertNotIn("erro", base)
+        self.assertNotIn("erro_visual", base)
+        self.assertNotIn("validacao_fontes", base)
+        self.assertNotIn("publicacao_bloqueada", base)
+        self.assertIn("imagens_reprovadas", base)
 
 
 if __name__ == "__main__":
