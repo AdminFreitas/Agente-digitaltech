@@ -330,7 +330,7 @@ def _metadados_licenca_autor(
             autor_imagem = autor_imagem or attrs.get("content")
 
     for bruto in re.findall(
-        r"<script\b[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script\s*>",
+        r"<script\b[^>]*type=[\"\']application/ld\+json[\"\'][^>]*>(.*?)</script\s*>",
         html, re.IGNORECASE | re.DOTALL,
     ):
         try:
