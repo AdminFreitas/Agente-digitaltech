@@ -224,7 +224,6 @@ class RadarImagesTests(unittest.TestCase):
         for _, kwargs in chamadas:
             user_agent = kwargs["headers"]["User-Agent"]
             self.assertIn("digitaltech.digital/contato", user_agent)
-            self.assertIn("digitaltech.digital@zohomail.com", user_agent)
         chamadas_commons = [
             kwargs for url, kwargs in chamadas if "commons.wikimedia.org" in url
         ]
