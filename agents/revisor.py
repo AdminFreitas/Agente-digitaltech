@@ -16,7 +16,7 @@ services.llm_service.gerar_texto().
 import json
 import re
 
-from services.llm_service import gerar_json_com_metadados, gerar_texto
+from services.llm_service import OPENROUTER_KEY, gerar_json_com_metadados, gerar_texto
 
 _SCHEMA_VERIFICACAO_FACTUAL = {
     "type": "object",
