@@ -122,6 +122,7 @@ class ArtigoPublicationImageGuardTests(unittest.TestCase):
 
     def test_atualizar_permite_publicacao_com_capa(self):
         db = MagicMock()
+        db.execute.return_value.fetchone.return_value = ("rascunho", None)
         repo = ArtigoRepository(db)
         repo.atualizar(
             123,
@@ -130,8 +131,19 @@ class ArtigoPublicationImageGuardTests(unittest.TestCase):
                 "imagem_url": "https://digitaltech.digital/imagens/capa.jpg",
             },
         )
-        db.execute.assert_called_once()
+        self.assertEqual(db.execute.call_count, 2)
         db.commit.assert_called_once()
+
+    def test_atualizar_bloqueia_remocao_de_capa_de_artigo_publicado(self):
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (
+            "publicado",
+            "https://digitaltech.digital/imagens/capa.jpg",
+        )
+        repo = ArtigoRepository(db)
+        with self.assertRaisesRegex(ValueError, "sem capa válida"):
+            repo.atualizar(123, {"imagem_url": None})
+        db.commit.assert_not_called()
 
 
 if __name__ == "__main__":
