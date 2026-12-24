@@ -226,8 +226,8 @@ def _verificar_capa_publicada(
             time.sleep(max(1, int(intervalo)))
 
     raise RuntimeError(
-        f"A capa foi enviada ao GitHub, mas não ficou acessível no site em "
-        f"até {total_tentativas * max(1, int(intervalo))} segundos: "
+        f"A capa foi enviada ao GitHub, mas ainda não está acessível no site "
+        f"após {total_tentativas * max(1, int(intervalo))} segundos: "
         f"{ultimo_erro or f'HTTP {ultimo_status}'}. "
         "A publicação do artigo foi bloqueada."
     )
