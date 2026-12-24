@@ -643,6 +643,35 @@ def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
     time.sleep(espera)
 
 
+_PROVEDOR_COOLDOWNS: dict[str, float] = {}
+
+
+def _provedor_em_cooldown(nome: str) -> bool:
+    return time.monotonic() < _PROVEDOR_COOLDOWNS.get(nome.strip().lower(), 0.0)
+
+
+def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
+    mensagem = str(erro).lower()
+    segundos = 0
+    if any(token in mensagem for token in (
+        "resource_exhausted", "quota exceeded", "quota_exceeded",
+        "daily quota", "free-models-per-day", "per day", "per-day",
+        "insufficient_quota", "limit: 0",
+    )):
+        segundos = 24 * 60 * 60
+    elif "429" in mensagem and any(token in mensagem for token in (
+        "tokens per minute", "tokens-per-minute", " tpm",
+        "requests per minute", "requests-per-minute", " rpm",
+    )):
+        segundos = 60
+    elif any(token in mensagem for token in ("http 401", "http 403", "unauthorized", "invalid api key")):
+        segundos = 60 * 60
+    if segundos:
+        _PROVEDOR_COOLDOWNS[nome.strip().lower()] = time.monotonic() + segundos
+        print(f"[LLM] Provedor {nome} temporariamente suspenso por {segundos}s nesta execução.")
+
+
+
 PROVEDORES = _construir_fallback_chain()
 
 
@@ -651,6 +680,9 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
     erros = []
 
     for nome, funcao in PROVEDORES:
+        if _provedor_em_cooldown(nome):
+            print(f"[LLM] Ignorando {nome}: provedor em cooldown nesta execução.")
+            continue
         for tentativa in range(1, tentativas_por_provedor + 1):
             inicio = time.monotonic()
             try:
@@ -661,6 +693,7 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
             except Exception as e:
                 tempo_total = time.monotonic() - inicio
                 print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {e}")
+                _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
                     _aguardar_retry(tentativa, e)
@@ -813,7 +846,7 @@ Solicitação:
             continue
         if nome_normalizado == "gemini" and not GEMINI_KEY:
             continue
-        if nome_normalizado in {"groq", "gemini"}:
+        if nome_normalizado in {"groq", "gemini"} and not _provedor_em_cooldown(nome):
             provedores_gratuitos.append((nome, funcao))
     for nome, funcao in provedores_gratuitos:
         prompt_atual = prompt_json
@@ -832,6 +865,7 @@ Solicitação:
                     "tempo_ms": tempo_ms,
                 }
             except Exception as exc:
+                _registrar_falha_provedor(nome, exc)
                 detalhe = f"{nome} tentativa {tentativa}: {type(exc).__name__}: {str(exc)[:240]}"
                 erros.append(detalhe)
                 print(f"[LLM] Fallback JSON {detalhe}")
@@ -893,7 +927,10 @@ def gerar_json_com_metadados(
         },
     }]
 
+    quota_openrouter_esgotada = False
     for modelo in modelos:
+        if quota_openrouter_esgotada:
+            break
         prompt_atual = prompt
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
@@ -962,6 +999,13 @@ def gerar_json_com_metadados(
                 detalhe = f"HTTP {exc.response.status_code}: {exc.response.text[:240]}"
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
+                if exc.response.status_code == 429 and any(token in detalhe.lower() for token in (
+                    "free-models-per-day", "quota", "per day", "daily limit",
+                )):
+                    quota_openrouter_esgotada = True
+                    _registrar_falha_provedor("OpenRouter", exc)
+                    print("[LLM] Cota diária do OpenRouter esgotada; interrompendo tentativas em outros modelos.")
+                    break
                 if exc.response.status_code in {401, 429}:
                     break
             except Exception as exc:
@@ -997,6 +1041,9 @@ def gerar_texto_com_metadados(
     if not cadeia:
         raise RuntimeError("Nenhum provedor de IA disponível após exclusões de recuperação.")
     for nome, funcao in cadeia:
+        if _provedor_em_cooldown(nome):
+            print(f"[LLM] Ignorando {nome}: provedor em cooldown nesta execução.")
+            continue
         for tentativa in range(1, tentativas_por_provedor + 1):
             try:
                 print(f"[LLM] (gerar_texto_com_metadados) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")

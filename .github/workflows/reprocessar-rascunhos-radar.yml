@@ -40,6 +40,9 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: "gemini-3.6-flash"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENVERSE_CLIENT_ID: ${{ secrets.OPENVERSE_CLIENT_ID }}
+      OPENVERSE_CLIENT_SECRET: ${{ secrets.OPENVERSE_CLIENT_SECRET }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       FALLBACK_ORDER: "groq,gemini"
       RADAR_TIMEZONE: "America/Sao_Paulo"
     steps:
