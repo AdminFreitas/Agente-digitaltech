@@ -68,12 +68,22 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             limitations=[],
             dimensions={"recencia": 0.9},
         )
-        source_evidence = [{
-            "url": "https://example.org/fonte",
-            "titulo": "Fonte técnica",
-            "fonte_extraida": True,
-            "conteudo_fonte": "Evidência verificável sobre a alteração técnica observada.",
-        }]
+        source_evidence = [
+            {
+                "url": "https://github.com/acme/projeto",
+                "titulo": "Repositório oficial",
+                "source_type": "github",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Evidência primária verificável sobre o projeto e a alteração técnica observada no repositório.",
+            },
+            {
+                "url": "https://revista-tech.example.org/fonte",
+                "titulo": "Fonte técnica independente",
+                "source_type": "rss",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Evidência independente verificável que contextualiza a alteração técnica observada.",
+            },
+        ]
         generated = {
             "titulo": "Atualização do Radar",
             "resumo": RESUMO_RADAR_VALIDO,
@@ -134,11 +144,20 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             rationale="Sinal observado em fonte verificável.", limitations=[],
             dimensions={"recencia": 0.9},
         )
-        evidence = [{
-            "url": "https://example.org/fonte",
-            "fonte_extraida": True,
-            "conteudo_fonte": "Documentação técnica extraída e verificada.",
-        }]
+        evidence = [
+            {
+                "url": "https://github.com/acme/projeto",
+                "source_type": "github",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Documentação técnica primária extraída e verificada com contexto suficiente.",
+            },
+            {
+                "url": "https://revista-tech.example.org/fonte",
+                "source_type": "rss",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Confirmação editorial independente extraída e verificada com contexto suficiente.",
+            },
+        ]
         generated = {
             "titulo": "Atualização técnica em ferramenta de desenvolvimento",
             "resumo": RESUMO_RADAR_VALIDO,
@@ -235,11 +254,20 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             limitations=[],
             dimensions={"recencia": 0.9},
         )
-        evidence = [{
-            "url": "https://example.org/fonte",
-            "fonte_extraida": True,
-            "conteudo_fonte": "Evidência verificável sobre a alteração técnica observada.",
-        }]
+        evidence = [
+            {
+                "url": "https://github.com/acme/projeto",
+                "source_type": "github",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Evidência primária verificável sobre a alteração técnica observada no projeto.",
+            },
+            {
+                "url": "https://revista-tech.example.org/fonte",
+                "source_type": "rss",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Evidência independente verificável sobre a alteração técnica observada no projeto.",
+            },
+        ]
         pauta_inconsistente = {
             "titulo": "Pauta inconsistente",
             "resumo": RESUMO_RADAR_VALIDO,
