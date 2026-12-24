@@ -389,11 +389,9 @@ class RevisorEvidenceTests(unittest.TestCase):
                 "motivo": "",
             }]
         }
-        with patch("agents.revisor.OPENROUTER_KEY", "configured"), \\
-             patch("agents.revisor.gerar_json_com_metadados", return_value={
+        with patch("agents.revisor.OPENROUTER_KEY", "configured"), patch("agents.revisor.gerar_json_com_metadados", return_value={
                  "dados": dados, "provedor": "OpenRouter", "modelo": "model:free"
-             }) as estruturado, \\
-             patch("agents.revisor.gerar_texto") as texto_livre:
+             }) as estruturado, patch("agents.revisor.gerar_texto") as texto_livre:
             resultado = verificar_artigo(artigo())
 
         self.assertEqual(resultado["estado"], "ok")
@@ -419,8 +417,7 @@ class RevisorEvidenceTests(unittest.TestCase):
                 "motivo": "",
             }]
         }
-        with patch("agents.revisor.OPENROUTER_KEY", "configured"), \\
-             patch("agents.revisor.gerar_json_com_metadados", return_value={"dados": dados}):
+        with patch("agents.revisor.OPENROUTER_KEY", "configured"), patch("agents.revisor.gerar_json_com_metadados", return_value={"dados": dados}):
             resultado = verificar_artigo(artigo())
 
         self.assertEqual(resultado["estado"], "erro")
