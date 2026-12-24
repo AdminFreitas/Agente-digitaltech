@@ -55,7 +55,7 @@ class RadarEvidenceTests(unittest.TestCase):
     def test_imagens_editoriais_nao_sao_contabilizadas_como_fontes(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://revista-tech.example.org/noticia", "rss"),
+            evidencia("https://revista-tech.example.org/noticia", "rss", source_role="independent"),
             {
                 "tipo": "imagem_item_visual",
                 "imagem_url": "https://images.example.org/photo.jpg",
@@ -90,8 +90,8 @@ class RadarEvidenceTests(unittest.TestCase):
 
     def test_dois_dominios_de_fontes_secundarias_nao_substituem_fonte_primaria(self):
         fontes = [
-            evidencia("https://revista-a.example.org/noticia", "rss"),
-            evidencia("https://revista-b.example.net/noticia", "rss"),
+            evidencia("https://revista-a.example.org/noticia", "rss", source_role="independent"),
+            evidencia("https://revista-b.example.net/noticia", "rss", source_role="independent"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertFalse(resultado["aprovada"])
@@ -100,7 +100,7 @@ class RadarEvidenceTests(unittest.TestCase):
     def test_distribuidor_de_press_release_nao_conta_como_independente(self):
         fontes = [
             evidencia("https://github.com/acme/projeto", "github"),
-            evidencia("https://www.prnewswire.com/release", "rss"),
+            evidencia("https://www.prnewswire.com/release", "rss", source_role="independent"),
         ]
         resultado = avaliar_fontes_independentes(fontes)
         self.assertFalse(resultado["aprovada"])
