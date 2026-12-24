@@ -360,5 +360,18 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         fallback.assert_called_once()
 
 
+    def test_ollama_cooldown_is_local_to_ephemeral_workflow(self):
+        with patch.object(llm_service, "_persistir_cooldown_provedor") as persist, patch.object(
+            llm_service.time, "monotonic", return_value=50
+        ):
+            segundos = llm_service._registrar_falha_provedor(
+                "Ollama local", RuntimeError("connection refused")
+            )
+
+        self.assertEqual(segundos, 5 * 60)
+        persist.assert_not_called()
+        self.assertIn("ollama local", llm_service._PROVEDOR_COOLDOWNS)
+
+
 if __name__ == "__main__":
     unittest.main()
