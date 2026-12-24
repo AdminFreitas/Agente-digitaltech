@@ -211,7 +211,7 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         base = _verificacao_base_reprocessamento(registro)
         self.assertNotIn("estado_visual", base)
         self.assertNotIn("erro_visual", base)
-        self.assertEqual(base["validacao_fontes"], {"aprovada": False})
+        self.assertNotIn("validacao_fontes", base)
         self.assertEqual(base["revisao_anterior"], "preservada")
 
     def test_old_visual_attachments_are_removed_before_reprocessing(self):
