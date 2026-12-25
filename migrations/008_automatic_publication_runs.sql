@@ -34,6 +34,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS automatic_publication_runs_articles_slug_uidx
 DO $grant$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
+        GRANT SELECT, INSERT, UPDATE
+            ON TABLE public.automatic_publication_runs
+            TO dt_agent_rw;
         GRANT USAGE, SELECT
             ON SEQUENCE public.automatic_publication_runs_id_seq
             TO dt_agent_rw;
