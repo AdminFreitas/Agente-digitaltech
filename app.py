@@ -887,6 +887,8 @@ def _painel_row(row, tipo: str, db: Session | None = None) -> dict:
         "resumo": data.get("resumo") or "",
         "conteudo": data.get("conteudo_md") or data.get("conteudo") or "",
         "categoria": data.get("categoria") or "Tecnologia",
+        "categoria_slug": data.get("categoria_slug"),
+        "categoria_pai": data.get("categoria_pai"),
         "status": _painel_status(data.get("status")),
         "tags": _painel_tags(db, tipo, int(data["id"])) if db is not None else [],
         "autor": "Agente DigitalTech",
