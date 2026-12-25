@@ -92,8 +92,8 @@ def marcar_pendente(db, run_id: int, erro: object) -> None:
     db.execute(
         text("""
             UPDATE automatic_publication_runs
-            SET status = 'pending', last_error = :erro,
-                lease_until = NULL, updated_at = NOW()
+            SET status = CASE WHEN attempts >= 5 THEN 'failed' ELSE 'pending' END,
+                last_error = :erro, lease_until = NULL, updated_at = NOW()
             WHERE id = :id AND status <> 'published'
         """),
         {"id": run_id, "erro": detalhe},
@@ -215,8 +215,8 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                 db.execute(
                     text("""
                         UPDATE automatic_publication_runs
-                        SET status = 'pending', last_error = :erro,
-                            lease_until = NULL, updated_at = NOW()
+                        SET status = CASE WHEN attempts >= 5 THEN 'failed' ELSE 'pending' END,
+                            last_error = :erro, lease_until = NULL, updated_at = NOW()
                         WHERE id = :id AND status <> 'published'
                     """),
                     {"id": item["id"], "erro": _sanitizar_erro(erro)},
