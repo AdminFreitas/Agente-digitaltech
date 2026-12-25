@@ -82,13 +82,31 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
         if SessionLocal is None:
             raise RuntimeError("DATABASE_URL não configurado")
         db = SessionLocal()
-    publishers = publishers or {
-        "linkedin": publicar_linkedin,
-        "instagram": publicar_instagram,
-        "facebook": publicar_facebook,
-    }
+    publishers_injetados = publishers is not None
+    if publishers is None:
+        publishers = {
+            "linkedin": publicar_linkedin,
+            "instagram": publicar_instagram,
+            "facebook": publicar_facebook,
+        }
     resultado = {platform: [] for platform in PLATAFORMAS}
     resultado["ignorados_sem_imagem"] = []
+    resultado["ignorados_sem_configuracao"] = []
+    plataformas_ativas = []
+    for platform in plataformas:
+        if publishers_injetados:
+            plataformas_ativas.append(platform)
+            continue
+        configuracao = _configuracao_plataforma(platform)
+        if not configuracao.get("ok"):
+            motivo = "; ".join(str(item) for item in configuracao.get("erros", [])) or "credenciais_ausentes"
+            resultado["ignorados_sem_configuracao"].append({
+                "plataforma": platform,
+                "motivo": motivo,
+            })
+            print(f"[Radar Social] {platform} ignorado: configuração incompleta ({motivo}).")
+            continue
+        plataformas_ativas.append(platform)
     try:
         for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
             correlation_id = uuid.uuid4().hex
