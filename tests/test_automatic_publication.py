@@ -31,7 +31,7 @@ def test_iniciar_execucao_registra_tipo_e_slug_e_confirma():
     params = db.execute.call_args.args[1]
     assert params == {"tipo": "artigo", "slug": "artigo-de-teste"}
     sql = str(db.execute.call_args.args[0])
-    assert "ON CONFLICT (content_type, slug)" in sql
+    assert "ON CONFLICT (slug)" in sql
     assert "DO UPDATE" in sql
     assert "content_id IS NULL" in sql
     db.commit.assert_called_once()
@@ -45,7 +45,7 @@ def test_iniciar_execucao_bloqueia_slug_ja_registrado_sem_liberar_lease():
         journal.iniciar_execucao(db, "artigo", "artigo-em-processamento")
 
     sql = str(db.execute.call_args.args[0])
-    assert "ON CONFLICT (content_type, slug)" in sql
+    assert "ON CONFLICT (slug)" in sql
     assert "status = 'failed'" in sql
     assert "content_id IS NULL" in sql
     db.commit.assert_not_called()
@@ -132,7 +132,12 @@ def test_vincular_conteudo_nao_commita_transacao_do_registro():
     assert db.execute.call_args.args[1] == {
         "content_id": 81,
         "id": 3,
+        "lease_minutos": journal.LEASE_MINUTOS,
     }
+    sql = str(db.execute.call_args.args[0])
+    assert "status = 'processing'" in sql
+    assert "GREATEST(attempts, 1)" in sql
+    assert "lease_until" in sql
     db.commit.assert_not_called()
 
 
@@ -260,6 +265,8 @@ def test_artigo_vincula_journal_antes_do_commit():
     assert artigo_id == 123
     assert db.execute.call_count == 2
     assert "content_type='artigo'" in str(db.execute.call_args_list[1].args[0])
+    assert "status='processing'" in str(db.execute.call_args_list[1].args[0])
+    assert "lease_until=NOW()" in str(db.execute.call_args_list[1].args[0])
     assert db.execute.call_args_list[1].args[1] == {
         "content_id": 123,
         "run_id": 44,
@@ -292,6 +299,8 @@ def test_investigacao_vincula_journal_na_mesma_transacao():
     assert resultado == {"id": 124, "status": "rascunho"}
     assert db.execute.call_count == 2
     assert "content_type='investigacao'" in str(db.execute.call_args_list[1].args[0])
+    assert "status='processing'" in str(db.execute.call_args_list[1].args[0])
+    assert "lease_until=NOW()" in str(db.execute.call_args_list[1].args[0])
     db.commit.assert_called_once()
     db.rollback.assert_not_called()
 
@@ -372,4 +381,6 @@ def test_noticia_vincula_journal_na_transacao_que_grava_imagem():
     assert noticia_id == 125
     assert db.execute.call_count == 5
     assert "content_type='noticia'" in str(db.execute.call_args_list[4].args[0])
+    assert "status='processing'" in str(db.execute.call_args_list[4].args[0])
+    assert "lease_until=NOW()" in str(db.execute.call_args_list[4].args[0])
     db.commit.assert_called_once()
