@@ -1,8 +1,12 @@
+from unittest.mock import MagicMock
+from types import SimpleNamespace
+
 from agents.pesquisador import avaliar_corroboração_evergreen
 from agents.seo import avaliar_gate_seo_geo
 from editorial.evergreen_strategy import selecionar_categoria_evergreen, construir_estrategia_evergreen
 from editorial.internal_links import inserir_links_internos
 from editorial.quality_gate import avaliar_qualidade_editorial
+from repositories.artigo_repository import ArtigoRepository
 
 def _evidencia(url, autor='', grupo=''):
     return {'url': url, 'url_canonica_fonte': url, 'fonte_extraida': True, 'conteudo_fonte': 'Conteúdo integral extraído.', 'autor_fonte': autor, 'site_fonte': grupo}
@@ -77,3 +81,13 @@ def test_categoria_menos_coberta_e_priorizada():
     estrategia = construir_estrategia_evergreen('Banco de Dados', catalogo, [])
     assert estrategia['cluster_prioritario']
     assert estrategia['demanda_base'].startswith('sinais_editoriais_com_evidencia')
+
+def test_catalogo_de_links_consulta_somente_artigos_publicados():
+    db = MagicMock()
+    db.execute.return_value.fetchall.return_value = [SimpleNamespace(slug='api-rest-segura', titulo='API REST segura', resumo='Guia técnico', categoria='Desenvolvimento Web')]
+    resultado = ArtigoRepository(db).listar_catalogo_publicado_para_links(limite=150)
+    sql = str(db.execute.call_args.args[0])
+    assert resultado == [{'slug': 'api-rest-segura', 'titulo': 'API REST segura', 'resumo': 'Guia técnico', 'categoria': 'Desenvolvimento Web'}]
+    assert "a.status = 'publicado'" in sql
+    assert 'ORDER BY a.id DESC' in sql
+    assert db.execute.call_args.kwargs['params']['limite'] == 150
