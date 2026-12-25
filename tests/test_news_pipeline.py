@@ -94,8 +94,7 @@ class NewsPipelineTests(unittest.TestCase):
         item.links_relacionados = []
         evidencia = self._briefing_evidencia()
         patches = self._patch_common(pipeline, item, evidencia, {}, {})
-        with patches[0], patches[1], patches[2], patches[3], patches[4], \\
-             patch.object(pipeline.editor, "gerar_noticia_base") as editor:
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patch.object(pipeline.editor, "gerar_noticia_base") as editor:
             with self.assertRaises(pipeline.SemNoticiaNova):
                 pipeline.gerar_e_processar_noticia()
         editor.assert_not_called()
