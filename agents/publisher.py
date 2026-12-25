@@ -214,7 +214,7 @@ def publicar(db, artigo_id: int) -> dict:
             "mensagem": str(erro)[:1000],
         }
         print(
-            f"[SOCIAL][LinkedIn] Artigo {artigo_id} já está publicado no site, "
+            f"[SOCIAL] Artigo {artigo_id} já está publicado no site, "
             f"mas a distribuição falhou: {erro}",
             flush=True,
         )
