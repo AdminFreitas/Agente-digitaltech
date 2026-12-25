@@ -11,6 +11,7 @@ class NewsPipelineTests(unittest.TestCase):
             resumo="A fonte descreve a mudança.",
             fonte="Fonte Tech",
             link="https://example.com/noticia",
+            links_relacionados=["https://secondary.example.org/noticia"],
             rss_guid="guid-1",
             prioridade="Alta",
             score=90,
@@ -85,6 +86,20 @@ class NewsPipelineTests(unittest.TestCase):
         )
         fonte = editor.call_args.args[0]
         self.assertEqual(fonte["evidencias"][0]["conteudo_fonte"], evidencia["conteudo_fonte"])
+
+    def test_news_requires_two_independent_sources_before_editor(self):
+        from pipeline import gerar_noticias as pipeline
+
+        item = self._item()
+        item.links_relacionados = []
+        evidencia = self._briefing_evidencia()
+        patches = self._patch_common(pipeline, item, evidencia, {}, {})
+        with patches[0], patches[1], patches[2], patches[3], patches[4], \\
+             patch.object(pipeline.editor, "gerar_noticia_base") as editor:
+            with self.assertRaises(pipeline.SemNoticiaNova):
+                pipeline.gerar_e_processar_noticia()
+        editor.assert_not_called()
+        self.repo.criar.assert_not_called()
 
     def test_news_blocks_storage_when_source_extraction_fails(self):
         from pipeline import gerar_noticias as pipeline
