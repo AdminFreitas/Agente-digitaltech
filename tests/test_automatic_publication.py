@@ -309,6 +309,8 @@ def test_investigacao_rejeita_slug_de_artigo_existente_sem_atualiza_lo():
     def rejeitar_colisao(statement, params):
         sql = str(statement).upper()
         assert "INSERT INTO ARTIGOS" in sql
+        assert "ON CONFLICT" not in sql
+        assert "DO UPDATE" not in sql
         assert params["slug"] == artigo_publicado["slug"]
         raise IntegrityError(
             str(statement),
