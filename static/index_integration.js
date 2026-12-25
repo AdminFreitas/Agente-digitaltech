@@ -61,6 +61,8 @@ async function loadStateFromAPI() {
 
         const categoriasApi = await apiGet('/api/categorias');
         state.categories = categoriasApi.map(c => typeof c === 'string' ? c : c.nome).filter(Boolean);
+        const subcategoriasInvestigacao = await apiGet('/api/categorias/investigacao');
+        state.investigationCategories = subcategoriasInvestigacao.map(c => c.nome);
 
         await refreshDashboard();
         renderPage(state.currentPage || 'dashboard');
@@ -94,7 +96,7 @@ async function refreshDashboard() {
 // 3. SUBSTITUIÇÃO: listagem com filtros via API
 // ------------------------------------------------------------------
 window.filterLibrary = async function(type) {
-    const label = type === 'artigos' ? 'artigo' : 'noticia';
+    const label = type === 'noticias' ? 'noticia' : 'artigo';
     const q = (document.getElementById('library-search')?.value || '').toLowerCase();
     const status = document.getElementById('library-status-filter')?.value || '';
     const cat = document.getElementById('library-category-filter')?.value || '';
@@ -110,7 +112,8 @@ window.filterLibrary = async function(type) {
         if (q) params.set('search', q);
         params.set('sort', sort);
 
-        const filtered = await apiGet(`/api/conteudos?${params.toString()}`);
+        let filtered = await apiGet(`/api/conteudos?${params.toString()}`);
+        if (type === 'investigacoes') filtered = filtered.filter(item => item.categoria_pai === 'Investigação Digital');
         const table = document.getElementById('library-table');
         if (table) table.innerHTML = filtered.length ? renderRows(filtered)
             : '<div class="empty-state">Nenhum conteúdo corresponde aos filtros atuais.</div>';
@@ -207,9 +210,9 @@ window.editItem = async function(id) {
     try {
         const item = await apiGet(`/api/conteudos/${id}`);
         state.editingId = item.id;
-        state.editingType = item.tipo === 'noticia' ? 'notícia' : 'artigo';
+        state.editingType = item.tipo === 'noticia' ? 'notícia' : (item.categoria_pai === 'Investigação Digital' ? 'investigação' : 'artigo');
 
-        navigateTo(state.editingType === 'notícia' ? 'publicar-noticia' : 'publicar');
+        navigateTo(state.editingType === 'notícia' ? 'publicar-noticia' : (state.editingType === 'investigação' ? 'publicar-investigacao' : 'publicar'));
 
         const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val || ''; };
         set('form-titulo', item.titulo);
