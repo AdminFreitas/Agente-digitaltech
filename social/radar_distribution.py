@@ -20,6 +20,19 @@ PLATAFORMAS = ("linkedin", "instagram", "facebook")
 DIGITALTECH_BASE_URL = os.getenv("DIGITALTECH_BASE_URL", "https://digitaltech.digital").rstrip("/")
 
 
+def _configuracao_plataforma(platform: str) -> dict[str, Any]:
+    """Valida credenciais locais sem fazer chamadas à API da rede."""
+    if platform == "linkedin":
+        from social.linkedin.config import validar_configuracao
+    elif platform == "instagram":
+        from social.instagram.config import validar_configuracao
+    elif platform == "facebook":
+        from social.facebook.config import validar_configuracao
+    else:
+        return {"ok": False, "erros": ["plataforma_desconhecida"]}
+    return validar_configuracao()
+
+
 def _pendentes(db, limite: int, radar_update_id: int | None = None) -> list[dict[str, Any]]:
     rows = db.execute(text("""
         SELECT ru.id, ru.topic, ru.title, ru.resumo, ru.descricao, ru.classificacao,
