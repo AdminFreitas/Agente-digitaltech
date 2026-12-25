@@ -9,6 +9,8 @@ from pipeline.gerar_investigacoes import (
     normalizar_evidencias,
     validar_corroboracao,
     selecionar_subcategoria_rotativa,
+    validar_metadados_seo,
+    sincronizar_tags_artigo,
 )
 
 
@@ -85,6 +87,46 @@ class InvestigacaoDigitalTests(unittest.TestCase):
     def test_classifica_subcategoria_com_sinal_especifico(self):
         self.assertEqual(inferir_subcategoria("Análise de ransomware e botnet no submundo digital."), "submundo-digital")
 
+
+
+class SEOAutomaticPublicationGateTests(unittest.TestCase):
+    def _metadados_validos(self):
+        return {
+            "slug": "investigacao-digital-exemplo",
+            "titulo_seo": "Investigação digital: análise técnica de um caso",
+            "meta_description": "Análise técnica de um caso digital, com contexto, evidências verificáveis e explicação dos impactos para a segurança e a privacidade.",
+            "keyword_principal": "investigação digital",
+            "keywords_secundarias": ["análise forense", "segurança digital"],
+            "tags": ["Investigação digital", "Análise forense", "Segurança digital"],
+            "og_titulo": "Investigação digital: análise técnica",
+            "og_description": "Contexto, evidências verificáveis e impactos de um caso de investigação digital.",
+            "imagem_alt": "Representação visual de análise forense de dados digitais",
+            "intencao_busca": "informacional",
+        }
+
+    def test_aprova_metadados_seo_completos(self):
+        self.assertEqual(validar_metadados_seo(self._metadados_validos()), [])
+
+    def test_persiste_tags_seo_e_remove_duplicatas(self):
+        db = MagicMock()
+        db.execute.return_value.scalar_one.return_value = 42
+        resultado = sincronizar_tags_artigo(
+            db, 123, ["Análise Forense", "Segurança Digital", "análise forense"]
+        )
+        self.assertEqual(resultado, ["Análise Forense", "Segurança Digital"])
+        self.assertEqual(db.execute.call_count, 5)
+        db.commit.assert_called_once()
+
+
+    def test_reprova_metadados_seo_incompletos(self):
+        artigo = self._metadados_validos()
+        artigo["tags"] = ["Tecnologia"]
+        artigo["keywords_secundarias"] = []
+        artigo["imagem_alt"] = "Imagem relacionada a: investigação digital"
+        problemas = validar_metadados_seo(artigo)
+        self.assertIn("tags_fora_do_intervalo_3_6", problemas)
+        self.assertIn("keywords_secundarias_ausentes", problemas)
+        self.assertIn("imagem_alt_generico_ou_invalido", problemas)
 
 
 class ArtigoPublicationImageGuardTests(unittest.TestCase):
