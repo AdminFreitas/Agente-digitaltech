@@ -1,0 +1,41 @@
+name: Publicar no Facebook
+
+on:
+  # Preparado para ativação após concluir e validar a integração Meta.
+  workflow_dispatch:
+    inputs:
+      article_id:
+        description: "ID do artigo já publicado no site/Neon"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: facebook-publication-${{ inputs.article_id || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Bloquear publicação até a integração estar implementada
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -s social/facebook/publisher.py ]; then
+            echo "::error::Facebook ainda não está pronto para produção: social/facebook/publisher.py está vazio."
+            echo "Concluir publisher, Page Access Token, Page ID, persistência/idempotência e testes antes de ativar."
+            exit 1
+          fi
+          if [ ! -s social/facebook/run_manual.py ]; then
+            echo "::error::Falta social/facebook/run_manual.py. Não existe comando de publicação manual validado."
+            exit 1
+          fi
+          echo "::error::Preflight concluído, mas o comando de publicação ainda não foi homologado. Não publicar até adicionar testes e revisão operacional."
+          exit 1
