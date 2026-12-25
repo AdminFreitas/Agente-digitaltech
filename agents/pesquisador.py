@@ -413,6 +413,16 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
             ),
         ).to_dict()
 
+    avaliacao_fontes = avaliar_corroboração_evergreen(evidencias)
+    if not avaliacao_fontes["aprovada"]:
+        return BriefingEvergreen(
+            tema=tema,
+            categoria=categoria,
+            problemas=avaliacao_fontes["problemas"],
+            evidencias=evidencias,
+            estado_pesquisa="pesquisa_insuficiente",
+        ).to_dict()
+
     # 2. O briefing só é solicitado depois de as evidências estarem prontas.
     evidencias_prompt = compactar_evidencias_para_prompt(evidencias, tema)
     prompt = (
@@ -590,6 +600,50 @@ def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5)
     selecionadas.extend(restantes)
     return [item[0] for item in selecionadas[:max(1, int(max_fontes))]]
 
+
+def avaliar_corroboração_evergreen(evidencias: list[dict]) -> dict:
+    """Exige uma referência primária e duas fontes secundárias independentes."""
+    validas = []
+    for item in evidencias or []:
+        if not isinstance(item, dict) or not item.get("fonte_extraida") or not item.get("conteudo_fonte"):
+            continue
+        url = str(item.get("url_canonica_fonte") or item.get("url") or "").strip()
+        if not url.startswith("https://"):
+            continue
+        nivel = classificar_confiabilidade(url).get("nivel", "nao_verificada")
+        dominio = dominio_registravel(url)
+        if not dominio:
+            continue
+        autor = re.sub(r"\s+", " ", str(item.get("autor_fonte") or "").strip().lower())
+        grupo = re.sub(r"\s+", " ", str(item.get("grupo_editorial") or item.get("publisher_group") or item.get("site_fonte") or "").strip().lower())
+        validas.append({"nivel": nivel, "dominio": dominio, "autor": autor, "grupo": grupo})
+    primaria = next((x for x in validas if x["nivel"] == "alta"), None)
+    independentes = []
+    for item in validas:
+        if item["nivel"] != "media":
+            continue
+        if primaria and item["dominio"] == primaria["dominio"]:
+            continue
+        if primaria and item["autor"] and primaria["autor"] and item["autor"] == primaria["autor"]:
+            continue
+        if primaria and item["grupo"] and primaria["grupo"] and item["grupo"] == primaria["grupo"]:
+            continue
+        if any(item["dominio"] == anterior["dominio"] or (item["autor"] and anterior["autor"] and item["autor"] == anterior["autor"]) or (item["grupo"] and anterior["grupo"] and item["grupo"] == anterior["grupo"]) for anterior in independentes):
+            continue
+        independentes.append(item)
+    problemas = []
+    if primaria is None:
+        problemas.append("sem_fonte_primaria_extraida")
+    if len(independentes) < 2:
+        problemas.append("menos_de_duas_fontes_secundarias_independentes")
+    return {
+        "aprovada": not problemas,
+        "fontes_extraidas": len(validas),
+        "fontes_primarias": 1 if primaria else 0,
+        "fontes_secundarias_independentes": len(independentes),
+        "dominios_independentes": [x["dominio"] for x in independentes],
+        "problemas": problemas,
+    }
 
 def _fontes_primarias_tematicas(tema: str) -> list[dict]:
     """Inclui referências técnicas oficiais quando o tema exige esse domínio."""
@@ -1760,7 +1814,7 @@ def _sao_mesma_historia(a: CandidatoNoticia, b: CandidatoNoticia) -> bool:
 # API PÚBLICA — sugerir_tema()
 # ═══════════════════════════════════════════════════════════════
 
-def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tendencias: list[dict] | None = None) -> str:
+def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tendencias: list[dict] | None = None, estrategia: dict | None = None) -> str:
     """
     Sugere um tema novo e específico de artigo evergreen dentro da
     categoria, evitando repetir temas recentes.
@@ -1771,6 +1825,18 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tenden
         bloqueio = f"\nNÃO repita (nem algo muito parecido com) nenhum destes temas já publicados:\n{lista}\n"
 
     prompt = _PROMPT_SUGERIR_TEMA.format(categoria=categoria, bloqueio=bloqueio)
+
+    if estrategia:
+        prompt += (
+            "\nESTRATÉGIA DE COBERTURA DO CATÁLOGO:\n"
+            f"Cluster editorial prioritário: {estrategia.get('cluster_prioritario') or 'não definido'}.\n"
+            "Lacunas identificadas: "
+            + (", ".join(estrategia.get("lacunas_catalogo") or []) or "não identificadas")
+            + ".\nUse os sinais observados apenas como indícios de interesse, nunca como volume de buscas. "
+            "Crie um conteúdo permanente, específico e complementar ao catálogo.\n"
+        )
+        for sinal in (estrategia.get("sinais_demanda") or [])[:3]:
+            prompt += f"- Sinal com evidência: {sinal}\n"
 
     if tendencias:
         linhas = []
