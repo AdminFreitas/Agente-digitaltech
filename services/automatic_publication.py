@@ -39,25 +39,16 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
             INSERT INTO automatic_publication_runs
                 (content_type, slug, status, attempts, created_at, updated_at)
             VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
-            ON CONFLICT (content_type, slug) DO UPDATE SET
-                status = CASE
-                    WHEN automatic_publication_runs.status = 'published'
-                    THEN 'published' ELSE 'pending'
-                END,
-                last_error = CASE
-                    WHEN automatic_publication_runs.status = 'published'
-                    THEN automatic_publication_runs.last_error ELSE NULL
-                END,
-                attempts = CASE
-                    WHEN automatic_publication_runs.status = 'published'
-                    THEN automatic_publication_runs.attempts ELSE 0
-                END,
-                lease_until = NULL,
-                updated_at = NOW()
+            ON CONFLICT (content_type, slug) DO NOTHING
             RETURNING id
         """),
         {"tipo": content_type, "slug": slug.strip()},
     ).fetchone()
+    if row is None:
+        raise RuntimeError(
+            "publicacao_automatica_ja_registrada_para_slug; "
+            "a recuperação existente deve ser concluída antes de uma nova geração."
+        )
     db.commit()
     return int(row[0])
 
