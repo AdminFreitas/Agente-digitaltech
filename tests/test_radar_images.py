@@ -599,6 +599,53 @@ class RadarImagesTests(unittest.TestCase):
         ))
 
 
+    def test_pexels_empty_search_records_rejection_reason(self):
+        diagnosticos = []
+        with patch.dict("os.environ", {"PEXELS_API_KEY": "test-pexels-key"}), patch.object(
+            images.requests, "get", return_value=FakeResponse(200, {"photos": []})
+        ):
+            resultado = images._buscar_imagem_pexels(
+                "ESP32", ["ESP32 development board front view"],
+                validar_url=False, consulta_contexto="ESP32 development board",
+                diagnosticos=diagnosticos,
+            )
+
+        self.assertIsNone(resultado)
+        self.assertTrue(any(
+            item.get("fonte") == "Pexels"
+            and item.get("resultado") == "sem_resultados"
+            and item.get("motivo") == "nenhuma_foto_compativel"
+            for item in diagnosticos
+        ))
+
+    def test_pexels_acceptance_requires_specific_photo_page_and_license(self):
+        diagnosticos = []
+        foto = {
+            "url": "https://www.pexels.com/photo/esp32-development-board-123/",
+            "photographer": "Photographer",
+            "alt": "ESP32 development board on a desk",
+            "width": 1200,
+            "height": 800,
+            "src": {
+                "large2x": "https://images.pexels.com/photos/123/esp32-board.jpeg",
+            },
+        }
+        with patch.dict("os.environ", {"PEXELS_API_KEY": "test-pexels-key"}), patch.object(
+            images.requests, "get", return_value=FakeResponse(200, {"photos": [foto]})
+        ):
+            resultado = images._buscar_imagem_pexels(
+                "ESP32", ["ESP32 development board front view"],
+                validar_url=False, consulta_contexto="ESP32 development board",
+                diagnosticos=diagnosticos,
+            )
+
+        self.assertIsNotNone(resultado)
+        self.assertEqual(resultado["imagem_fonte"], "Pexels")
+        self.assertEqual(resultado["imagem_credito_url"], foto["url"])
+        self.assertEqual(resultado["imagem_licenca_url"], "https://www.pexels.com/license/")
+        self.assertIn("origem_verificada", resultado["imagem_validacao_motivo"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
