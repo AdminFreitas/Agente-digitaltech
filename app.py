@@ -18,6 +18,7 @@ from repositories.produto_repository import ProdutoRepository
 from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
 from agents import publisher
+from services.painel_publicacao_manual import publicar_manual
 import re
 import unicodedata
 from pipeline.gerar_artigos import gerar_e_processar_artigo
@@ -941,6 +942,32 @@ def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
     if not rows:
         raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
     return _painel_row(rows[0], "artigo")
+
+
+@app.post("/api/conteudos/publicar-manual")
+def painel_publicar_manual(payload: PainelConteudoCreate, db: Session = Depends(get_db)):
+    """Publicação manual do proprietário: SEO obrigatório, sem revisão editorial/factual."""
+    try:
+        resultado = publicar_manual(db, payload.model_dump())
+        return resultado
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Falha na publicação manual pelo CRM")
+        raise HTTPException(status_code=502, detail="Não foi possível concluir a publicação manual.") from exc
+
+
+@app.post("/api/conteudos/{id}/publicar-manual")
+def painel_publicar_manual_existente(id: str, payload: PainelConteudoCreate, db: Session = Depends(get_db)):
+    """Atualiza SEO/imagem e republica o conteúdo manual já cadastrado."""
+    try:
+        resultado = publicar_manual(db, payload.model_dump(), content_id=id)
+        return resultado
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Falha ao republicar conteúdo manual pelo CRM")
+        raise HTTPException(status_code=502, detail="Não foi possível concluir a publicação manual.") from exc
 
 
 @app.post("/api/conteudos", status_code=201)
