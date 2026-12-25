@@ -241,9 +241,17 @@ class PipelineNeonIntegrationTests(unittest.TestCase):
             self.assertIsNotNone(resultado["publicacao"])
             publicar.assert_called_once()
         finally:
-            # O publicador é simulado: o registro permanece rascunho no Neon e
-            # somente o registro temporário criado por este teste é removido.
+            # Remove primeiro o journal exclusivo deste slug de homologação;
+            # depois remove somente o artigo temporário ainda em rascunho.
             with SessionLocal() as db:
+                db.execute(
+                    text("""
+                        DELETE FROM automatic_publication_runs
+                        WHERE content_type = 'investigacao'
+                          AND slug = :slug
+                    """),
+                    {"slug": slug},
+                )
                 db.execute(
                     text("""
                         DELETE FROM artigos
