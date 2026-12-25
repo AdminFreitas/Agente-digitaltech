@@ -69,7 +69,7 @@ def _campo_yaml_lista(nome: str, valores: list | None) -> str | None:
     return f"{nome}: [{itens}]"
 
 
-def salvar_artigo(db, artigo: dict, imagem: dict | None) -> int:
+def salvar_artigo(db, artigo: dict, imagem: dict | None, automatic_run_id: int | None = None) -> int:
     """
     Salva o artigo no Neon como rascunho (status='rascunho'). Retorna
     o ID gerado. Não publica no GitHub ainda — isso é publicar().
@@ -101,6 +101,7 @@ def salvar_artigo(db, artigo: dict, imagem: dict | None) -> int:
         imagem_fonte=imagem["imagem_fonte"] if imagem else None,
         imagem_query=imagem["imagem_query"] if imagem else None,
         imagem_alt=imagem["imagem_alt"] if imagem else None,
+        automatic_run_id=automatic_run_id,
     )
 
 
