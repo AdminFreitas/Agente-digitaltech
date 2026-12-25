@@ -20,3 +20,6 @@ actions-runner/
 api_conflito_backup/
 database_backup/
 .env*
+
+/estrutura.txt
+/estrutura_projeto.txt
