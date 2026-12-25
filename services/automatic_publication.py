@@ -5,8 +5,6 @@ manual do CRM não importa nem chama este módulo.
 """
 from __future__ import annotations
 
-from datetime import timedelta
-
 from sqlalchemy import text
 
 from config.database import SessionLocal
@@ -88,19 +86,40 @@ def marcar_pendente(db, run_id: int, erro: object) -> None:
 def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
     db = SessionLocal()
     try:
+        db.execute(
+            text("""
+                UPDATE automatic_publication_runs
+                SET status = 'failed', lease_until = NULL, updated_at = NOW(),
+                    last_error = COALESCE(last_error, 'limite_de_tentativas_atingido')
+                WHERE content_type = :tipo AND status = 'processing'
+                  AND lease_until < NOW() AND attempts >= 5
+            """),
+            {"tipo": content_type},
+        )
+        db.execute(
+            text("""
+                UPDATE automatic_publication_runs
+                SET status = 'failed', updated_at = NOW(),
+                    last_error = COALESCE(last_error, 'execucao_interrompida_antes_da_persistencia')
+                WHERE content_type = :tipo AND status = 'pending'
+                  AND content_id IS NULL AND created_at < NOW() - INTERVAL '20 minutes'
+            """),
+            {"tipo": content_type},
+        )
         rows = db.execute(
             text("""
                 SELECT id, content_id, slug
                 FROM automatic_publication_runs
                 WHERE content_type = :tipo
                   AND content_id IS NOT NULL
+                  AND attempts < 5
                   AND (
                     status = 'pending'
                     OR (status = 'processing' AND lease_until < NOW())
                   )
                 ORDER BY created_at
-                FOR UPDATE SKIP LOCKED
                 LIMIT :limite
+                FOR UPDATE SKIP LOCKED
             """),
             {"tipo": content_type, "limite": limite},
         ).fetchall()
