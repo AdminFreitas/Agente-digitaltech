@@ -180,7 +180,7 @@ class ArtigoRepository:
                         meta_title, meta_description, subtitulo,
                         fontes, evidencias, editoria_destaque, data_publicacao
                     ) VALUES (
-                        :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                        :titulo, :slug, :resumo, :conteudo_md, '',
                         :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
                         :imagem_url, :imagem_autor, :imagem_link,
                         :imagem_fonte, :imagem_query, :imagem_alt,
@@ -323,7 +323,7 @@ class ArtigoRepository:
                     meta_title, meta_description,
                     data_publicacao
                 ) VALUES (
-                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                    :titulo, :slug, :resumo, :conteudo_md, '',
                     :categoria_id, :autor_id, :status, :tempo_leitura,
                     :imagem_url, :imagem_autor, :imagem_link,
                     :imagem_fonte, :imagem_query, :imagem_alt,
