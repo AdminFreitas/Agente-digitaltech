@@ -26,8 +26,9 @@ Esta implementação usa exclusivamente o fluxo **Facebook Login** e o host `gra
 ## Workflows
 
 - `publicar-facebook.yml` e `publicar-instagram.yml` são somente `workflow_dispatch`; não possuem cron.
-- Os workflows executam testes antes de qualquer chamada externa.
-- O operador informa `article_id`; o código consulta o Neon e só aceita `artigos.status='publicado'` com slug, resumo e capa.
+- A ação padrão é `validar`: testa token e ID do ativo sem criar container nem publicar.
+- A ação `publicar` exige `article_id`; o código consulta o Neon e só aceita `artigos.status='publicado'` com slug, resumo e capa.
+- Ambos os modos executam os testes automatizados antes da chamada externa.
 - A rede precisa estar ativa em `social_redes`. Facebook e Instagram permanecem inativos por padrão até a homologação.
 - A chave de idempotência é a restrição única por artigo/rede/conta/versão. Estados `publicado`, `enviando` e `requer_conferencia` bloqueiam repetição.
 - Timeout ou resposta ambígua gera `requer_conferencia`; não há retry automático.
