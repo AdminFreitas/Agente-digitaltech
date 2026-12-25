@@ -34,6 +34,10 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
                     WHEN automatic_publication_runs.status = 'published'
                     THEN automatic_publication_runs.last_error ELSE NULL
                 END,
+                attempts = CASE
+                    WHEN automatic_publication_runs.status = 'published'
+                    THEN automatic_publication_runs.attempts ELSE 0
+                END,
                 lease_until = NULL,
                 updated_at = NOW()
             RETURNING id
