@@ -58,6 +58,26 @@ class LiveSourceConnectivityTests(unittest.TestCase):
         self.assertEqual(item.get("type"), "story")
         self.assertTrue(item.get("title"))
 
+    def test_gdelt_public_api_returns_parseable_article_list(self):
+        params = {
+            "query": "(technology OR artificial intelligence OR cybersecurity OR software OR cloud)",
+            "mode": "ArtList",
+            "format": "json",
+            "maxrecords": 5,
+            "sort": "DateDesc",
+            "timespan": "72h",
+        }
+        response = requests.get(
+            "https://api.gdeltproject.org/api/v2/doc/doc",
+            params=params,
+            timeout=20,
+            headers={"User-Agent": "DigitalTechSourceCheck/1.0", "Accept": "application/json"},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        self.assertIsInstance(payload, dict)
+        self.assertIsInstance(payload.get("articles"), list, "GDELT não retornou a lista de artigos.")
+
     def test_every_configured_rss_feed_returns_parseable_entries(self):
         falhas = []
         for url in FEEDS_NOTICIAS_TECH:
