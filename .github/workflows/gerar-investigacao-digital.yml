@@ -3,8 +3,8 @@ name: Gerar Investigação Digital
 on:
   # Gatilho pós-integração: valida modelo gratuito, persistência e publicação real.
   schedule:
-    # Uma pauta por dia útil; a subcategoria é escolhida em rotação.
-    - cron: "17 12 * * *"
+    # 11:17 BRT (14:17 UTC): uma pauta diária; subcategoria em rotação.
+    - cron: "17 14 * * *"
   workflow_dispatch:
     inputs:
       subcategoria:
