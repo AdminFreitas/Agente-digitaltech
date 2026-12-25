@@ -3,15 +3,10 @@ name: Testes de Recuperação de Publicação Automática
 on:
   pull_request:
     paths:
-      - "services/automatic_publication.py"
-      - "migrations/008_automatic_publication_runs.sql"
-      - "repositories/artigo_repository.py"
-      - "repositories/noticia_repository.py"
-      - "agents/publisher.py"
-      - "pipeline/gerar_artigos.py"
-      - "pipeline/gerar_noticias.py"
-      - "pipeline/gerar_investigacoes.py"
-      - "tests/test_automatic_publication.py"
+      - "**/*.py"
+      - "requirements.txt"
+      - "migrations/**"
+      - "database/migrations/**"
       - ".github/workflows/test-automatic-publication-recovery.yml"
 
 permissions:
@@ -58,3 +53,51 @@ jobs:
         run: pytest -q tests/test_automatic_publication.py
       - name: Testar integridade de slug em PostgreSQL real isolado
         run: pytest -q tests/test_automatic_publication_postgres.py
+
+  homologacao-suite-completa:
+    name: Suíte completa em ambiente isolado
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: digitaltech_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d digitaltech_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      SKIP_DOTENV: "1"
+      TEST_DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/digitaltech_test
+      # DATABASE_URL não é definido: nenhum acesso ao Neon.
+      # RUN_LIVE_SOURCE_TESTS não é definido: nenhuma chamada a fontes externas.
+      # INVESTIGACAO_HOMOLOGACAO não é definido: nenhuma gravação no Neon dev.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências e pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Verificar sintaxe Python
+        run: |
+          python -m compileall -q agents editorial pipeline repositories scripts services security
+
+      - name: Executar toda a suíte automatizada
+        run: pytest -q tests
