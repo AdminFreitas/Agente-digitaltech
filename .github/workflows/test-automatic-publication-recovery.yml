@@ -101,3 +101,131 @@ jobs:
 
       - name: Executar toda a suíte automatizada
         run: pytest -q tests
+
+  fontes-publicas:
+    name: Conectividade das fontes públicas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      SKIP_DOTENV: "1"
+      RUN_LIVE_SOURCE_TESTS: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Validar Google News, Hacker News, GDELT e todos os feeds RSS
+        run: python -m pytest -q tests/test_live_source_connectivity.py
+
+  homologacao-neon-dev:
+    name: Integração controlada com Neon dev
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'test/etapa6-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      SKIP_DOTENV: "1"
+      PYTHON_DOTENV_DISABLED: "1"
+      PYTHONUNBUFFERED: "1"
+      DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
+      EXPECTED_NEON_HOST: ep-muddy-brook-ac6ctpx4.sa-east-1.aws.neon.tech
+      INVESTIGACAO_HOMOLOGACAO: "1"
+      FALLBACK_ORDER: "openrouter"
+      OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
+      OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
+      OPENROUTER_MAX_TOKENS: "1800"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Recusar segredo ausente ou endpoint diferente do Neon dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::NEON_DEV_DATABASE_URL ausente. Nenhuma conexão foi aberta."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          expected = os.environ["EXPECTED_NEON_HOST"].lower()
+          allowed = {
+              expected,
+              expected.replace(".sa-east-1.", "-pooler.sa-east-1."),
+          }
+          actual = (urlsplit(os.environ["DATABASE_URL"]).hostname or "").lower()
+          if actual not in allowed:
+              raise SystemExit(
+                  "Conexão recusada: DATABASE_URL não aponta para "
+                  "security-hardening-dev. Nenhuma conexão foi aberta."
+              )
+          print("Endpoint confirmado: security-hardening-dev.")
+          PY
+      - name: Instalar dependências do agente e dos testes
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Validar schema do Neon dev em modo somente leitura
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+          from sqlalchemy.engine import make_url
+          url = make_url(os.environ["DATABASE_URL"])
+          if url.drivername in ("postgres", "postgresql"):
+              url = url.set(drivername="postgresql+psycopg2")
+          engine = create_engine(
+              url,
+              pool_pre_ping=True,
+              connect_args={
+                  "connect_timeout": 15,
+                  "options": "-c default_transaction_read_only=on",
+              },
+          )
+          try:
+              with engine.connect() as connection:
+                  if str(connection.execute(text("SHOW default_transaction_read_only")).scalar()).lower() not in {"on", "true", "1"}:
+                      raise SystemExit("Conexão não está em modo somente leitura.")
+                  categorias = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM categorias c
+                      JOIN categorias p ON p.id = c.parent_id
+                      WHERE c.ativo = true AND p.ativo = true
+                        AND p.slug = 'investigacao-digital'
+                        AND c.slug IN (
+                          'submundo-digital', 'arquivos-ocultos',
+                          'teorias-sob-investigacao', 'laboratorio-hacker',
+                          'fronteiras-da-tecnologia'
+                        )
+                  """)).scalar_one()
+                  colunas = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM information_schema.columns
+                      WHERE table_schema = 'public' AND table_name = 'artigos'
+                        AND column_name IN ('subtitulo', 'fontes', 'evidencias', 'editoria_destaque')
+                  """)).scalar_one()
+                  print(f"Subcategorias: {categorias}/5; colunas: {colunas}/4.")
+                  if categorias != 5 or colunas != 4:
+                      raise SystemExit("Schema de Investigação Digital incompleto.")
+          finally:
+              engine.dispose()
+          PY
+      - name: Executar integração Python com persistência temporária e limpeza
+        run: python -m pytest -q tests/integration/test_investigacao_pipeline_neon.py
+      - name: Informar limite de segurança
+        if: always()
+        run: echo "Apenas security-hardening-dev; registros temporários do teste são removidos; nenhuma publicação ou alteração em produção."
+
