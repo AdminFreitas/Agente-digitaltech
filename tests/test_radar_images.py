@@ -539,6 +539,30 @@ class RadarImagesTests(unittest.TestCase):
         ))
 
 
+    def test_openverse_oauth_token_uses_client_credentials_grant(self):
+        class TokenResponse:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"access_token": "test-access-token", "expires_in": 3600}
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", "test-client-id"), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "test-client-secret"
+        ), patch.object(images.requests, "post", return_value=TokenResponse()) as post:
+            headers = images._openverse_headers()
+
+        self.assertEqual(headers["Authorization"], "Bearer test-access-token")
+        self.assertEqual(
+            post.call_args.kwargs["data"],
+            {
+                "grant_type": "client_credentials",
+                "client_id": "test-client-id",
+                "client_secret": "test-client-secret",
+            },
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 
