@@ -5,6 +5,8 @@ manual do CRM não importa nem chama este módulo.
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import text
 
 from config.database import SessionLocal
@@ -12,6 +14,19 @@ from config.database import SessionLocal
 
 TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
 LEASE_MINUTOS = 20
+
+
+def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
+    texto = str(erro or "falha_sem_detalhe")
+    texto = re.sub(r"(?i)\\b(bearer\\s+)[A-Za-z0-9._~+/=-]+", r"\\1[REDACTED]", texto)
+    texto = re.sub(
+        r"(?i)\\b(api[_-]?key|token|password|secret|authorization)(\\s*[:=]\\s*)[^\\s,;]+",
+        r"\\1\\2[REDACTED]",
+        texto,
+    )
+    texto = re.sub(r"(?i)(https?://[^\\s?#]+)\\?[^\\s#]*", r"\\1?[REDACTED]", texto)
+    texto = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", texto)
+    return re.sub(r"\\s+", " ", texto).strip()[:limite]
 
 
 def iniciar_execucao(db, content_type: str, slug: str) -> int:
