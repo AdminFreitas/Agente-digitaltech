@@ -179,8 +179,16 @@ jobs:
                           'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
                         )
                   """)).scalar_one()
-                  print(f"Subcategorias: {categorias}/5; colunas: {colunas}/4.")
-                  if categorias != 5 or colunas != 4:
+                  tags = connection.execute(text("""
+                      SELECT
+                        to_regclass('public.tags') IS NOT NULL
+                        AND to_regclass('public.artigo_tags') IS NOT NULL
+                  """)).scalar_one()
+                  print(
+                      f"Subcategorias: {categorias}/5; colunas: {colunas}/4; "
+                      f"tabelas de tags: {'OK' if tags else 'ausentes'}."
+                  )
+                  if categorias != 5 or colunas != 4 or not tags:
                       raise SystemExit(
                           "Schema incompleto. Nenhuma chamada de IA ou publicação foi iniciada."
                       )
