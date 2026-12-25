@@ -151,6 +151,7 @@ class ArtigoRepository:
         imagem_query: str | None = None,
         meta_title: str | None = None,
         meta_description: str | None = None,
+        automatic_run_id: int | None = None,
     ) -> dict:
         """Upsert idempotente por slug; preserva o estado publicado de registros já publicados."""
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(slug or "")):
@@ -233,8 +234,13 @@ class ArtigoRepository:
                 "editoria_destaque": bool(editoria_destaque),
             },
         )
-        self.db.commit()
         row = resultado.fetchone()
+        if automatic_run_id is not None:
+            self.db.execute(
+                text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='investigacao'"),
+                {"content_id": row.id, "run_id": automatic_run_id},
+            )
+        self.db.commit()
         return {"id": row.id, "status": row.status}
 
     def buscar_categoria_nome(self, categoria_id: int) -> str | None:
@@ -263,6 +269,7 @@ class ArtigoRepository:
         imagem_fonte: str | None = None,
         imagem_query: str | None = None,
         imagem_alt: str | None = None,
+        automatic_run_id: int | None = None,
     ) -> int:
         """Salva um novo artigo. Retorna o ID gerado."""
         if status == "publicado":
@@ -309,8 +316,14 @@ class ArtigoRepository:
                 "meta_description": meta_description,
             },
         )
+        artigo_id = resultado.fetchone()[0]
+        if automatic_run_id is not None:
+            self.db.execute(
+                text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='artigo'"),
+                {"content_id": artigo_id, "run_id": automatic_run_id},
+            )
         self.db.commit()
-        return resultado.fetchone()[0]
+        return artigo_id
 
     def atualizar(self, artigo_id: int, dados: dict) -> None:
         """Atualiza campos de um artigo existente.
