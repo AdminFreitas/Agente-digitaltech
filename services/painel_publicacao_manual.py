@@ -102,6 +102,12 @@ def _frontmatter_noticia(conteudo: dict, imagem: dict) -> str:
         linhas.append(f"primaryKeyword: {q(conteudo['keyword_principal'])}")
     if conteudo.get("keywords_secundarias"):
         linhas.append("secondaryKeywords: [" + ", ".join(q(x) for x in conteudo["keywords_secundarias"]) + "]")
+    if conteudo.get("og_titulo"):
+        linhas.append(f"ogTitle: {q(conteudo['og_titulo'])}")
+    if conteudo.get("og_description"):
+        linhas.append(f"ogDescription: {q(conteudo['og_description'])}")
+    if conteudo.get("intencao_busca"):
+        linhas.append(f"searchIntent: {q(conteudo['intencao_busca'])}")
     linhas.append("---")
     return "\n".join(linhas) + "\n\n" + conteudo["conteudo_markdown"].strip() + "\n"
 
@@ -181,6 +187,7 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         "keywords_secundarias": seo.get("keywords_secundarias") or [],
         "og_titulo": seo.get("og_titulo") or titulo_seo,
         "og_description": seo.get("og_description") or seo.get("meta_description") or resumo,
+        "intencao_busca": seo.get("intencao_busca") or ("noticiosa" if tipo == "noticia" else "informacional"),
     }
     excerpt_final = dados_seo["meta_description"] or resumo
 
