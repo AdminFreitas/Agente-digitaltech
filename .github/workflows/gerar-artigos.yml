@@ -215,6 +215,7 @@ jobs:
                       "public.categorias",
                       "public.autores",
                       "public.imagens",
+                      "public.automatic_publication_runs",
                   ]
                   ausentes = []
                   for tabela in obrigatorias:
