@@ -89,7 +89,7 @@ def marcar_publicada(db, run_id: int) -> None:
 
 
 def marcar_pendente(db, run_id: int, erro: object) -> None:
-    detalhe = str(erro or "falha_sem_detalhe").replace("\x00", "")[:2000]
+    detalhe = _sanitizar_erro(erro)
     db.execute(
         text("""
             UPDATE automatic_publication_runs
