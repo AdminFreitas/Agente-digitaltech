@@ -90,14 +90,14 @@ def _buscar_temas_recentes(limite: int = 30) -> list[str]:
         db.close()
 
 
-def _buscar_catalogo_artigos(limite: int = 200) -> list[dict]:
+def _buscar_catalogo_artigos(limite: int = 200) -> list[dict] | None:
     """Lê o catálogo atual para orientar cobertura editorial e links."""
     db = SessionLocal()
     try:
         return ArtigoRepository(db).listar_catalogo_publicado_para_links(limite=limite)
     except Exception as erro:
-        _log(f"AVISO: catálogo editorial indisponível: {erro}")
-        return []
+        _log(f"ERRO: catálogo editorial indisponível: {erro}")
+        return None
     finally:
         db.close()
 
@@ -112,6 +112,9 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
     )
 
     catalogo = _buscar_catalogo_artigos(limite=200)
+    if catalogo is None:
+        _log('Geração cancelada: não foi possível ler o catálogo publicado com segurança.')
+        return False
     categoria = selecionar_categoria_evergreen(CATEGORIAS_ARTIGOS, catalogo)
     temas_recentes = [str(item.get('titulo') or '') for item in catalogo[:30]]
     sinais_recentes = []
