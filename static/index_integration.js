@@ -239,10 +239,7 @@ window.editItem = async function(id) {
 
 // ------------------------------------------------------------------
 // 7. SUBSTITUIÇÃO: gerar artigo com IA
-//    ATENÇÃO: /api/artigos/gerar ainda não existe no api.py (fase
-//    seguinte, roteado para pipeline/gerar_artigos.py). Até lá este
-//    botão específico vai mostrar um toast de erro -- o resto do
-//    painel (listar/criar/editar/excluir/publicar) não depende disso.
+//    Aciona o pipeline real de geração de artigos, com validação automática.
 // ------------------------------------------------------------------
 window.gerarArtigo = async function() {
     const tema = document.getElementById('artigo-tema')?.value.trim();
@@ -266,7 +263,7 @@ window.gerarArtigo = async function() {
 
 // ------------------------------------------------------------------
 // 8. SUBSTITUIÇÃO: gerar notícia com IA
-//    Mesma ressalva: /api/noticias/gerar ainda não existe no api.py.
+//    Aciona o pipeline RSS real; o tema informado restringe os candidatos.
 // ------------------------------------------------------------------
 window.gerarNoticia = async function() {
     const tema = document.getElementById('noticia-tema')?.value.trim();
@@ -290,8 +287,21 @@ window.gerarNoticia = async function() {
 // ------------------------------------------------------------------
 window.publicarItem = async function(id) {
     try {
-        await apiPost('/api/conteudos/' + encodeURIComponent(id) + '/publicar');
-        showToast('Conteúdo autorizado para publicação. A API só confirma após GitHub e Neon.', 'success');
+        const item = await apiGet('/api/conteudos/' + encodeURIComponent(id));
+        const payload = {
+            tipo: item.tipo,
+            titulo: item.titulo,
+            slug: item.slug,
+            resumo: item.resumo,
+            conteudo: item.conteudo,
+            categoria: item.categoria,
+            tags: item.tags || [],
+            imagem_url: item.imagem_url || null,
+            meta_title: item.seo_title || null,
+            meta_description: item.seo_description || null
+        };
+        const resultado = await apiPost('/api/conteudos/' + encodeURIComponent(id) + '/publicar-manual', payload);
+        showToast('Publicação manual concluída: ' + (resultado.titulo_seo || resultado.titulo), 'success');
         await loadStateFromAPI();
         renderPage(state.currentPage);
     } catch (e) {
