@@ -87,7 +87,13 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
         "comparacao": bool(re.search(r"\b(comparação|comparar|diferença|vantagens|desvantagens|alternativa)\b", texto, re.I)),
         "aplicacao": bool(re.search(r"\b(aplicação|aplicações|quando usar|como usar|utilizar|uso real)\b", texto, re.I)),
         "limitacoes": bool(re.search(r"\b(limitações|limitação|riscos|cuidados|restrições|trade-off)\b", texto, re.I)),
-        "codigo_ou_tabela": bool(re.search(r"(?m)^\s*(```|\|.+\|)\s*$", corpo or "")),
+        "codigo_ou_tabela": bool(re.search(r"(?m)^\s*(\x60\x60\x60|\|.+\|)\s*$", corpo or "")),
+    }
+    cobertura_tecnica = {
+        "fundamentos_e_mecanismo": bool(re.search(r"\b(conceito|fundamento|funciona|mecanismo|arquitetura|componente|processo)\b", texto, re.I)),
+        "implementacao_e_validacao": bool(re.search(r"\b(implement\w*|configur\w*|valid\w*|test\w*|instal\w*|execut\w*|consulta|comando)\b", texto, re.I)),
+        "decisao_e_tradeoffs": bool(re.search(r"\b(quando usar|quando não usar|alternativa|compar\w*|vantagem|desvantagem|trade.?off|custo)\b", texto, re.I)),
+        "riscos_e_limitacoes": bool(re.search(r"\b(limitaç\w*|risco\w*|segurança|cuidados|restriç\w*|falha\w*|vulnerabilidade\w*)\b", texto, re.I)),
     }
     problemas = []
     if not titulo or len(titulo.strip()) < 12:
@@ -100,12 +106,18 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
     if tipo == "artigo":
         if len(palavras) < 350:
             problemas.append("artigo_superficial_menos_de_350_palavras")
-        if secoes < 2:
-            problemas.append("artigo_sem_desenvolvimento_em_secoes")
-        if len(paragrafos) < 4:
+        if secoes < 4:
+            problemas.append("artigo_sem_cobertura_em_quatro_secoes")
+        if len(paragrafos) < 5:
             problemas.append("artigo_com_poucos_paragrafos_desenvolvidos")
-        if sum(sinais_praticos.values()) < 2:
-            problemas.append("artigo_sem_exemplos_aplicacoes_comparacoes_ou_limitacoes")
+        if sum(sinais_praticos.values()) < 3:
+            problemas.append("artigo_sem_aplicacao_pratica_suficiente")
+        if not sinais_praticos["exemplo"]:
+            problemas.append("artigo_sem_exemplo_concreto")
+        if not sinais_praticos["limitacoes"]:
+            problemas.append("artigo_sem_riscos_ou_limitacoes")
+        if sum(cobertura_tecnica.values()) < 3:
+            problemas.append("artigo_sem_profundidade_tecnica_em_tres_dimensoes")
     elif tipo == "noticia":
         if len(palavras) < 80:
             problemas.append("noticia_sem_contexto_minimo")
@@ -133,6 +145,7 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
         "fontes": fontes,
         "dominios_independentes": dominios,
         "sinais_praticos": [k for k, v in sinais_praticos.items() if v],
+        "cobertura_tecnica": [k for k, v in cobertura_tecnica.items() if v],
         "paragrafos_repetidos": repetidos,
         "problemas": problemas,
     }
