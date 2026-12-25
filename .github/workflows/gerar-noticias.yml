@@ -224,6 +224,10 @@ jobs:
                       ("public.autores", "SELECT"),
                       ("public.imagens", "SELECT"),
                       ("public.imagens", "INSERT"),
+                      # O pipeline registra, vincula e atualiza a recuperação.
+                      ("public.automatic_publication_runs", "SELECT"),
+                      ("public.automatic_publication_runs", "INSERT"),
+                      ("public.automatic_publication_runs", "UPDATE"),
                   ]
                   negadas = []
                   for tabela, permissao in permissoes:
