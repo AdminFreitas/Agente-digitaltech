@@ -37,5 +37,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
+      - name: Verificar sintaxe dos módulos alterados
+        run: python -m compileall -q pipeline services repositories agents
       - name: Testar recuperação e isolamento do journal
         run: pytest -q tests/test_automatic_publication.py
