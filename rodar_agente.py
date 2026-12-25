@@ -26,7 +26,6 @@ contexto do sugerir_tema(), e fecha essa sessão logo em seguida.
 
 import argparse
 import os
-import random
 import sys
 from datetime import datetime
 
@@ -36,6 +35,7 @@ from repositories.artigo_repository import ArtigoRepository
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import SemNoticiaNova, gerar_e_processar_noticia
 from editorial.discovery import carregar_topicos_last30days, selecionar_topicos_artigo
+from editorial.evergreen_strategy import selecionar_categoria_evergreen, construir_estrategia_evergreen
 
 
 PUBLICAR_IMEDIATAMENTE = True
@@ -90,6 +90,17 @@ def _buscar_temas_recentes(limite: int = 30) -> list[str]:
         db.close()
 
 
+def _buscar_catalogo_artigos(limite: int = 200) -> list[dict]:
+    """Lê o catálogo atual para orientar cobertura editorial e links."""
+    db = SessionLocal()
+    try:
+        return ArtigoRepository(db).listar_catalogo_publicado_para_links(limite=limite)
+    except Exception as erro:
+        _log(f"AVISO: catálogo editorial indisponível: {erro}")
+        return []
+    finally:
+        db.close()
+
 def rodar_artigo(publicar: bool | None = None) -> bool:
     """
     Gera um artigo evergreen. Retorna True em sucesso, False em falha
@@ -100,8 +111,10 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
         PUBLICAR_IMEDIATAMENTE if publicar is None else publicar
     )
 
-    categoria = random.choice(CATEGORIAS_ARTIGOS)
-    temas_recentes = _buscar_temas_recentes(limite=30)
+    catalogo = _buscar_catalogo_artigos(limite=200)
+    categoria = selecionar_categoria_evergreen(CATEGORIAS_ARTIGOS, catalogo)
+    temas_recentes = [str(item.get('titulo') or '') for item in catalogo[:30]]
+    sinais_recentes = []
     try:
         sinais_recentes = carregar_topicos_last30days(os.getenv('ARTIGOS_LAST30DAYS_JSON'))
         tendencias = selecionar_topicos_artigo(sinais_recentes, categoria)
@@ -110,11 +123,15 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
         _log(f'AVISO: Last30Days indisponível para artigos: {erro}')
         tendencias = []
 
+    estrategia = construir_estrategia_evergreen(categoria, catalogo, tendencias)
+    _log(f"Cluster editorial prioritário: {estrategia.get('cluster_prioritario') or 'não definido'}; lacunas: {estrategia.get('lacunas_catalogo') or []}")
+
     try:
         tema = pesquisador.sugerir_tema(
             categoria,
             temas_recentes=temas_recentes,
             tendencias=tendencias,
+            estrategia=estrategia,
         )
     except Exception as e:
         _log(f"FALHA ao sugerir tema: {e}")
