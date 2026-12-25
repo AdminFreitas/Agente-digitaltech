@@ -1,11 +1,10 @@
 name: Publicar no Instagram
 
 on:
-  # Preparado para ativação após concluir e validar a integração Meta.
   workflow_dispatch:
     inputs:
       article_id:
-        description: "ID do artigo já publicado no site/Neon"
+        description: "ID de um artigo já publicado no site e no Neon"
         required: true
         type: string
 
@@ -17,25 +16,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  preflight:
+  publicar:
+    if: github.repository == 'AdminFreitas/Agente-digitaltech'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHON_DOTENV_DISABLED: "1"
+      SKIP_DOTENV: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+      INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
+      META_GRAPH_API_VERSION: "v27.0"
+      SOCIAL_KILL_SWITCH: "false"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Bloquear publicação até a integração estar implementada
-        shell: bash
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependências
         run: |
-          set -euo pipefail
-          if [ ! -s social/instagram/publisher.py ]; then
-            echo "::error::Instagram ainda não está pronto para produção: social/instagram/publisher.py está vazio."
-            echo "Concluir publisher, autenticação Meta, persistência/idempotência, validação de mídia e testes antes de ativar."
-            exit 1
-          fi
-          if [ ! -s social/instagram/run_manual.py ]; then
-            echo "::error::Falta social/instagram/run_manual.py. Não existe comando de publicação manual validado."
-            exit 1
-          fi
-          echo "::error::Preflight concluído, mas o comando de publicação ainda não foi homologado. Não publicar até adicionar testes e revisão operacional."
-          exit 1
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Executar testes automatizados Meta
+        run: pytest -q tests/test_meta_social_publishers.py tests/test_meta_manual_publish.py
+      - name: Validar credenciais sem exibir valores
+        run: |
+          python - <<'PY'
+          import os, sys
+          required = ("DATABASE_URL", "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_BUSINESS_ACCOUNT_ID")
+          missing = [key for key in required if not os.getenv(key)]
+          if missing:
+              print("Secrets ausentes: " + ", ".join(missing))
+              sys.exit(1)
+          print("Secrets presentes. Valores não serão exibidos.")
+          PY
+      - name: Publicar artigo selecionado
+        run: python -m social.instagram.run_manual --article-id "${{ inputs.article_id }}"
