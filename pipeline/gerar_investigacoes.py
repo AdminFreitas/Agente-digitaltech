@@ -7,11 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
-
-from sqlalchemy import text
 
 from config.database import SessionLocal
 from agents import editor, pesquisador, publisher, revisor, seo
@@ -170,45 +167,6 @@ def validar_metadados_seo(artigo: dict) -> list[str]:
     return problemas
 
 
-def sincronizar_tags_artigo(db, artigo_id: int, tags: list[str]) -> list[str]:
-    """Persiste tags SEO no relacionamento usado pelo CRM."""
-    nomes = []
-    vistos = set()
-    for valor in tags or []:
-        nome = str(valor or "").strip()[:80]
-        chave = nome.casefold()
-        if nome and chave not in vistos:
-            vistos.add(chave)
-            nomes.append(nome)
-
-    db.execute(text("DELETE FROM artigo_tags WHERE artigo_id=:id"), {"id": artigo_id})
-    for nome in nomes:
-        slug = unicodedata.normalize("NFKD", nome.lower())
-        slug = "".join(c for c in slug if not unicodedata.combining(c))
-        slug = re.sub(r"[^a-z0-9]+", "-", slug).strip("-")
-        if not slug:
-            continue
-        tag_id = db.execute(
-            text("""
-                INSERT INTO tags (nome, slug)
-                VALUES (:nome, :slug)
-                ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome
-                RETURNING id
-            """),
-            {"nome": nome, "slug": slug},
-        ).scalar_one()
-        db.execute(
-            text("""
-                INSERT INTO artigo_tags (artigo_id, tag_id)
-                VALUES (:artigo_id, :tag_id)
-                ON CONFLICT DO NOTHING
-            """),
-            {"artigo_id": artigo_id, "tag_id": tag_id},
-        )
-    db.commit()
-    return nomes
-
-
 def gerar_e_processar_investigacao(
     tema: str,
     subcategoria_slug: str | None = None,
@@ -328,8 +286,8 @@ def gerar_e_processar_investigacao(
             imagem_query=imagem.get("imagem_query"),
             meta_title=artigo.get("titulo_seo"),
             meta_description=artigo.get("meta_description") or artigo.get("excerpt"),
+            tags=artigo.get("tags") or [],
         )
-        sincronizar_tags_artigo(db, resultado["id"], artigo.get("tags") or [])
 
     if publicar_imediatamente and resultado["status"] != "publicado":
         with _sessao_curta() as db:
