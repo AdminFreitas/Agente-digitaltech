@@ -197,7 +197,7 @@ class ArtigoRepository:
                     "slug": slug,
                     "resumo": resumo.strip(),
                     "conteudo_md": conteudo_markdown,
-                    "conteudo_html": _renderizar_markdown(conteudo_markdown),
+                    "conteudo_html": "",
                     "categoria_id": categoria_id,
                     "autor_id": AUTOR_ID_AGENTE,
                     "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
@@ -313,7 +313,7 @@ class ArtigoRepository:
         """Salva um novo artigo. Retorna o ID gerado."""
         if status == "publicado":
             self._exigir_capa_para_publicacao(imagem_url)
-        conteudo_html = _renderizar_markdown(conteudo_markdown)
+        conteudo_html = ""
         tempo_leitura = _calcular_tempo_leitura(conteudo_markdown)
 
         resultado = self.db.execute(
@@ -387,7 +387,7 @@ class ArtigoRepository:
         """
         dados = dict(dados)
         if dados.get("conteudo_md") is not None:
-            dados["conteudo_html"] = _renderizar_markdown(dados["conteudo_md"])
+            dados["conteudo_html"] = ""
             dados["tempo_leitura"] = _calcular_tempo_leitura(dados["conteudo_md"])
 
         campos_validos = {k: v for k, v in dados.items() if k in COLUNAS_ATUALIZAVEIS}
