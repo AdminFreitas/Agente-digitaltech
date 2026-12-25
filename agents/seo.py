@@ -233,6 +233,50 @@ def otimizar_seo(artigo: dict, imagem: dict | None = None) -> dict:
     return artigo_otimizado
 
 
+def avaliar_gate_seo_geo(artigo: dict, minimo_seo: int = 75, minimo_geo: int = 60) -> dict:
+    """Valida requisitos mínimos de SEO/GEO antes de persistir ou publicar."""
+    bloqueios = []
+    try: seo_score = int(artigo.get("seo_score", 0))
+    except (TypeError, ValueError): seo_score = 0
+    try: geo_score = int(artigo.get("geo_score", 0))
+    except (TypeError, ValueError): geo_score = 0
+    titulo = str(artigo.get("titulo_seo") or "").strip()
+    descricao = str(artigo.get("meta_description") or "").strip()
+    tags = artigo.get("tags") if isinstance(artigo.get("tags"), list) else []
+    alt = str(artigo.get("imagem_alt") or "").strip()
+    og_titulo = str(artigo.get("og_titulo") or "").strip()
+    og_descricao = str(artigo.get("og_description") or "").strip()
+    keyword = str(artigo.get("keyword_principal") or "").strip()
+    perguntas = artigo.get("perguntas_respondidas") if isinstance(artigo.get("perguntas_respondidas"), list) else []
+    entidades = artigo.get("entidades") if isinstance(artigo.get("entidades"), list) else []
+    if seo_score < minimo_seo: bloqueios.append(f"seo_score_abaixo_do_minimo:{seo_score}<{minimo_seo}")
+    if geo_score < minimo_geo: bloqueios.append(f"geo_score_abaixo_do_minimo:{geo_score}<{minimo_geo}")
+    if not TITULO_SEO_MIN <= len(titulo) <= TITULO_SEO_MAX: bloqueios.append("titulo_seo_ausente_ou_fora_do_limite")
+    if not META_DESC_MIN <= len(descricao) <= META_DESC_MAX: bloqueios.append("meta_description_ausente_ou_fora_do_limite")
+    tags_norm = [str(tag).strip().lower() for tag in tags if str(tag).strip()]
+    if not TAGS_MIN <= len(tags_norm) <= TAGS_MAX: bloqueios.append("quantidade_de_tags_fora_do_limite")
+    if len(set(tags_norm)) != len(tags_norm): bloqueios.append("tags_duplicadas")
+    if any(tag in TAGS_GENERICAS_PROIBIDAS for tag in tags_norm): bloqueios.append("tags_genericas")
+    if not ALT_MIN <= len(alt) <= ALT_MAX or alt.lower() == str(artigo.get("titulo") or "").strip().lower(): bloqueios.append("alt_de_imagem_insuficiente_ou_generico")
+    if not og_titulo or len(og_titulo) > OG_TITULO_MAX: bloqueios.append("og_title_ausente_ou_longo")
+    if not og_descricao or len(og_descricao) > OG_DESC_MAX: bloqueios.append("og_description_ausente_ou_longa")
+    if not keyword: bloqueios.append("keyword_principal_ausente")
+    if not perguntas: bloqueios.append("perguntas_respondidas_ausentes")
+    if not entidades: bloqueios.append("entidades_geo_ausentes")
+    return {
+        "aprovado": not bloqueios, "seo_score": seo_score, "geo_score": geo_score,
+        "minimo_seo": minimo_seo, "minimo_geo": minimo_geo, "bloqueios": bloqueios,
+        "avisos": list(artigo.get("problemas") or []),
+    }
+
+
+def exigir_gate_seo_geo(artigo: dict, minimo_seo: int = 75, minimo_geo: int = 60) -> dict:
+    """Interrompe o fluxo quando SEO/GEO não atende ao padrão mínimo."""
+    resultado = avaliar_gate_seo_geo(artigo, minimo_seo, minimo_geo)
+    if not resultado["aprovado"]:
+        raise ValueError("seo_geo_reprovado:" + ",".join(resultado["bloqueios"]))
+    return resultado
+
 # ═══════════════════════════════════════════════════════════════
 # Parsing da resposta do LLM
 # ═══════════════════════════════════════════════════════════════
