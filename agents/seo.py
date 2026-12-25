@@ -268,8 +268,14 @@ def avaliar_gate_seo_geo(artigo: dict, minimo_seo: int = 75, minimo_geo: int = 6
     if not og_descricao or len(og_descricao) > OG_DESC_MAX: bloqueios.append("og_description_ausente_ou_longa")
     if not keyword:
         bloqueios.append("keyword_principal_ausente")
-    elif keyword.lower() not in titulo.lower() and keyword.lower() not in descricao.lower():
-        bloqueios.append("keyword_principal_fora_dos_metadados")
+    else:
+        def _tokens_keyword(valor: str) -> set[str]:
+            termos = re.findall(r"\\w+", valor.lower())
+            return {termo[:-1] if termo.endswith("s") and len(termo) > 3 else termo for termo in termos}
+        termos_keyword = _tokens_keyword(keyword)
+        termos_metadados = _tokens_keyword(titulo + " " + descricao)
+        if not termos_keyword.issubset(termos_metadados):
+            bloqueios.append("keyword_principal_fora_dos_metadados")
     if not perguntas:
         bloqueios.append("perguntas_respondidas_ausentes")
     if not entidades: bloqueios.append("entidades_geo_ausentes")
