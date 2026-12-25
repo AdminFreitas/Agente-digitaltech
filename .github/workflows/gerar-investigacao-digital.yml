@@ -176,8 +176,14 @@ jobs:
                           'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
                         )
                   """)).scalar_one()
-                  print(f"Subcategorias: {categorias}/5; colunas: {colunas}/4.")
-                  if categorias != 5 or colunas != 4:
+                  journal = connection.execute(text(
+                      "SELECT to_regclass('public.automatic_publication_runs') IS NOT NULL"
+                  )).scalar_one()
+                  print(
+                      f"Subcategorias: {categorias}/5; colunas: {colunas}/4; "
+                      f"journal automático: {'OK' if journal else 'ausente'}."
+                  )
+                  if categorias != 5 or colunas != 4 or not journal:
                       raise SystemExit(
                           "Schema incompleto. Nenhuma chamada de IA ou publicação foi iniciada."
                       )
