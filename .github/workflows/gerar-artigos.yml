@@ -272,6 +272,24 @@ jobs:
                       if not ok:
                           negadas.append(f"{permissao} em {tabela}")
 
+                  sequence_ok = connection.execute(text("""
+                      SELECT
+                        has_sequence_privilege(
+                          current_user,
+                          'public.automatic_publication_runs_id_seq',
+                          'USAGE'
+                        )
+                        OR has_sequence_privilege(
+                          current_user,
+                          'public.automatic_publication_runs_id_seq',
+                          'UPDATE'
+                        )
+                  """)).scalar_one()
+                  if not sequence_ok:
+                      negadas.append(
+                          "USAGE ou UPDATE em public.automatic_publication_runs_id_seq"
+                      )
+
                   if negadas:
                       raise RuntimeError(
                           "O usuário de DATABASE_URL não tem permissões: "
