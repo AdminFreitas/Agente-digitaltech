@@ -73,6 +73,11 @@ class LiveSourceConnectivityTests(unittest.TestCase):
             timeout=20,
             headers={"User-Agent": "DigitalTechSourceCheck/1.0", "Accept": "application/json"},
         )
+        if response.status_code == 429:
+            self.skipTest(
+                "GDELT respondeu HTTP 429: serviço alcançado, mas a consulta foi "
+                "limitada por taxa; conteúdo não foi validado nesta execução."
+            )
         response.raise_for_status()
         payload = response.json()
         self.assertIsInstance(payload, dict)
