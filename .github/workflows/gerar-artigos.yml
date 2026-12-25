@@ -2,10 +2,6 @@ name: Gerar Artigos DigitalTech
 
 on:
   # Permite uma execução de produção quando o commit de recuperação é integrado.
-  # O job ignora qualquer outro push sem a marca [production-publish].
-  push:
-    branches:
-      - main
   schedule:
     # 09:41 BRT (12:41 UTC): uma pauta evergreen por dia.
     - cron: "41 12 * * *"
