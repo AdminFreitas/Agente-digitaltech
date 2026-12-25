@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -1212,13 +1213,39 @@ def _buscar_candidatos_gdelt(max_itens: int = 25) -> list[CandidatoNoticia]:
         "sort": "DateDesc",
         "timespan": "72h",
     }
-    resposta = requests.get(
-        "https://api.gdeltproject.org/api/v2/doc/doc",
-        params=params,
-        timeout=10,
-        headers={"User-Agent": "DigitalTechNewsBot/1.0", "Accept": "application/json"},
-    )
-    resposta.raise_for_status()
+    resposta = None
+    for tentativa in range(3):
+        try:
+            resposta = requests.get(
+                "https://api.gdeltproject.org/api/v2/doc/doc",
+                params=params,
+                timeout=15,
+                headers={"User-Agent": "DigitalTechNewsBot/1.0", "Accept": "application/json"},
+            )
+            if resposta.status_code in {408, 429, 500, 502, 503, 504} and tentativa < 2:
+                espera = 2 * (tentativa + 1)
+                print(
+                    f"[Noticias] GDELT respondeu HTTP {resposta.status_code}; "
+                    f"nova tentativa em {espera}s.",
+                    flush=True,
+                )
+                time.sleep(espera)
+                continue
+            resposta.raise_for_status()
+            break
+        except requests.RequestException as exc:
+            if tentativa >= 2:
+                raise
+            espera = 2 * (tentativa + 1)
+            print(
+                f"[Noticias] GDELT falhou ({type(exc).__name__}); "
+                f"nova tentativa em {espera}s.",
+                flush=True,
+            )
+            time.sleep(espera)
+
+    if resposta is None:
+        raise RuntimeError("GDELT não retornou resposta após três tentativas.")
     artigos = resposta.json().get("articles", [])
     candidatos: list[CandidatoNoticia] = []
     agora = datetime.now(timezone.utc).isoformat()
