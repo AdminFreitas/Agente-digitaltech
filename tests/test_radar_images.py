@@ -567,6 +567,38 @@ class RadarImagesTests(unittest.TestCase):
         )
 
 
+    def test_openverse_oauth_401_is_recorded_before_anonymous_fallback(self):
+        class TokenErrorResponse:
+            status_code = 401
+            text = "invalid_client"
+            headers = {}
+
+            def raise_for_status(self):
+                error = images.requests.HTTPError("401 Unauthorized")
+                error.response = self
+                raise error
+
+        diagnosticos = []
+        with patch.object(images, "_OPENVERSE_TOKEN", None), patch.object(
+            images, "_OPENVERSE_TOKEN_EXPIRES_AT", 0
+        ), patch.object(images, "_OPENVERSE_OAUTH_COOLDOWN_UNTIL", 0), patch.object(
+            images, "OPENVERSE_CLIENT_ID", "test-client-id"
+        ), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "test-client-secret"
+        ), patch.object(
+            images.requests, "post", return_value=TokenErrorResponse()
+        ):
+            headers = images._openverse_headers(diagnosticos=diagnosticos)
+
+        self.assertNotIn("Authorization", headers)
+        self.assertTrue(any(
+            item.get("fonte") == "Openverse OAuth"
+            and item.get("status_http") == "401"
+            and item.get("motivo") == "token_oauth_rejeitado_ou_indisponivel"
+            for item in diagnosticos
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
 
