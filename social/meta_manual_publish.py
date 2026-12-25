@@ -1,5 +1,6 @@
 """Orquestra publicação Meta usando a persistência social única do Neon."""
 from urllib.parse import urlencode
+import os
 from config.database import SessionLocal
 from repositories.social_publication_repository import SocialPublicationRepository
 from social.meta_publisher import (
@@ -10,6 +11,8 @@ from social.meta_publisher import (
 def publicar_artigo_meta(artigo_id: int, rede: str) -> dict:
     if rede not in {"facebook", "instagram"}:
         raise ValueError("Rede Meta inválida.")
+    if os.getenv("SOCIAL_KILL_SWITCH", "false").lower() in {"1", "true", "yes"}:
+        raise RuntimeError("SOCIAL_KILL_SWITCH ativo: publicação bloqueada.")
     if not isinstance(artigo_id, int) or artigo_id <= 0:
         raise ValueError("Informe um artigo_id inteiro e positivo.")
     if SessionLocal is None:
