@@ -265,13 +265,13 @@ class ArtigoRepository:
 
             if automatic_run_id is not None:
                 vinculo = self.db.execute(
-                    text("UPDATE automatic_publication_runs
+                    text("""UPDATE automatic_publication_runs
                     SET content_id=:content_id, status='processing',
                         attempts=GREATEST(attempts, 1),
                         lease_until=NOW() + INTERVAL '60 minutes',
                         updated_at=NOW()
                     WHERE id=:run_id AND content_type='investigacao'
-                      AND status='pending' AND content_id IS NULL"),
+                      AND status='pending' AND content_id IS NULL"""),
                     {"content_id": row.id, "run_id": automatic_run_id},
                 )
                 if vinculo.rowcount != 1:
@@ -358,13 +358,13 @@ class ArtigoRepository:
         artigo_id = resultado.fetchone()[0]
         if automatic_run_id is not None:
             vinculo = self.db.execute(
-                text("UPDATE automatic_publication_runs
+                text("""UPDATE automatic_publication_runs
                     SET content_id=:content_id, status='processing',
                         attempts=GREATEST(attempts, 1),
                         lease_until=NOW() + INTERVAL '60 minutes',
                         updated_at=NOW()
                     WHERE id=:run_id AND content_type='artigo'
-                      AND status='pending' AND content_id IS NULL"),
+                      AND status='pending' AND content_id IS NULL"""),
                 {"content_id": artigo_id, "run_id": automatic_run_id},
             )
             if vinculo.rowcount != 1:
