@@ -41,7 +41,7 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
             VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
             ON CONFLICT (content_type, slug) DO UPDATE
             SET status = 'pending', attempts = 0, last_error = NULL,
-                lease_until = NULL, updated_at = NOW()
+                lease_until = NULL, created_at = NOW(), updated_at = NOW()
             WHERE automatic_publication_runs.status = 'failed'
               AND automatic_publication_runs.content_id IS NULL
             RETURNING id
