@@ -38,6 +38,7 @@ permissions:
 
 env:
   PYTHONUNBUFFERED: "1"
+  PYTHONPATH: ${{ github.workspace }}
   SECRET_KEY: ${{ secrets.SECRET_KEY }}
 
   # Banco e publicação
@@ -164,7 +165,7 @@ jobs:
       - name: Testar distribuição social antes da geração
         run: |
           pip install pytest
-          pytest -q tests/test_meta_social_publishers.py tests/test_meta_manual_publish.py
+          python -m pytest -q tests/test_meta_social_publishers.py tests/test_meta_manual_publish.py
 
       - name: Validar configuração obrigatória
         run: |
