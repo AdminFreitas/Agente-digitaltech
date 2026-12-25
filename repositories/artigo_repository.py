@@ -174,45 +174,45 @@ class ArtigoRepository:
         try:
             resultado = self.db.execute(
                 text("""
-                INSERT INTO artigos (
-                    titulo, slug, resumo, conteudo_md, conteudo_html,
-                    categoria_id, autor_id, status, tempo_leitura,
-                    imagem_url, imagem_autor, imagem_link,
-                    imagem_fonte, imagem_query, imagem_alt,
-                    meta_title, meta_description, subtitulo,
-                    fontes, evidencias, editoria_destaque, data_publicacao
-                ) VALUES (
-                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
-                    :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
-                    :imagem_url, :imagem_autor, :imagem_link,
-                    :imagem_fonte, :imagem_query, :imagem_alt,
-                    :meta_title, :meta_description, :subtitulo,
-                    CAST(:fontes AS jsonb), CAST(:evidencias AS jsonb),
-                    :editoria_destaque, NOW()
-                )
-                RETURNING id, status
-            """),
-            {
-                "titulo": titulo.strip(),
-                "slug": slug,
-                "resumo": resumo.strip(),
-                "conteudo_md": conteudo_markdown,
-                "conteudo_html": _renderizar_markdown(conteudo_markdown),
-                "categoria_id": categoria_id,
-                "autor_id": AUTOR_ID_AGENTE,
-                "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
-                "imagem_url": imagem_url,
-                "imagem_autor": imagem_autor,
-                "imagem_link": imagem_link,
-                "imagem_fonte": imagem_fonte,
-                "imagem_query": imagem_query,
-                "imagem_alt": imagem_alt,
-                "meta_title": meta_title,
-                "meta_description": meta_description,
-                "subtitulo": subtitulo,
-                "fontes": json.dumps(fontes, ensure_ascii=False),
-                "evidencias": json.dumps(evidencias, ensure_ascii=False),
-                "editoria_destaque": bool(editoria_destaque),
+                    INSERT INTO artigos (
+                        titulo, slug, resumo, conteudo_md, conteudo_html,
+                        categoria_id, autor_id, status, tempo_leitura,
+                        imagem_url, imagem_autor, imagem_link,
+                        imagem_fonte, imagem_query, imagem_alt,
+                        meta_title, meta_description, subtitulo,
+                        fontes, evidencias, editoria_destaque, data_publicacao
+                    ) VALUES (
+                        :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                        :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
+                        :imagem_url, :imagem_autor, :imagem_link,
+                        :imagem_fonte, :imagem_query, :imagem_alt,
+                        :meta_title, :meta_description, :subtitulo,
+                        CAST(:fontes AS jsonb), CAST(:evidencias AS jsonb),
+                        :editoria_destaque, NOW()
+                    )
+                    RETURNING id, status
+                """),
+                {
+                    "titulo": titulo.strip(),
+                    "slug": slug,
+                    "resumo": resumo.strip(),
+                    "conteudo_md": conteudo_markdown,
+                    "conteudo_html": _renderizar_markdown(conteudo_markdown),
+                    "categoria_id": categoria_id,
+                    "autor_id": AUTOR_ID_AGENTE,
+                    "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
+                    "imagem_url": imagem_url,
+                    "imagem_autor": imagem_autor,
+                    "imagem_link": imagem_link,
+                    "imagem_fonte": imagem_fonte,
+                    "imagem_query": imagem_query,
+                    "imagem_alt": imagem_alt,
+                    "meta_title": meta_title,
+                    "meta_description": meta_description,
+                    "subtitulo": subtitulo,
+                    "fontes": json.dumps(fontes, ensure_ascii=False),
+                    "evidencias": json.dumps(evidencias, ensure_ascii=False),
+                    "editoria_destaque": bool(editoria_destaque),
                 },
             )
         except Exception:
