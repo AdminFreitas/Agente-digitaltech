@@ -1233,6 +1233,10 @@ def _buscar_candidatos_gdelt(max_itens: int = 25) -> list[CandidatoNoticia]:
                 continue
             resposta.raise_for_status()
             break
+        except requests.HTTPError:
+            # Respostas HTTP não transitórias (ex.: 400/401/403) não melhoram
+            # com repetição; 429/5xx já são tratados pelo status acima.
+            raise
         except requests.RequestException as exc:
             if tentativa >= 2:
                 raise
