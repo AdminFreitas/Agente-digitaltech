@@ -257,11 +257,21 @@ def avaliar_gate_seo_geo(artigo: dict, minimo_seo: int = 75, minimo_geo: int = 6
     if not TAGS_MIN <= len(tags_norm) <= TAGS_MAX: bloqueios.append("quantidade_de_tags_fora_do_limite")
     if len(set(tags_norm)) != len(tags_norm): bloqueios.append("tags_duplicadas")
     if any(tag in TAGS_GENERICAS_PROIBIDAS for tag in tags_norm): bloqueios.append("tags_genericas")
-    if not ALT_MIN <= len(alt) <= ALT_MAX or alt.lower() == str(artigo.get("titulo") or "").strip().lower(): bloqueios.append("alt_de_imagem_insuficiente_ou_generico")
+    alt_norm = alt.lower()
+    alt_generico = any(
+        termo in alt_norm
+        for termo in ("imagem relacionada a", "imagem relacionada", "imagem de tecnologia", "capa do artigo")
+    )
+    if not ALT_MIN <= len(alt) <= ALT_MAX or alt_generico or alt.lower() == str(artigo.get("titulo") or "").strip().lower():
+        bloqueios.append("alt_de_imagem_insuficiente_ou_generico")
     if not og_titulo or len(og_titulo) > OG_TITULO_MAX: bloqueios.append("og_title_ausente_ou_longo")
     if not og_descricao or len(og_descricao) > OG_DESC_MAX: bloqueios.append("og_description_ausente_ou_longa")
-    if not keyword: bloqueios.append("keyword_principal_ausente")
-    if not perguntas: bloqueios.append("perguntas_respondidas_ausentes")
+    if not keyword:
+        bloqueios.append("keyword_principal_ausente")
+    elif keyword.lower() not in titulo.lower() and keyword.lower() not in descricao.lower():
+        bloqueios.append("keyword_principal_fora_dos_metadados")
+    if not perguntas:
+        bloqueios.append("perguntas_respondidas_ausentes")
     if not entidades: bloqueios.append("entidades_geo_ausentes")
     return {
         "aprovado": not bloqueios, "seo_score": seo_score, "geo_score": geo_score,
