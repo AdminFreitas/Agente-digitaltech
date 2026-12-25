@@ -380,18 +380,18 @@ def gerar_e_processar_noticia(
         with _sessao_curta() as db:
             repo = NoticiaRepository(db)
             noticia_id = repo.criar(
-            slug=artigo["slug"],
-            titulo=artigo.get("titulo_seo") or artigo["titulo"],
-            categoria=categoria,
-            resumo=artigo.get("meta_description") or artigo.get("excerpt", ""),
-            conteudo=artigo["conteudo_markdown"],
-            fonte=item_escolhido.fonte,
-            url_fonte=item_escolhido.link,
-            status="rascunho",
-            rss_guid=rss_guid,
-            provedor_llm=provedor_llm,
-            modelo_llm=modelo_llm,
-            tempo_geracao_ms=tempo_geracao_ms,
+                slug=artigo["slug"],
+                titulo=artigo.get("titulo_seo") or artigo["titulo"],
+                categoria=categoria,
+                resumo=artigo.get("meta_description") or artigo.get("excerpt", ""),
+                conteudo=artigo["conteudo_markdown"],
+                fonte=item_escolhido.fonte,
+                url_fonte=item_escolhido.link,
+                status="rascunho",
+                rss_guid=rss_guid,
+                provedor_llm=provedor_llm,
+                modelo_llm=modelo_llm,
+                tempo_geracao_ms=tempo_geracao_ms,
                 automatic_run_id=automatic_run_id,
                 **dados_imagem,
             )
@@ -405,16 +405,16 @@ def gerar_e_processar_noticia(
         raise
 
     resultado = {
-            "id": noticia_id,
-            "slug": artigo["slug"],
-            "titulo": artigo["titulo"],
-            "categoria": categoria,
-            "status": "rascunho",
-            "prioridade": item_escolhido.prioridade,
-            "score": item_escolhido.score,
-            "fonte_original": item_escolhido.link,
-            "imagem_encontrada": bool(dados_imagem),
-        }
+        "id": noticia_id,
+        "slug": artigo["slug"],
+        "titulo": artigo["titulo"],
+        "categoria": categoria,
+        "status": "rascunho",
+        "prioridade": item_escolhido.prioridade,
+        "score": item_escolhido.score,
+        "fonte_original": item_escolhido.link,
+        "imagem_encontrada": bool(dados_imagem),
+    }
 
     # Publica no GitHub DEPOIS de fechar a sessão do banco. O journal
     # permite retomar a partir do registro persistido caso qualquer etapa
