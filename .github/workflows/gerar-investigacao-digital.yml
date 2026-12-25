@@ -98,6 +98,9 @@ jobs:
           pip install pytest
           pytest -q tests/test_meta_social_publishers.py tests/test_meta_manual_publish.py
 
+      - name: Testar validações do pipeline investigativo
+        run: pytest -q tests/test_investigacao_digital.py
+
       - name: Confirmar schema de Investigação Digital antes de chamar IA
         run: |
           python - <<'PY'
