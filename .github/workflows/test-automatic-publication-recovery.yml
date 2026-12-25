@@ -63,7 +63,7 @@ jobs:
           pip install -r requirements.txt
           pip install pytest psycopg2-binary
       - name: Verificar sintaxe dos módulos alterados
-        run: python -m compileall -q pipeline services repositories agents
+        run: python -m compileall -q pipeline services repositories agents editorial rodar_agente.py
       - name: Testar recuperação e isolamento do journal
         run: pytest -q tests/test_automatic_publication.py
       - name: Testar estratégia evergreen, qualidade técnica, SEO/GEO e links internos
