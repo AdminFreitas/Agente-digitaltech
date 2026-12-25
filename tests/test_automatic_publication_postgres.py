@@ -196,15 +196,11 @@ def test_migration_008_aplica_indice_global_e_permissao_da_sequencia():
     ).read_text(encoding="utf-8")
     try:
         with engine.begin() as connection:
-            connection.execute(text("""
-                DO $role$
-                BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
-                        CREATE ROLE dt_agent_rw;
-                    END IF;
-                END;
-                $role$;
-            """))
+            role_exists = connection.execute(text(
+                "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw')"
+            )).scalar_one()
+            if not role_exists:
+                connection.exec_driver_sql("CREATE ROLE dt_agent_rw")
             connection.exec_driver_sql(migration_sql)
 
             index_exists = connection.execute(text("""
@@ -239,9 +235,6 @@ def test_migration_008_aplica_indice_global_e_permissao_da_sequencia():
         with engine.begin() as cleanup:
             cleanup.execute(text(
                 "DROP TABLE IF EXISTS public.automatic_publication_runs CASCADE"
-            ))
-            cleanup.execute(text(
-                "REVOKE ALL ON SEQUENCE public.automatic_publication_runs_id_seq FROM dt_agent_rw"
             ))
             cleanup.execute(text("DROP ROLE IF EXISTS dt_agent_rw"))
         engine.dispose()
