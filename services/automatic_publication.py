@@ -39,7 +39,7 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
             INSERT INTO automatic_publication_runs
                 (content_type, slug, status, attempts, created_at, updated_at)
             VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
-            ON CONFLICT (slug) DO UPDATE
+            ON CONFLICT (content_type, slug) DO UPDATE
             SET status = 'pending', attempts = 0, last_error = NULL,
                 lease_until = NULL, created_at = NOW(), updated_at = NOW()
             WHERE automatic_publication_runs.content_type = EXCLUDED.content_type
