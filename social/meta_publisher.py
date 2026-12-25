@@ -56,17 +56,20 @@ def _post(url: str, token: str, data: dict, rede: str):
     return result
 
 
-def _validar_imagem_publica(url: str):
+def _validar_imagem_publica(url: str, formatos_permitidos: set[str] | None = None):
     if not isinstance(url, str) or not url.startswith("https://"):
         raise ValueError("A imagem precisa ter URL HTTPS pública.")
     try:
         response = requests.get(url, stream=True, timeout=25)
         response.raise_for_status()
         content_type = response.headers.get("Content-Type", "").lower()
-        if content_type.split(";")[0].strip() != "image/jpeg":
+        mime = content_type.split(";")[0].strip()
+        formatos = formatos_permitidos or {
+            "image/jpeg", "image/png", "image/gif", "image/bmp", "image/tiff"
+        }
+        if mime not in formatos:
             raise ValueError(
-                "A Meta exige JPEG no fluxo de publicação do Instagram; "
-                "converta a capa para image/jpeg antes de publicar."
+                "Formato de imagem não suportado para esta rede: " + mime
             )
         response.close()
     except requests.RequestException as erro:
