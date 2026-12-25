@@ -20,6 +20,7 @@ isso não depende da migração do banco combinada para depois.
 from datetime import date
 
 from repositories.artigo_repository import ArtigoRepository
+from sqlalchemy import text
 from services import github_service
 
 
@@ -244,7 +245,7 @@ def publicar_noticia(db, noticia_id: int) -> dict:
         raise ValueError("Notícia sem título, slug ou conteúdo; publicação cancelada.")
 
     categoria = db.execute(
-        __import__("sqlalchemy").text("SELECT nome FROM categorias WHERE id=:id"),
+        text("SELECT nome FROM categorias WHERE id=:id"),
         {"id": noticia.categoria_id},
     ).scalar() or "Tecnologia"
 
