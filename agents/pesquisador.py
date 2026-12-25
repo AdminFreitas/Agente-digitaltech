@@ -558,6 +558,30 @@ def _papel_fonte_por_url(url: str) -> str:
     return "unclassified"
 
 
+def _consulta_secundaria_independente(consulta_principal: str) -> str:
+    """Restringe uma busca adicional a veículos editoriais independentes reconhecidos.
+
+    A busca amplia a chance de encontrar corroboração secundária; não classifica
+    resultados como confiáveis. A classificação e o gate factual continuam
+    sendo aplicados sobre o conteúdo efetivamente extraído.
+    """
+    dominios = (
+        "arstechnica.com",
+        "bleepingcomputer.com",
+        "securityweek.com",
+        "darkreading.com",
+        "therecord.media",
+        "krebsonsecurity.com",
+        "reuters.com",
+        "apnews.com",
+    )
+    consulta = str(consulta_principal or "").strip()
+    if not consulta:
+        return ""
+    restricao = " OR ".join(f"site:{dominio}" for dominio in dominios)
+    return f"({consulta}) ({restricao})"
+
+
 def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5) -> list[dict]:
     """Prioriza uma fonte primária e uma secundária de domínios distintos."""
     avaliadas = []
@@ -734,6 +758,12 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             consulta_fallback = f'"{tema.strip()[:120]}"'
     if consulta_fallback and consulta_fallback not in consultas_google:
         consultas_google.append(consulta_fallback)
+
+    # Busca complementar em veículos secundários independentes. Ela não
+    # substitui fontes primárias nem altera o gate de corroboração.
+    consulta_secundaria = _consulta_secundaria_independente(consulta_google)
+    if consulta_secundaria and consulta_secundaria not in consultas_google:
+        consultas_google.append(consulta_secundaria)
 
     print(
         "[Investigação] "

@@ -162,6 +162,8 @@ jobs:
           pip install -r requirements.txt
  
       - name: Testar distribuição social antes da geração
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           pip install pytest
           pytest -q tests/test_meta_social_publishers.py tests/test_meta_manual_publish.py
