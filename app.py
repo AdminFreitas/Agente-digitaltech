@@ -21,6 +21,7 @@ from agents import publisher
 from services.painel_publicacao_manual import publicar_manual
 import re
 import unicodedata
+from uuid import UUID
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import gerar_e_processar_noticia
 from security.api_auth import validar_api_key
@@ -55,9 +56,24 @@ app.include_router(messaging_router)
 app.include_router(omnichannel_router)
 app.include_router(sales_router)
 
+
+def _validar_chave_webhook_lead(value: str | None) -> bool:
+    """Valida exclusivamente a chave máquina-a-máquina do formulário público."""
+    expected = os.getenv("LEADS_WEBHOOK_API_KEY", "").strip()
+    supplied = (value or "").strip()
+    return bool(expected and supplied and hmac.compare_digest(expected, supplied))
+
+
 @app.middleware("http")
 async def proteger_operacoes_administrativas(request: Request, call_next):
     path = request.url.path
+    if path == "/api/central/webhooks/site/lead":
+        if not os.getenv("LEADS_WEBHOOK_API_KEY", "").strip():
+            return JSONResponse(status_code=503, content={"detail": "Webhook não configurado."})
+        if not _validar_chave_webhook_lead(request.headers.get("X-API-Key")):
+            return JSONResponse(status_code=401, content={"detail": "Credencial inválida."})
+        request.state.lead_webhook_authenticated = True
+        return await call_next(request)
     publico = path in {"/health", "/ready", "/docs", "/openapi.json", "/redoc", "/api/auth/login", "/api/auth/status", "/api/auth/logout", "/login"}
     administrativo = (
         path.startswith("/api/")
@@ -71,6 +87,63 @@ async def proteger_operacoes_administrativas(request: Request, call_next):
     if administrativo and not publico and not request.session.get("admin_authenticated"):
         return JSONResponse(status_code=401, content={"detail": "Autenticação administrativa necessária."})
     return await call_next(request)
+
+
+
+class SiteLeadWebhookInput(BaseModel):
+    nome: str = Field(..., min_length=2, max_length=80)
+    email: str = Field(..., min_length=5, max_length=254)
+    telefone: str | None = Field(default=None, max_length=20)
+    assunto: str = Field(..., min_length=2, max_length=120)
+    mensagem: str = Field(..., min_length=5, max_length=2000)
+    consentimento_contato: bool
+    origem: str = Field(default="site", pattern="^(site|site_servicos)$")
+    idempotency_key: UUID
+
+
+@app.post("/api/central/webhooks/site/lead", status_code=202, tags=["Integrações"])
+def receber_lead_site(payload: SiteLeadWebhookInput, request: Request, db: Session = Depends(get_db)):
+    if not getattr(request.state, "lead_webhook_authenticated", False):
+        raise HTTPException(status_code=401, detail="Credencial inválida.")
+    nome = payload.nome.strip()
+    email = payload.email.strip().lower()
+    assunto = payload.assunto.strip()
+    mensagem = payload.mensagem.strip()
+    telefone = re.sub(r"[^0-9]", "", payload.telefone or "")
+    if telefone and not re.fullmatch(r"[0-9]{10,15}", telefone):
+        raise HTTPException(status_code=422, detail="Telefone inválido.")
+    if not payload.consentimento_contato:
+        raise HTTPException(status_code=422, detail="Consentimento obrigatório.")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="E-mail inválido.")
+    if len(nome) < 2 or len(assunto) < 2 or len(mensagem) < 5:
+        raise HTTPException(status_code=422, detail="Dados de contato inválidos.")
+    try:
+        inserted = db.execute(text("""
+            INSERT INTO public.leads
+              (nome, email, telefone, assunto, mensagem, origem, status, consentimento_contato, idempotency_key)
+            VALUES
+              (:nome, :email, :telefone, :assunto, :mensagem, :origem, 'novo', TRUE, CAST(:idempotency_key AS uuid))
+            ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+            RETURNING id
+        """), {
+            "nome": nome, "email": email, "telefone": telefone or None, "assunto": assunto,
+            "mensagem": mensagem, "origem": payload.origem, "idempotency_key": str(payload.idempotency_key),
+        }).scalar_one_or_none()
+        if inserted is None:
+            inserted = db.execute(text("""
+                SELECT id FROM public.leads
+                WHERE idempotency_key = CAST(:idempotency_key AS uuid)
+            """), {"idempotency_key": str(payload.idempotency_key)}).scalar_one()
+            duplicado = True
+        else:
+            duplicado = False
+        db.commit()
+        return {"ok": True, "id": inserted, "duplicado": duplicado}
+    except Exception as exc:
+        db.rollback()
+        logger.error("Falha ao persistir lead recebido do site (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Não foi possível registrar o contato.") from exc
 
 
 # Sessões assinadas no servidor; nunca expor segredo administrativo no JavaScript.
