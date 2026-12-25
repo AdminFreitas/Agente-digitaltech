@@ -21,7 +21,7 @@ Esta implementação usa exclusivamente o fluxo **Facebook Login** e o host `gra
 
 - **Facebook Pages:** Page Access Token de uma pessoa com tarefa/permissão de criar conteúdo na Página; permissões `pages_manage_posts`, `pages_read_engagement` e `pages_show_list`.
 - **Instagram:** conta profissional (Business ou Creator) vinculada à Página; permissões `instagram_basic` e `instagram_content_publish`, além das permissões de Página exigidas pelo fluxo. Conclua eventual Page Publishing Authorization.
-- O App Meta precisa estar ativo e com os níveis de acesso/revisão exigidos para os usuários e ativos que serão administrados. A aprovação depende da configuração real do App e da conta; o código não consegue concedê-la.
+- O App Meta precisa estar ativo e com os níveis de acesso/revisão exigidos para os usuários e ativos que serão administrados. Para Instagram com Facebook Login, a documentação da Meta lista `instagram_basic`, `instagram_content_publish` e `pages_read_engagement`. Conclua eventual Page Publishing Authorization. A aprovação depende da configuração real do App e da conta; o código não consegue concedê-la.
 
 ## Workflows
 
@@ -50,7 +50,8 @@ Não execute os comandos de ativação antes da aprovação e do teste. A ativa�
 ## Endpoints
 
 - Facebook: publicação de foto na Página em `/{page-id}/photos`, com a imagem hospedada publicamente e a URL rastreável no texto.
-- Instagram: criação de container em `/{ig-user-id}/media` e publicação em `/{ig-user-id}/media_publish`. A imagem precisa estar publicamente acessível por HTTPS.
+- Instagram: criação de container em `/{ig-user-id}/media` e publicação em `/{ig-user-id}/media_publish`. A capa precisa estar em JPEG e publicamente acessível por HTTPS. A Meta busca a imagem no servidor público durante a publicação.
+- A ação `validar` confirma token e ID do ativo, mas não prova sozinha que a permissão de publicação foi concedida. A permissão efetiva só fica comprovada após a homologação controlada de uma publicação real.
 - Versão Graph API configurada: `v27.0` (confirmar novamente ao homologar, pois a Meta versiona e descontinua versões).
 
 Referências oficiais:
