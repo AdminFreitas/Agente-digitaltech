@@ -128,6 +128,45 @@ def inferir_subcategoria(tema: str) -> str | None:
     return encontrados[0] if len(encontrados) == 1 else None
 
 
+def validar_metadados_seo(artigo: dict) -> list[str]:
+    """Bloqueia publicação automática quando metadados SEO essenciais estão incompletos."""
+    problemas = []
+    slug = str(artigo.get("slug") or "").strip()
+    titulo = str(artigo.get("titulo_seo") or "").strip()
+    descricao = str(artigo.get("meta_description") or "").strip()
+    keyword = str(artigo.get("keyword_principal") or "").strip()
+    secundarias = artigo.get("keywords_secundarias")
+    tags = artigo.get("tags")
+    og_titulo = str(artigo.get("og_titulo") or "").strip()
+    og_descricao = str(artigo.get("og_description") or "").strip()
+    alt = str(artigo.get("imagem_alt") or "").strip()
+    intencao = str(artigo.get("intencao_busca") or "").strip().lower()
+
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+        problemas.append("slug_seo_ausente_ou_invalido")
+    if not 30 <= len(titulo) <= 65:
+        problemas.append("titulo_seo_fora_do_intervalo_30_65")
+    if not 80 <= len(descricao) <= 165:
+        problemas.append("meta_description_fora_do_intervalo_80_165")
+    if not keyword:
+        problemas.append("keyword_principal_ausente")
+    if not isinstance(secundarias, list) or not any(str(item).strip() for item in secundarias):
+        problemas.append("keywords_secundarias_ausentes")
+    if not isinstance(tags, list) or not 3 <= len(tags) <= 6:
+        problemas.append("tags_fora_do_intervalo_3_6")
+    elif len({str(tag).strip().casefold() for tag in tags if str(tag).strip()}) != len(tags):
+        problemas.append("tags_duplicadas_ou_vazias")
+    if not og_titulo or len(og_titulo) > 90:
+        problemas.append("og_titulo_ausente_ou_longo")
+    if not og_descricao or len(og_descricao) > 200:
+        problemas.append("og_description_ausente_ou_longa")
+    if not 10 <= len(alt) <= 150 or alt.casefold().startswith("imagem relacionada a:"):
+        problemas.append("imagem_alt_generico_ou_invalido")
+    if intencao not in {"informacional", "navegacional", "transacional", "investigacional", "noticiosa"}:
+        problemas.append("intencao_busca_invalida")
+    return problemas
+
+
 def gerar_e_processar_investigacao(
     tema: str,
     subcategoria_slug: str | None = None,
@@ -197,7 +236,22 @@ def gerar_e_processar_investigacao(
             registrar_evento_imagem("capa_investigacao_duplicada", artigo["slug"], "erro", {"imagem_url": imagem["imagem_url"]})
             raise RuntimeError("capa_investigativa_duplicada")
 
-    artigo = seo.otimizar_seo(artigo, imagem=imagem)
+    # O otimizador pode devolver fallbacks incompletos quando o provedor falha.
+    # Fazemos uma segunda tentativa controlada; sem metadados completos, não persiste nem publica.
+    problemas_seo = []
+    for tentativa_seo in range(2):
+        artigo = seo.otimizar_seo(artigo, imagem=imagem)
+        problemas_seo = validar_metadados_seo(artigo)
+        if not problemas_seo:
+            break
+        print(
+            f"[SEO] Tentativa {tentativa_seo + 1}/2 reprovada: "
+            + ", ".join(problemas_seo),
+            flush=True,
+        )
+    if problemas_seo:
+        raise RuntimeError("metadados_seo_investigativa_reprovados:" + ",".join(problemas_seo))
+
     verificacao_final = revisor.verificar_artigo(artigo)
     if verificacao_final.get("estado") != "ok" or not verificacao_final.get("aprovada", False):
         raise RuntimeError(
