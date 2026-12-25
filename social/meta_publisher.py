@@ -117,7 +117,7 @@ def publicar_instagram(titulo: str, url: str, resumo: str,
         )
     if not imagem_url:
         raise ValueError("Instagram exige imagem de capa válida.")
-    _validar_imagem_publica(imagem_url)
+    _validar_imagem_publica(imagem_url, {"image/jpeg"})
     caption = _texto(titulo, resumo, url, 2200)
     base = f"{INSTAGRAM_API_BASE_URL}/{INSTAGRAM_BUSINESS_ACCOUNT_ID}"
     container = _post(
