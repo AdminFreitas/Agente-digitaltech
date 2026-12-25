@@ -94,6 +94,9 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
         "implementacao_e_validacao": bool(re.search(r"\b(implement\w*|configur\w*|valid\w*|test\w*|instal\w*|execut\w*|consulta|comando)\b", texto, re.I)),
         "decisao_e_tradeoffs": bool(re.search(r"\b(quando usar|quando não usar|alternativa|compar\w*|vantagem|desvantagem|trade.?off|custo)\b", texto, re.I)),
         "riscos_e_limitacoes": bool(re.search(r"\b(limitaç\w*|risco\w*|segurança|cuidados|restriç\w*|falha\w*|vulnerabilidade\w*)\b", texto, re.I)),
+        "pre_requisitos": bool(re.search(r"\b(pré-requisitos|requisitos|antes de|necessário|necessária)\b", texto, re.I)),
+        "casos_de_uso": bool(re.search(r"\b(caso de uso|quando usar|cenário|aplicação)\b", texto, re.I)),
+        "conclusao_tecnica": bool(re.search(r"\b(conclusão técnica|em síntese|recomendação final|portanto)\b", texto, re.I)),
     }
     problemas = []
     if not titulo or len(titulo.strip()) < 12:
@@ -116,8 +119,8 @@ def avaliar_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str,
             problemas.append("artigo_sem_exemplo_concreto")
         if not sinais_praticos["limitacoes"]:
             problemas.append("artigo_sem_riscos_ou_limitacoes")
-        if sum(cobertura_tecnica.values()) < 3:
-            problemas.append("artigo_sem_profundidade_tecnica_em_tres_dimensoes")
+        if sum(cobertura_tecnica.values()) < 5:
+            problemas.append("artigo_sem_profundidade_tecnica_em_cinco_dimensoes")
     elif tipo == "noticia":
         if len(palavras) < 80:
             problemas.append("noticia_sem_contexto_minimo")
