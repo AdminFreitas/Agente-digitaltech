@@ -98,3 +98,18 @@ def test_prompt_evergreen_exige_profundidade_tecnica():
     assert 'ESTRUTURA TÉCNICA MÍNIMA' in prompt
     assert 'pré-requisitos' in prompt
     assert 'conclusão técnica' in prompt
+
+def test_links_internos_preservam_links_markdown_existentes():
+    corpo = 'Consulte [API REST](https://docs.example.com/api-rest) antes de alterar o contrato.'
+    catalogo = [{'slug': 'api-rest-segura', 'titulo': 'API REST'}]
+    resultado = inserir_links_internos(corpo, catalogo)
+    assert resultado['quantidade'] == 0
+    assert resultado['conteudo_markdown'] == corpo
+
+def test_links_internos_nao_alteram_codigo_inline():
+    corpo = 'Use `API REST` como identificador e explique API REST no texto corrido.'
+    catalogo = [{'slug': 'api-rest-segura', 'titulo': 'API REST'}]
+    resultado = inserir_links_internos(corpo, catalogo)
+    assert resultado['quantidade'] == 1
+    assert '`API REST`' in resultado['conteudo_markdown']
+    assert 'explique [API REST](/artigos/api-rest-segura)' in resultado['conteudo_markdown']
