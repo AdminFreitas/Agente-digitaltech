@@ -267,7 +267,7 @@ def publicar_noticia(db, noticia_id: int) -> dict:
         linhas.append(f"imageCredit: {q(noticia.imagem_link)}")
     if getattr(noticia, "url_fonte", None):
         linhas.append(f"sourceUrl: {q(noticia.url_fonte)}")
-    markdown_final = "\\n".join(linhas) + "\\n---\\n\\n" + noticia.conteudo_md.strip() + "\\n"
+    markdown_final = "\n".join(linhas) + "\n---\n\n" + noticia.conteudo_md.strip() + "\n"
     github = github_service.publicar_noticia(
         slug=noticia.slug,
         conteudo_markdown=markdown_final,
