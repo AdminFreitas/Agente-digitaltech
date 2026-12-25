@@ -15,6 +15,13 @@ on:
         description: "Tema específico opcional; vazio = sugestão do pesquisador"
         required: false
         type: string
+  pull_request:
+    paths:
+      - "pipeline/gerar_investigacoes.py"
+      - "tests/test_investigacao_digital.py"
+      - ".github/workflows/gerar-investigacao-digital.yml"
+      - "agents/seo.py"
+      - "agents/publisher.py"
 
 permissions:
   contents: read
@@ -24,8 +31,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  testes-investigacao:
+    if: github.event_name == 'pull_request' && github.repository == 'AdminFreitas/Agente-digitaltech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Testar pipeline investigativo
+        run: pytest -q tests/test_investigacao_digital.py
+
   gerar-publicar:
-    if: github.repository == 'AdminFreitas/Agente-digitaltech'
+    if: github.repository == 'AdminFreitas/Agente-digitaltech' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
