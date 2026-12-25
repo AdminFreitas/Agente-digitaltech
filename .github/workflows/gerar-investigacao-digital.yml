@@ -22,6 +22,7 @@ on:
       - ".github/workflows/gerar-investigacao-digital.yml"
       - "agents/seo.py"
       - "agents/publisher.py"
+      - "repositories/artigo_repository.py"
 
 permissions:
   contents: read
@@ -176,14 +177,20 @@ jobs:
                           'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
                         )
                   """)).scalar_one()
+                  tags_schema = connection.execute(text("""
+                      SELECT
+                        to_regclass('public.tags') IS NOT NULL
+                        AND to_regclass('public.artigo_tags') IS NOT NULL
+                  """)).scalar_one()
                   journal = connection.execute(text(
                       "SELECT to_regclass('public.automatic_publication_runs') IS NOT NULL"
                   )).scalar_one()
                   print(
                       f"Subcategorias: {categorias}/5; colunas: {colunas}/4; "
+                      f"tags: {'OK' if tags_schema else 'ausentes'}; "
                       f"journal automático: {'OK' if journal else 'ausente'}."
                   )
-                  if categorias != 5 or colunas != 4 or not journal:
+                  if categorias != 5 or colunas != 4 or not tags_schema or not journal:
                       raise SystemExit(
                           "Schema incompleto. Nenhuma chamada de IA ou publicação foi iniciada."
                       )
