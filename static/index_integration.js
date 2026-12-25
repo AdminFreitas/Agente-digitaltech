@@ -63,6 +63,8 @@ async function loadStateFromAPI() {
         state.categories = categoriasApi.map(c => typeof c === 'string' ? c : c.nome).filter(Boolean);
         const subcategoriasInvestigacao = await apiGet('/api/categorias/investigacao');
         state.investigationCategories = subcategoriasInvestigacao.map(c => c.nome);
+        const tagsApi = await apiGet('/api/tags');
+        state.tags = tagsApi.map(tag => tag.nome);
 
         await refreshDashboard();
         renderPage(state.currentPage || 'dashboard');
@@ -159,9 +161,10 @@ window.saveContent = async function(publish, statusOverride) {
                 ? await apiPost('/api/conteudos/' + encodeURIComponent(state.editingId) + '/publicar-manual', payload)
                 : await apiPost('/api/conteudos/publicar-manual', payload);
             showToast('Publicado: ' + (resultado.titulo_seo || resultado.titulo), 'success');
+            const origem = state.activeForm;
             state.editingId = null;
             await loadStateFromAPI();
-            navigateTo(payload.tipo === 'noticia' ? 'noticias' : 'artigos');
+            navigateTo(payload.tipo === 'noticia' ? 'noticias' : (origem === 'investigação' ? 'investigacoes' : 'artigos'));
             return;
         }
 
@@ -173,9 +176,10 @@ window.saveContent = async function(publish, statusOverride) {
             showToast(statusOverride === 'revisao' ? 'Conteúdo salvo para revisão.' : 'Rascunho salvo.', 'success');
         }
         const tipoAlvo = payload.tipo;
+        const origem = state.activeForm;
         state.editingId = null;
         await loadStateFromAPI();
-        navigateTo(tipoAlvo === 'noticia' ? 'noticias' : 'artigos');
+        navigateTo(tipoAlvo === 'noticia' ? 'noticias' : (origem === 'investigação' ? 'investigacoes' : 'artigos'));
     } catch (e) {
         showToast('Erro ao salvar/publicar: ' + e.message, 'error');
     }
