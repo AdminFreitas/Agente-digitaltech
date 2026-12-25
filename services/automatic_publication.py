@@ -1,0 +1,193 @@
+"""Controle e recuperação idempotente das publicações automáticas.
+
+Somente os pipelines automáticos registram execuções nesta tabela. O fluxo
+manual do CRM não importa nem chama este módulo.
+"""
+from __future__ import annotations
+
+from datetime import timedelta
+
+from sqlalchemy import text
+
+from config.database import SessionLocal
+
+
+TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
+LEASE_MINUTOS = 20
+
+
+def iniciar_execucao(db, content_type: str, slug: str) -> int:
+    if content_type not in TIPOS_VALIDOS:
+        raise ValueError(f"Tipo de publicação automática inválido: {content_type}")
+    if not isinstance(slug, str) or not slug.strip():
+        raise ValueError("Slug obrigatório para registrar publicação automática.")
+
+    row = db.execute(
+        text("""
+            INSERT INTO automatic_publication_runs
+                (content_type, slug, status, attempts, created_at, updated_at)
+            VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
+            ON CONFLICT (content_type, slug) DO UPDATE SET
+                status = CASE
+                    WHEN automatic_publication_runs.status = 'published'
+                    THEN 'published' ELSE 'pending'
+                END,
+                last_error = CASE
+                    WHEN automatic_publication_runs.status = 'published'
+                    THEN automatic_publication_runs.last_error ELSE NULL
+                END,
+                lease_until = NULL,
+                updated_at = NOW()
+            RETURNING id
+        """),
+        {"tipo": content_type, "slug": slug.strip()},
+    ).fetchone()
+    db.commit()
+    return int(row[0])
+
+
+def vincular_conteudo(db, run_id: int, content_id: int) -> None:
+    """Vincula o conteúdo na mesma transação que persiste o registro principal."""
+    db.execute(
+        text("""
+            UPDATE automatic_publication_runs
+            SET content_id = :content_id, updated_at = NOW()
+            WHERE id = :id AND status <> 'published'
+        """),
+        {"id": run_id, "content_id": content_id},
+    )
+
+
+def marcar_publicada(db, run_id: int) -> None:
+    db.execute(
+        text("""
+            UPDATE automatic_publication_runs
+            SET status = 'published', published_at = COALESCE(published_at, NOW()),
+                last_error = NULL, lease_until = NULL, updated_at = NOW()
+            WHERE id = :id
+        """),
+        {"id": run_id},
+    )
+    db.commit()
+
+
+def marcar_pendente(db, run_id: int, erro: object) -> None:
+    detalhe = str(erro or "falha_sem_detalhe").replace("\x00", "")[:2000]
+    db.execute(
+        text("""
+            UPDATE automatic_publication_runs
+            SET status = 'pending', last_error = :erro,
+                lease_until = NULL, updated_at = NOW()
+            WHERE id = :id AND status <> 'published'
+        """),
+        {"id": run_id, "erro": detalhe},
+    )
+    db.commit()
+
+
+def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
+    db = SessionLocal()
+    try:
+        rows = db.execute(
+            text("""
+                SELECT id, content_id, slug
+                FROM automatic_publication_runs
+                WHERE content_type = :tipo
+                  AND content_id IS NOT NULL
+                  AND (
+                    status = 'pending'
+                    OR (status = 'processing' AND lease_until < NOW())
+                  )
+                ORDER BY created_at
+                FOR UPDATE SKIP LOCKED
+                LIMIT :limite
+            """),
+            {"tipo": content_type, "limite": limite},
+        ).fetchall()
+        reservados = []
+        for row in rows:
+            db.execute(
+                text("""
+                    UPDATE automatic_publication_runs
+                    SET status = 'processing', attempts = attempts + 1,
+                        lease_until = NOW() + (:minutos * INTERVAL '1 minute'),
+                        updated_at = NOW()
+                    WHERE id = :id
+                """),
+                {"id": row.id, "minutos": LEASE_MINUTOS},
+            )
+            reservados.append(
+                {"id": row.id, "content_id": row.content_id, "slug": row.slug}
+            )
+        db.commit()
+        return reservados
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict:
+    """Retoma somente conteúdo explicitamente registrado pelos agentes."""
+    if content_type not in TIPOS_VALIDOS:
+        raise ValueError(f"Tipo de publicação automática inválido: {content_type}")
+
+    pendentes = _reservar_pendentes(content_type, limite=limite)
+    recuperadas = []
+    falhas = []
+
+    for item in pendentes:
+        db = SessionLocal()
+        try:
+            if content_type == "noticia":
+                from repositories.noticia_repository import NoticiaRepository
+                registro = NoticiaRepository(db).buscar_por_id(item["content_id"])
+            else:
+                from repositories.artigo_repository import ArtigoRepository
+                registro = ArtigoRepository(db).buscar_por_id(item["content_id"])
+
+            if registro is None:
+                raise RuntimeError(
+                    f"Conteúdo automático {content_type} id={item['content_id']} não existe."
+                )
+
+            if getattr(registro, "status", None) != "publicado":
+                if content_type == "noticia":
+                    from agents.publisher import publicar_noticia
+                    publicar_noticia(db, item["content_id"])
+                else:
+                    from agents.publisher import publicar
+                    publicar(db, item["content_id"])
+
+            db.execute(
+                text("""
+                    UPDATE automatic_publication_runs
+                    SET status = 'published', published_at = COALESCE(published_at, NOW()),
+                        last_error = NULL, lease_until = NULL, updated_at = NOW()
+                    WHERE id = :id
+                """),
+                {"id": item["id"]},
+            )
+            db.commit()
+            recuperadas.append(item["slug"])
+        except Exception as erro:
+            db.rollback()
+            falhas.append({"slug": item["slug"], "erro": str(erro)[:500]})
+            try:
+                db.execute(
+                    text("""
+                        UPDATE automatic_publication_runs
+                        SET status = 'pending', last_error = :erro,
+                            lease_until = NULL, updated_at = NOW()
+                        WHERE id = :id AND status <> 'published'
+                    """),
+                    {"id": item["id"], "erro": str(erro)[:2000]},
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+        finally:
+            db.close()
+
+    return {"recuperadas": recuperadas, "falhas": falhas}
