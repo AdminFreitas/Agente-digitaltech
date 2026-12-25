@@ -14,6 +14,7 @@ import json
 import os
 import re
 import unicodedata
+import markdown
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -34,6 +35,15 @@ COLUNAS_ATUALIZAVEIS = {
 def _calcular_tempo_leitura(texto_markdown: str) -> int:
     palavras = len(texto_markdown.split())
     return max(1, round(palavras / 200))
+
+
+
+def _renderizar_markdown(conteudo_markdown: str) -> str:
+    """Renderiza Markdown para pré-visualização e compatibilidade; não persiste o resultado."""
+    return markdown.markdown(
+        conteudo_markdown or "",
+        extensions=["fenced_code", "tables", "sane_lists"],
+    )
 
 
 class ArtigoRepository:
