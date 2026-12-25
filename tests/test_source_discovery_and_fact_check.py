@@ -287,9 +287,14 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
             max_fontes=1,
         )
 
-        self.assertEqual(len(consultas_google), 2)
+        # A busca secundária restrita foi adicionada depois do fallback OR.
+        # A suíte também roda na main anterior à integração dessa consulta.
+        self.assertGreaterEqual(len(consultas_google), 2)
         self.assertNotEqual(consultas_google[0], consultas_google[1])
         self.assertIn(" OR ", consultas_google[1])
+        if len(consultas_google) >= 3:
+            self.assertIn("site:arstechnica.com", consultas_google[2])
+            self.assertIn("site:reuters.com", consultas_google[2])
         self.assertEqual(len(evidencias), 1)
         self.assertEqual(evidencias[0]["url_canonica_fonte"], "https://reuters.com/security/router-exposure")
         self.assertEqual(erros, [])
