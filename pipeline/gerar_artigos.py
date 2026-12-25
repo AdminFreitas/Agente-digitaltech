@@ -19,7 +19,7 @@ from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial, encontrar_pauta_repetida
 from services.automatic_publication import (
-    iniciar_execucao, marcar_publicada, marcar_pendente,
+    iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
 )
 
@@ -203,10 +203,19 @@ def gerar_e_processar_artigo(
             automatic_run_id = iniciar_execucao(db, "artigo", artigo["slug"])
 
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
-    with _sessao_curta() as db:
-        artigo_id = publisher.salvar_artigo(
-            db, artigo, imagem, automatic_run_id=automatic_run_id
-        )
+    try:
+        with _sessao_curta() as db:
+            artigo_id = publisher.salvar_artigo(
+                db, artigo, imagem, automatic_run_id=automatic_run_id
+            )
+    except Exception as erro:
+        if automatic_run_id is not None:
+            try:
+                with _sessao_curta() as db:
+                    marcar_falha_sem_conteudo(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
+        raise
     registrar_evento_imagem(
         "capa_vinculada_artigo",
         artigo["slug"],
