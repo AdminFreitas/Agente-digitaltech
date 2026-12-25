@@ -28,6 +28,28 @@ class GdeltCollectorTests(unittest.TestCase):
         self.assertEqual(candidates[0].confiabilidade, 65)
         self.assertEqual(get.call_args.kwargs["params"]["timespan"], "72h")
 
+    @patch("agents.pesquisador.time.sleep")
+    @patch("agents.pesquisador.requests.get")
+    def test_retries_transient_rate_limit_before_returning_results(self, get, sleep):
+        published = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        limited = Mock(status_code=429)
+        available = Mock(status_code=200)
+        available.json.return_value = {
+            "articles": [{
+                "title": "Correção de segurança em software",
+                "url": "https://example.org/security-update",
+                "domain": "example.org",
+                "seendate": published,
+            }]
+        }
+        get.side_effect = [limited, available]
+
+        candidates = pesquisador._buscar_candidatos_gdelt()
+
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(get.call_count, 2)
+        sleep.assert_called_once_with(2)
+
     @patch("agents.pesquisador.requests.get")
     def test_ignores_non_https_and_unparseable_dates(self, get):
         response = Mock()
