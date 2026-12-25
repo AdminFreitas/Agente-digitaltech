@@ -11,10 +11,9 @@ GitHub for confirmado. Se o GitHub falhar, o artigo continua salvo
 como 'rascunho' no Neon — nada é perdido — e a exceção sobe para quem
 chamou tratar (ex.: reexibir erro 502 no endpoint da API).
 
-Os campos de SEO (tags, meta description, título Open Graph) e os
-metadados de imagem (fonte, alt) entram no front matter do Markdown
-publicado no GitHub mesmo sem colunas próprias no banco Neon ainda —
-isso não depende da migração do banco combinada para depois.
+Os metadados SEO básicos (título e descrição) são persistidos nas
+colunas próprias do Neon e reconstruídos na publicação. Os metadados
+adicionais de SEO e imagem entram no front matter quando disponíveis.
 """
 
 from datetime import date
