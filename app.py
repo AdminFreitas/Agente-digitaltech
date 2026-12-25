@@ -850,13 +850,34 @@ def _parse_ref(id: str) -> tuple[str, int]:
     raise HTTPException(status_code=400, detail="ID de conteúdo inválido")
 
 
-def _painel_row(row, tipo: str) -> dict:
-    """
-    Formata uma linha (de artigos ou de noticias) no formato que o front-end
-    espera. Usa .get() em tudo porque as duas tabelas não têm exatamente as
-    mesmas colunas disponíveis (ex.: listagem de notícias não traz resumo/
-    conteudo/imagem — só o detalhe via buscar_por_id traz).
-    """
+def _painel_tags(db: Session, tipo: str, ref_id: int) -> list[str]:
+    tabela = "artigo_tags" if tipo == "artigo" else "noticia_tags"
+    coluna = "artigo_id" if tipo == "artigo" else "noticia_id"
+    rows = db.execute(text(f"SELECT t.nome FROM {tabela} r JOIN tags t ON t.id=r.tag_id WHERE r.{coluna}=:id ORDER BY t.nome"), {"id": ref_id}).fetchall()
+    return [row[0] for row in rows]
+
+
+def _sincronizar_tags(db: Session, tipo: str, ref_id: int, nomes: list[str] | None) -> list[str]:
+    tabela = "artigo_tags" if tipo == "artigo" else "noticia_tags"
+    coluna = "artigo_id" if tipo == "artigo" else "noticia_id"
+    limpas = []
+    for nome in nomes or []:
+        nome = str(nome or "").strip()[:80]
+        if nome and nome.casefold() not in {x.casefold() for x in limpas}:
+            limpas.append(nome)
+    db.execute(text(f"DELETE FROM {tabela} WHERE {coluna}=:id"), {"id": ref_id})
+    for nome in limpas:
+        slug = slugify(nome)
+        if not slug:
+            continue
+        tag_id = db.execute(text("INSERT INTO tags (nome,slug) VALUES (:nome,:slug) ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome RETURNING id"), {"nome": nome, "slug": slug}).scalar()
+        db.execute(text(f"INSERT INTO {tabela} ({coluna},tag_id) VALUES (:id,:tag_id) ON CONFLICT DO NOTHING"), {"id": ref_id, "tag_id": tag_id})
+    db.commit()
+    return limpas
+
+
+def _painel_row(row, tipo: str, db: Session | None = None) -> dict:
+    """Formata uma linha do painel com tags persistidas."""
     data = dict(row._mapping if hasattr(row, "_mapping") else row)
     return {
         "id": f"{tipo}:{data.get('id')}",
@@ -867,7 +888,7 @@ def _painel_row(row, tipo: str) -> dict:
         "conteudo": data.get("conteudo_md") or data.get("conteudo") or "",
         "categoria": data.get("categoria") or "Tecnologia",
         "status": _painel_status(data.get("status")),
-        "tags": [],
+        "tags": _painel_tags(db, tipo, int(data["id"])) if db is not None else [],
         "autor": "Agente DigitalTech",
         "imagem_url": data.get("imagem_url"),
         "imagem_destaque": data.get("imagem_url"),
@@ -909,10 +930,10 @@ def painel_listar_conteudos(
     # Busca até o fim da página solicitada em cada origem, combina e ordena
     # antes de aplicar o offset global para não perder artigos/notícias intercalados.
     fetch_limit = limite + offset
-    items = [_painel_row(r, "artigo") for r in _painel_query_artigos(db, limite=fetch_limit)]
+    items = [_painel_row(r, "artigo", db) for r in _painel_query_artigos(db, limite=fetch_limit)]
     if tipo != "artigo":
         noticia_repo = NoticiaRepository(db)
-        items += [_painel_row(r, "noticia") for r in noticia_repo.listar_todos(limite=fetch_limit)]
+        items += [_painel_row(r, "noticia", db) for r in noticia_repo.listar_todos(limite=fetch_limit)]
     if tipo:
         items = [x for x in items if x["tipo"] == tipo]
     if status:
@@ -943,11 +964,11 @@ def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
         """), {"id": ref_id}).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-        return _painel_row(row, "noticia")
+        return _painel_row(row, "noticia", db)
     rows = _painel_query_artigos(db, artigo_id=ref_id, limite=1)
     if not rows:
         raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-    return _painel_row(rows[0], "artigo")
+    return _painel_row(rows[0], "artigo", db)
 
 
 @app.post("/api/conteudos/publicar-manual")
@@ -955,6 +976,8 @@ def painel_publicar_manual(payload: PainelConteudoCreate, db: Session = Depends(
     """Publicação manual do proprietário: SEO obrigatório, sem revisão editorial/factual."""
     try:
         resultado = publicar_manual(db, payload.model_dump())
+        tipo_publicado, id_publicado = _parse_ref(resultado["id"])
+        resultado["tags"] = _sincronizar_tags(db, tipo_publicado, id_publicado, resultado.get("tags"))
         return resultado
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -968,6 +991,8 @@ def painel_publicar_manual_existente(id: str, payload: PainelConteudoCreate, db:
     """Atualiza SEO/imagem e republica o conteúdo manual já cadastrado."""
     try:
         resultado = publicar_manual(db, payload.model_dump(), content_id=id)
+        tipo_publicado, id_publicado = _parse_ref(resultado["id"])
+        resultado["tags"] = _sincronizar_tags(db, tipo_publicado, id_publicado, resultado.get("tags"))
         return resultado
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -990,8 +1015,9 @@ def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(g
             status="rascunho", imagem_url=payload.imagem_url,
             meta_title=payload.meta_title, meta_description=payload.meta_description,
         )
+        _sincronizar_tags(db, "noticia", noticia_id, payload.tags)
         row = repo.buscar_por_id(noticia_id)
-        return _painel_row(row, "noticia")
+        return _painel_row(row, "noticia", db)
 
     repo = ArtigoRepository(db)
     categoria_id = repo.buscar_categoria_id(payload.categoria)
@@ -1005,8 +1031,9 @@ def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(g
         status="rascunho", imagem_url=payload.imagem_url,
         meta_title=payload.meta_title, meta_description=payload.meta_description,
     )
+    _sincronizar_tags(db, "artigo", artigo_id, payload.tags)
     rows = _painel_query_artigos(db, artigo_id=artigo_id, limite=1)
-    return _painel_row(rows[0], "artigo")
+    return _painel_row(rows[0], "artigo", db)
 
 
 @app.patch("/api/conteudos/{id}")
@@ -1066,9 +1093,11 @@ def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session =
         if campos_noticia:
             repo.atualizar(ref_id, campos_noticia)
 
+        if tags_informadas:
+            _sincronizar_tags(db, "noticia", ref_id, tags_payload)
         row = repo.buscar_por_id(ref_id)
 
-        return _painel_row(row, "noticia")
+        return _painel_row(row, "noticia", db)
 
     rows = _painel_query_artigos(db, artigo_id=ref_id, limite=1)
     if not rows:
@@ -1087,8 +1116,10 @@ def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session =
             ArtigoRepository(db).atualizar(ref_id, dados)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if tags_informadas:
+        _sincronizar_tags(db, "artigo", ref_id, tags_payload)
     rows = _painel_query_artigos(db, artigo_id=ref_id, limite=1)
-    return _painel_row(rows[0], "artigo")
+    return _painel_row(rows[0], "artigo", db)
 
 
 @app.delete("/api/conteudos/{id}")
