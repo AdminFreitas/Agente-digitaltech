@@ -60,7 +60,7 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
 
 def vincular_conteudo(db, run_id: int, content_id: int) -> None:
     """Vincula o conteúdo na mesma transação que persiste o registro principal."""
-    db.execute(
+    resultado = db.execute(
         text("""
             UPDATE automatic_publication_runs
             SET content_id = :content_id,
@@ -72,6 +72,8 @@ def vincular_conteudo(db, run_id: int, content_id: int) -> None:
         """),
         {"id": run_id, "content_id": content_id, "lease_minutos": LEASE_MINUTOS},
     )
+    if resultado.rowcount != 1:
+        raise RuntimeError("journal_publicacao_nao_reservado; persistência cancelada.")
 
 
 def marcar_publicada(db, run_id: int) -> None:
