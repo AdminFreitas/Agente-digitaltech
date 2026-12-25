@@ -40,7 +40,7 @@ def _corpo_com_h1(conteudo: str, titulo: str) -> str:
 def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | None) -> dict:
     valor = (imagem_url or "").strip()
     if valor.startswith("data:image/"):
-        match = re.fullmatch(r"data:image/(jpeg|jpg|png|gif);base64,([A-Za-z0-9+/=\r\n]+)", valor)
+        match = re.fullmatch(r"data:image/(jpeg|jpg|png|gif|webp);base64,([A-Za-z0-9+/=\r\n]+)", valor)
         if not match:
             raise ValueError("O arquivo de imagem enviado não está em um formato de imagem aceito.")
         extensao = "jpg" if match.group(1) in {"jpeg", "jpg"} else match.group(1)
@@ -146,6 +146,18 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     slug = _slugify(seo.get("slug_sugestao") or titulo_seo or titulo)
     if not slug:
         slug = _slugify(titulo)
+    # Em conteúdo já publicado, preservar a URL canônica existente para não
+    # quebrar links indexados; a otimização do slug ocorre na primeira publicação.
+    if content_id:
+        tipo_existente, raw_existente = content_id.split(":", 1) if ":" in content_id else ("artigo", content_id)
+        if raw_existente.isdigit() and tipo_existente == tipo:
+            registro_existente = (
+                ArtigoRepository(db).buscar_por_id(int(raw_existente))
+                if tipo == "artigo"
+                else NoticiaRepository(db).buscar_por_id(int(raw_existente))
+            )
+            if registro_existente and getattr(registro_existente, "status", "") == "publicado":
+                slug = registro_existente.slug
     corpo_final = _corpo_com_h1(corpo, titulo)
 
     imagem = _imagem_manual(
