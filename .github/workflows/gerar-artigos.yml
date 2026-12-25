@@ -307,3 +307,33 @@ jobs:
       - name: Gerar e publicar artigo automático
         if: ${{ github.event_name != 'workflow_dispatch' }}
         run: python rodar_agente.py --artigo
+
+  # Mantém os agendamentos ativos em repositório público sem criar um sexto workflow.
+  # Só registra atividade no primeiro dia de cada mês.
+  keepalive:
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Registrar atividade mensal
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(date -u +%d)" != "01" ]; then
+            echo "Hoje não é o primeiro dia do mês; nenhuma alteração necessária."
+            exit 0
+          fi
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/automation-activity.txt
+          if git diff --quiet -- .github/automation-activity.txt; then
+            echo "Registro de atividade já está atualizado."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/automation-activity.txt
+          git commit -m "chore: manter atividade dos workflows agendados"
+          git push
