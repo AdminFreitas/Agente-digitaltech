@@ -4,7 +4,7 @@ Os dois publicadores usam a Meta Graph API oficial, a persistência central `soc
 
 ## Secrets do GitHub
 
-Configure em **Settings → Secrets and variables → Actions**. Nunca grave tokens no código, issues, logs ou Neon.
+A Meta não fornece uma API Key simples para esse fluxo: a autenticação é feita com **Access Tokens** vinculados ao App e aos ativos. Configure os valores em **Settings → Secrets and variables → Actions**. Nunca grave tokens no código, issues, logs ou Neon.
 
 | Secret | Valor |
 |---|---|
@@ -52,6 +52,7 @@ Não execute os comandos de ativação antes da aprovação e do teste. A ativa�
 - Facebook: publicação de foto na Página em `/{page-id}/photos`, com a imagem hospedada publicamente e a URL rastreável no texto.
 - Instagram: criação de container em `/{ig-user-id}/media` e publicação em `/{ig-user-id}/media_publish`. A capa precisa estar em JPEG e publicamente acessível por HTTPS. A Meta busca a imagem no servidor público durante a publicação.
 - A ação `validar` confirma token e ID do ativo, mas não prova sozinha que a permissão de publicação foi concedida. A permissão efetiva só fica comprovada após a homologação controlada de uma publicação real.
+- A renovação automática do token ainda não está implementada. Se o token expirar ou for revogado, atualize o Secret; HTTP 401/403 pausa a rede automaticamente e exige reativação depois da correção.
 - Versão Graph API configurada: `v27.0` (confirmar novamente ao homologar, pois a Meta versiona e descontinua versões).
 
 Referências oficiais:
