@@ -299,10 +299,12 @@ class NoticiaRepository:
                 self.validar_imagem_para_publicacao(noticia_id)
 
             if automatic_run_id is not None:
-                self.db.execute(
+                vinculo = self.db.execute(
                     text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='noticia'"),
                     {"content_id": noticia_id, "run_id": automatic_run_id},
                 )
+                if vinculo.rowcount != 1:
+                    raise RuntimeError("journal_noticia_nao_vinculado; persistência cancelada.")
 
             self.db.commit()
             return noticia_id
