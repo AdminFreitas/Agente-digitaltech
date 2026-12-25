@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -92,12 +93,17 @@ def test_colisao_de_slug_preserva_artigo_publicado_no_postgresql(postgres_schema
         INSERT INTO artigos (
             titulo, slug, resumo, conteudo_md, conteudo_html,
             categoria_id, autor_id, status, tempo_leitura,
-            imagem_url, imagem_alt, fontes, evidencias, editoria_destaque
+            imagem_url, imagem_autor, imagem_link, imagem_fonte, imagem_query,
+            imagem_alt, meta_title, meta_description, subtitulo,
+            fontes, evidencias, editoria_destaque
         ) VALUES (
             'Artigo original', 'slug-ja-publicado', 'Resumo original',
             'Corpo original', '<p>Corpo original</p>', 1, 2, 'publicado', 4,
-            'https://cdn.example/original.jpg', 'Capa original',
-            '[]'::jsonb, '[]'::jsonb, false
+            'https://cdn.example/original.jpg', 'Autor original',
+            'https://origem.example/artigo', 'Fonte original', 'Consulta original',
+            'Capa original', 'SEO original', 'Descrição SEO original',
+            'Subtítulo original', '[{"url":"https://origem.example"}]'::jsonb,
+            '[{"hash":"original"}]'::jsonb, false
         )
     """))
     connection.commit()
@@ -120,16 +126,33 @@ def test_colisao_de_slug_preserva_artigo_publicado_no_postgresql(postgres_schema
             )
 
         original = session.execute(text("""
-            SELECT titulo, resumo, conteudo_md, status, imagem_url, imagem_alt
+            SELECT titulo, resumo, conteudo_md, conteudo_html, categoria_id,
+                   status, tempo_leitura, imagem_url, imagem_autor, imagem_link,
+                   imagem_fonte, imagem_query, imagem_alt, meta_title,
+                   meta_description, subtitulo, fontes::text, evidencias::text,
+                   editoria_destaque
             FROM artigos WHERE slug = 'slug-ja-publicado'
         """)).one()
         assert tuple(original) == (
             "Artigo original",
             "Resumo original",
             "Corpo original",
+            "<p>Corpo original</p>",
+            1,
             "publicado",
+            4,
             "https://cdn.example/original.jpg",
+            "Autor original",
+            "https://origem.example/artigo",
+            "Fonte original",
+            "Consulta original",
             "Capa original",
+            "SEO original",
+            "Descrição SEO original",
+            "Subtítulo original",
+            '[{"url": "https://origem.example"}]',
+            '[{"hash": "original"}]',
+            False,
         )
     finally:
         session.close()
@@ -161,3 +184,64 @@ def test_vinculo_journal_reserva_execucao_antes_da_publicacao(postgres_schema):
         assert row[3] is True
     finally:
         session.close()
+
+
+
+def test_migration_008_aplica_indice_global_e_permissao_da_sequencia():
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    migration_sql = (
+        Path(__file__).resolve().parents[1]
+        / "migrations"
+        / "008_automatic_publication_runs.sql"
+    ).read_text(encoding="utf-8")
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("""
+                DO $role$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
+                        CREATE ROLE dt_agent_rw;
+                    END IF;
+                END;
+                $role$;
+            """))
+            connection.exec_driver_sql(migration_sql)
+
+            index_exists = connection.execute(text("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_indexes
+                    WHERE schemaname = 'public'
+                      AND indexname = 'automatic_publication_runs_slug_uidx'
+                      AND indexdef ILIKE '%(slug)%'
+                )
+            """)).scalar_one()
+            sequence_usage = connection.execute(text("""
+                SELECT has_sequence_privilege(
+                    'dt_agent_rw',
+                    'public.automatic_publication_runs_id_seq',
+                    'USAGE'
+                )
+            """)).scalar_one()
+            assert index_exists is True
+            assert sequence_usage is True
+
+            connection.execute(text("""
+                INSERT INTO public.automatic_publication_runs (content_type, slug)
+                VALUES ('artigo', 'slug-global-unico')
+            """))
+            with pytest.raises(IntegrityError):
+                with connection.begin_nested():
+                    connection.execute(text("""
+                        INSERT INTO public.automatic_publication_runs (content_type, slug)
+                        VALUES ('investigacao', 'slug-global-unico')
+                    """))
+    finally:
+        with engine.begin() as cleanup:
+            cleanup.execute(text(
+                "DROP TABLE IF EXISTS public.automatic_publication_runs CASCADE"
+            ))
+            cleanup.execute(text(
+                "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM dt_agent_rw"
+            ))
+            cleanup.execute(text("DROP ROLE IF EXISTS dt_agent_rw"))
+        engine.dispose()
