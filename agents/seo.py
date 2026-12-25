@@ -270,7 +270,7 @@ def avaliar_gate_seo_geo(artigo: dict, minimo_seo: int = 75, minimo_geo: int = 6
         bloqueios.append("keyword_principal_ausente")
     else:
         def _tokens_keyword(valor: str) -> set[str]:
-            termos = re.findall(r"\\w+", valor.lower())
+            termos = re.findall(r"\w+", valor.lower())
             return {termo[:-1] if termo.endswith("s") and len(termo) > 3 else termo for termo in termos}
         termos_keyword = _tokens_keyword(keyword)
         termos_metadados = _tokens_keyword(titulo + " " + descricao)
