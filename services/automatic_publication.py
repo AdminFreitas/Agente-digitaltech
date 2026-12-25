@@ -39,10 +39,11 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
             INSERT INTO automatic_publication_runs
                 (content_type, slug, status, attempts, created_at, updated_at)
             VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
-            ON CONFLICT (content_type, slug) DO UPDATE
+            ON CONFLICT (slug) DO UPDATE
             SET status = 'pending', attempts = 0, last_error = NULL,
                 lease_until = NULL, created_at = NOW(), updated_at = NOW()
-            WHERE automatic_publication_runs.status = 'failed'
+            WHERE automatic_publication_runs.content_type = EXCLUDED.content_type
+              AND automatic_publication_runs.status = 'failed'
               AND automatic_publication_runs.content_id IS NULL
             RETURNING id
         """),
@@ -62,10 +63,14 @@ def vincular_conteudo(db, run_id: int, content_id: int) -> None:
     db.execute(
         text("""
             UPDATE automatic_publication_runs
-            SET content_id = :content_id, updated_at = NOW()
-            WHERE id = :id AND status <> 'published'
+            SET content_id = :content_id,
+                status = 'processing',
+                attempts = GREATEST(attempts, 1),
+                lease_until = NOW() + (:lease_minutos * INTERVAL '1 minute'),
+                updated_at = NOW()
+            WHERE id = :id AND status = 'pending' AND content_id IS NULL
         """),
-        {"id": run_id, "content_id": content_id},
+        {"id": run_id, "content_id": content_id, "lease_minutos": LEASE_MINUTOS},
     )
 
 
