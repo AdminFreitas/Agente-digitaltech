@@ -163,9 +163,7 @@ class RadarDistributionTests(unittest.TestCase):
             # Publishers injetados são ignorados na validação real; para testar
             # a configuração de produção, removemos a injeção e substituímos
             # os pontos de entrada usados pelo módulo.
-            with patch("social.radar_distribution.publicar_linkedin", publishers["linkedin"]), \\
-                 patch("social.radar_distribution.publicar_instagram", publishers["instagram"]), \\
-                 patch("social.radar_distribution.publicar_facebook", publishers["facebook"]):
+            with patch("social.radar_distribution.publicar_linkedin", publishers["linkedin"]), patch("social.radar_distribution.publicar_instagram", publishers["instagram"]), patch("social.radar_distribution.publicar_facebook", publishers["facebook"]):
                 result = distribuir_radar(db=db)
 
         self.assertTrue(result["linkedin"][0]["ok"])
