@@ -123,7 +123,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 print(f"[Radar Social] Atualização {row['id']} ignorada: imagem específica ausente.")
                 continue
 
-            for platform in plataformas:
+            for platform in plataformas_ativas:
                 reserved = db.execute(text("""
                     UPDATE radar_social_publications
                     SET status='reserved', attempts=attempts + 1, correlation_id=:correlation_id,
