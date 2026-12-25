@@ -170,7 +170,7 @@ class ArtigoRepository:
                         meta_title, meta_description, subtitulo,
                         fontes, evidencias, editoria_destaque, data_publicacao
                     ) VALUES (
-                        :titulo, :slug, :resumo, :conteudo_md, '',
+                        :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
                         :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
                         :imagem_url, :imagem_autor, :imagem_link,
                         :imagem_fonte, :imagem_query, :imagem_alt,
@@ -185,6 +185,7 @@ class ArtigoRepository:
                     "slug": slug,
                     "resumo": resumo.strip(),
                     "conteudo_md": conteudo_markdown,
+                    "conteudo_html": "",
                     "categoria_id": categoria_id,
                     "autor_id": AUTOR_ID_AGENTE,
                     "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
@@ -312,7 +313,7 @@ class ArtigoRepository:
                     meta_title, meta_description,
                     data_publicacao
                 ) VALUES (
-                    :titulo, :slug, :resumo, :conteudo_md, '',
+                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
                     :categoria_id, :autor_id, :status, :tempo_leitura,
                     :imagem_url, :imagem_autor, :imagem_link,
                     :imagem_fonte, :imagem_query, :imagem_alt,
@@ -326,6 +327,7 @@ class ArtigoRepository:
                 "slug": slug,
                 "resumo": resumo,
                 "conteudo_md": conteudo_markdown,
+                "conteudo_html": "",
                 "categoria_id": categoria_id,
                 "autor_id": AUTOR_ID_AGENTE,
                 "status": status,

@@ -23,7 +23,7 @@ def test_criar_persists_markdown_without_duplicate_html():
     assert article_id == 321
     assert ":conteudo_md, ''" in statement
     assert params["conteudo_md"] == body
-    assert "conteudo_html" not in params
+    assert params["conteudo_html"] == ""
     db.commit.assert_called_once()
 
 
