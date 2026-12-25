@@ -152,6 +152,7 @@ class ArtigoRepository:
         meta_title: str | None = None,
         meta_description: str | None = None,
         automatic_run_id: int | None = None,
+        tags: list[str] | None = None,
     ) -> dict:
         """Upsert idempotente por slug; preserva o estado publicado de registros já publicados."""
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(slug or "")):
@@ -235,14 +236,59 @@ class ArtigoRepository:
             },
         )
         row = resultado.fetchone()
-        if automatic_run_id is not None:
-            vinculo = self.db.execute(
-                text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='investigacao'"),
-                {"content_id": row.id, "run_id": automatic_run_id},
+        try:
+            # Artigo, tags e vínculo com o journal pertencem à mesma transação.
+            nomes_tags = []
+            vistos_tags = set()
+            for valor in tags or []:
+                nome = str(valor or "").strip()[:80]
+                chave = nome.casefold()
+                if nome and chave not in vistos_tags:
+                    vistos_tags.add(chave)
+                    nomes_tags.append(nome)
+
+            self.db.execute(
+                text("DELETE FROM artigo_tags WHERE artigo_id=:id"),
+                {"id": row.id},
             )
-            if vinculo.rowcount != 1:
-                raise RuntimeError("journal_investigacao_nao_vinculado; persistência cancelada.")
-        self.db.commit()
+            for nome in nomes_tags:
+                slug_tag = unicodedata.normalize("NFKD", nome.lower())
+                slug_tag = "".join(
+                    caractere for caractere in slug_tag
+                    if not unicodedata.combining(caractere)
+                )
+                slug_tag = re.sub(r"[^a-z0-9]+", "-", slug_tag).strip("-")
+                if not slug_tag:
+                    continue
+                tag_id = self.db.execute(
+                    text("""
+                        INSERT INTO tags (nome, slug)
+                        VALUES (:nome, :slug)
+                        ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome
+                        RETURNING id
+                    """),
+                    {"nome": nome, "slug": slug_tag},
+                ).scalar_one()
+                self.db.execute(
+                    text("""
+                        INSERT INTO artigo_tags (artigo_id, tag_id)
+                        VALUES (:artigo_id, :tag_id)
+                        ON CONFLICT DO NOTHING
+                    """),
+                    {"artigo_id": row.id, "tag_id": tag_id},
+                )
+
+            if automatic_run_id is not None:
+                vinculo = self.db.execute(
+                    text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='investigacao'"),
+                    {"content_id": row.id, "run_id": automatic_run_id},
+                )
+                if vinculo.rowcount != 1:
+                    raise RuntimeError("journal_investigacao_nao_vinculado; persistência cancelada.")
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return {"id": row.id, "status": row.status}
 
     def buscar_categoria_nome(self, categoria_id: int) -> str | None:
