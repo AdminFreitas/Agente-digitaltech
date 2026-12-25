@@ -34,6 +34,7 @@ def test_iniciar_execucao_registra_tipo_e_slug_e_confirma():
     assert "ON CONFLICT (slug)" in sql
     assert "DO UPDATE" in sql
     assert "content_id IS NULL" in sql
+    assert "content_type = EXCLUDED.content_type" in sql
     db.commit.assert_called_once()
 
 
@@ -126,6 +127,7 @@ def test_marcar_pendente_sanitiza_credenciais_e_limita_tamanho():
 
 def test_vincular_conteudo_nao_commita_transacao_do_registro():
     db = MagicMock()
+    db.execute.return_value.rowcount = 1
 
     journal.vincular_conteudo(db, 3, 81)
 
