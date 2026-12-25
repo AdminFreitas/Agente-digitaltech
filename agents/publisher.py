@@ -203,15 +203,14 @@ def publicar(db, artigo_id: int) -> dict:
     # rede social não desfaz nem invalida a publicação do artigo.
     distribuicao_social = {}
     try:
-        from social.social_service import publicar_artigo_linkedin
+        from social.social_service import distribuir_artigo_publicado
 
-        distribuicao_social["linkedin"] = publicar_artigo_linkedin(artigo_id)
+        distribuicao_social = distribuir_artigo_publicado(artigo_id)
     except Exception as erro:
         # O publicador registra erro/requer_conferencia em social_publicacoes
         # sempre que já conseguiu reservar a publicação.
-        distribuicao_social["linkedin"] = {
-            "ok": False,
-            "status": "pendente_ou_erro",
+        distribuicao_social["erro_orquestracao"] = {
+            "ok": False, "status": "pendente_ou_erro",
             "mensagem": str(erro)[:1000],
         }
         print(
