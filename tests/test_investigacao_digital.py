@@ -200,26 +200,32 @@ class InvestigacaoTagsAtomicityTests(unittest.TestCase):
         insert_artigo.fetchone.return_value = type(
             "Row", (), {"id": 124, "status": "rascunho"}
         )()
-        tag_insert = MagicMock()
-        tag_insert.scalar_one.return_value = 42
+        tag_insert_1 = MagicMock()
+        tag_insert_1.scalar_one.return_value = 42
+        tag_insert_2 = MagicMock()
+        tag_insert_2.scalar_one.return_value = 43
         journal_link = MagicMock()
         journal_link.rowcount = 1
         db.execute.side_effect = [
             insert_artigo,       # artigo
             MagicMock(),         # DELETE artigo_tags
-            tag_insert,          # INSERT tags
-            MagicMock(),         # INSERT artigo_tags
+            tag_insert_1,        # INSERT primeira tag
+            MagicMock(),         # vínculo primeira tag
+            tag_insert_2,        # INSERT segunda tag
+            MagicMock(),         # vínculo segunda tag
             journal_link,        # vínculo do journal
         ]
 
         resultado = ArtigoRepository(db).salvar_investigacao(**self._argumentos())
 
         self.assertEqual(resultado, {"id": 124, "status": "rascunho"})
-        self.assertEqual(db.execute.call_count, 5)
+        self.assertEqual(db.execute.call_count, 7)
         self.assertIn("DELETE FROM artigo_tags", str(db.execute.call_args_list[1].args[0]))
         self.assertIn("INSERT INTO tags", str(db.execute.call_args_list[2].args[0]))
         self.assertIn("INSERT INTO artigo_tags", str(db.execute.call_args_list[3].args[0]))
-        self.assertIn("automatic_publication_runs", str(db.execute.call_args_list[4].args[0]))
+        self.assertIn("INSERT INTO tags", str(db.execute.call_args_list[4].args[0]))
+        self.assertIn("INSERT INTO artigo_tags", str(db.execute.call_args_list[5].args[0]))
+        self.assertIn("automatic_publication_runs", str(db.execute.call_args_list[6].args[0]))
         db.commit.assert_called_once()
         db.rollback.assert_not_called()
 
