@@ -44,9 +44,11 @@ def test_timeout_resultado_indeterminado(mock_post):
 
 
 @patch("social.meta_publisher._validar_imagem_publica")
-@patch("social.meta_publisher._post")
-def test_token_invalido_retorna_erro_401(mock_post, _):
-    mock_post.side_effect = MetaAPIError("invalid token", 401)
+@patch("social.meta_publisher.requests.post")
+def test_token_invalido_retorna_erro_401(mock_request, _):
+    response = Mock(status_code=401)
+    response.json.return_value = {"error": {"message": "Invalid OAuth access token"}}
+    mock_request.return_value = response
     with patch("social.meta_publisher.FACEBOOK_ACCESS_TOKEN", "token"), \
          patch("social.meta_publisher.FACEBOOK_PAGE_ID", "page"):
         with pytest.raises(MetaAPIError) as exc:
