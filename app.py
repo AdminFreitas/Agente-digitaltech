@@ -979,8 +979,6 @@ def painel_publicar_manual_existente(id: str, payload: PainelConteudoCreate, db:
 @app.post("/api/conteudos", status_code=201)
 def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(get_db)):
     slug = payload.slug or slugify(payload.titulo)
-    if payload.tags:
-        raise HTTPException(status_code=501, detail="A associação de tags ainda não está implementada no banco do CRM; nenhuma tag foi descartada.")
 
     if payload.tipo == "noticia":
         repo = NoticiaRepository(db)
@@ -1015,9 +1013,8 @@ def painel_criar_conteudo(payload: PainelConteudoCreate, db: Session = Depends(g
 def painel_editar_conteudo(id: str, payload: PainelConteudoUpdate, db: Session = Depends(get_db)):
     tipo, ref_id = _parse_ref(id)
     dados = payload.model_dump(exclude_unset=True)
-    if dados.get("tags"):
-        raise HTTPException(status_code=501, detail="A associação de tags ainda não está implementada no banco do CRM; nenhuma tag foi descartada.")
-    dados.pop("tags", None)
+    tags_informadas = "tags" in dados
+    tags_payload = dados.pop("tags", None)
     if "status" in dados:
         dados["status"] = "rascunho" if dados["status"] == "revisao" else dados["status"]
 
@@ -1204,6 +1201,33 @@ def painel_dashboard(db: Session = Depends(get_db)):
 def painel_categorias(db: Session = Depends(get_db)):
     rows = db.execute(text("SELECT nome FROM categorias WHERE ativo = TRUE ORDER BY nome")).fetchall()
     return [r[0] for r in rows]
+
+
+@app.get("/api/categorias/estrutura")
+def painel_categorias_estrutura(db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT c.id, c.nome, c.slug, c.parent_id, p.nome AS categoria_pai
+        FROM categorias c LEFT JOIN categorias p ON p.id=c.parent_id
+        WHERE c.ativo=TRUE ORDER BY p.nome NULLS FIRST, c.nome
+    """)).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/categorias/investigacao")
+def painel_categorias_investigacao(db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT c.id, c.nome, c.slug FROM categorias c
+        JOIN categorias p ON p.id=c.parent_id
+        WHERE p.slug='investigacao-digital' AND p.ativo=TRUE AND c.ativo=TRUE
+        ORDER BY c.nome
+    """)).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/tags")
+def painel_listar_tags(db: Session = Depends(get_db)):
+    rows = db.execute(text("SELECT id,nome,slug FROM tags ORDER BY nome")).mappings().all()
+    return [dict(row) for row in rows]
 
 
 @app.get("/api/health")
