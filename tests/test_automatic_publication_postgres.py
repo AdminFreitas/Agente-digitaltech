@@ -67,7 +67,7 @@ def postgres_schema():
             CREATE TABLE automatic_publication_runs (
                 id BIGSERIAL PRIMARY KEY,
                 content_type VARCHAR(24) NOT NULL,
-                slug VARCHAR(255) NOT NULL UNIQUE,
+                slug VARCHAR(255) NOT NULL,
                 content_id BIGINT,
                 status VARCHAR(20) NOT NULL DEFAULT 'pending',
                 attempts INTEGER NOT NULL DEFAULT 0,
@@ -75,8 +75,14 @@ def postgres_schema():
                 lease_until TIMESTAMPTZ,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                published_at TIMESTAMPTZ
+                published_at TIMESTAMPTZ,
+                UNIQUE (content_type, slug)
             )
+        """))
+        connection.execute(text("""
+            CREATE UNIQUE INDEX automatic_publication_runs_articles_slug_uidx
+            ON automatic_publication_runs (slug)
+            WHERE content_type IN ('artigo', 'investigacao')
         """))
         connection.commit()
         yield connection
@@ -207,8 +213,8 @@ def test_migration_008_aplica_indice_global_e_permissao_da_sequencia():
                 SELECT EXISTS (
                     SELECT 1 FROM pg_indexes
                     WHERE schemaname = 'public'
-                      AND indexname = 'automatic_publication_runs_slug_uidx'
-                      AND indexdef ILIKE '%(slug)%'
+                      AND indexname = 'automatic_publication_runs_articles_slug_uidx'
+                      AND indexdef ILIKE '%WHERE (content_type = ANY%'
                 )
             """)).scalar_one()
             sequence_usage = connection.execute(text("""
