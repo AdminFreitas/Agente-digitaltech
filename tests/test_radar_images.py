@@ -388,7 +388,7 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_expands_image_queries_using_the_content_visual_context(self):
         chamadas = []
-        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get, diagnosticos=None: (
             chamadas.append(termo) or {"results": []}
         )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
             "radar.images._buscar_imagem_pexels", return_value=None
@@ -422,7 +422,7 @@ class RadarImagesTests(unittest.TestCase):
         self.assertFalse(generica)
 
         consultas = []
-        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get, diagnosticos=None: (
             consultas.append(termo) or {"results": []}
         )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
             "radar.images._buscar_imagem_pexels", return_value=None
@@ -437,7 +437,7 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_framework_and_tool_queries_include_logo_and_documentation_variants(self):
         chamadas = []
-        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get, diagnosticos=None: (
             chamadas.append(termo) or {"results": []}
         )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
             "radar.images._buscar_imagem_pexels", return_value=None
