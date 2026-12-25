@@ -32,6 +32,7 @@ from repositories.noticia_repository import NoticiaRepository
 from services.github_service import publicar_noticia
 from services.capa_original_service import criar_capa_artigo
 from services.source_extractor import extrair_conteudo_fonte
+from services.source_reliability import dominio_registravel
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial
@@ -212,6 +213,21 @@ def gerar_e_processar_noticia(
                     f"erro={extra.get('erro_extracao', 'desconhecida')}"
                 )
 
+        dominios_independentes = {
+            dominio_registravel(str(e.get("url") or e.get("url_canonica_fonte") or ""))
+            for e in evidencias
+            if e.get("url") or e.get("url_canonica_fonte")
+        }
+        dominios_independentes.discard("")
+        if len(dominios_independentes) < 2:
+            print(
+                "[Noticias] Pauta descartada antes da redação: "
+                f"apenas {len(dominios_independentes)} domínio(s) independente(s) "
+                "com conteúdo extraído; mínimo exigido: 2.",
+                flush=True,
+            )
+            continue
+
         nomes_fontes = [
             str(e.get("site_fonte") or e.get("titulo_fonte") or e.get("fonte") or "fonte")
             .replace("\n", " ")[:80]
@@ -250,7 +266,7 @@ def gerar_e_processar_noticia(
         break
 
     if artigo is None:
-        raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
+        raise SemNoticiaNova("Nenhuma pauta passou pela extração de duas fontes independentes ou pela verificação de duplicidade")
 
     # ↓ verificação inicial, revisão editorial e revalidação factual final — sem sessão de banco aberta
     artigo = revisor.revisar_artigo(artigo)
