@@ -10,7 +10,6 @@ from pipeline.gerar_investigacoes import (
     validar_corroboracao,
     selecionar_subcategoria_rotativa,
     validar_metadados_seo,
-    sincronizar_tags_artigo,
 )
 
 
@@ -107,15 +106,76 @@ class SEOAutomaticPublicationGateTests(unittest.TestCase):
     def test_aprova_metadados_seo_completos(self):
         self.assertEqual(validar_metadados_seo(self._metadados_validos()), [])
 
-    def test_persiste_tags_seo_e_remove_duplicatas(self):
+    def test_persiste_tags_com_o_artigo_na_mesma_transacao(self):
         db = MagicMock()
-        db.execute.return_value.scalar_one.return_value = 42
-        resultado = sincronizar_tags_artigo(
-            db, 123, ["Análise Forense", "Segurança Digital", "análise forense"]
+        insert_artigo = MagicMock()
+        insert_artigo.fetchone.return_value = type(
+            "Row", (), {"id": 123, "status": "rascunho"}
+        )()
+        tag_insert_1 = MagicMock()
+        tag_insert_1.scalar_one.return_value = 42
+        tag_insert_2 = MagicMock()
+        tag_insert_2.scalar_one.return_value = 43
+        db.execute.side_effect = [
+            insert_artigo,
+            MagicMock(),
+            tag_insert_1,
+            MagicMock(),
+            tag_insert_2,
+            MagicMock(),
+        ]
+
+        resultado = ArtigoRepository(db).salvar_investigacao(
+            slug="investigacao-com-tags",
+            titulo="Investigação com tags",
+            categoria_id=1,
+            resumo="Resumo",
+            conteudo_markdown="Conteúdo validado",
+            subtitulo=None,
+            fontes=[{"url": "https://fonte-primaria.test"}],
+            evidencias=[{"url": "https://fonte-primaria.test", "hash": "abc"}],
+            editoria_destaque=False,
+            imagem_url="https://cdn.exemplo.test/capa.jpg",
+            imagem_alt="Capa de investigação digital",
+            tags=["Análise Forense", "Segurança Digital", "análise forense"],
         )
-        self.assertEqual(resultado, ["Análise Forense", "Segurança Digital"])
-        self.assertEqual(db.execute.call_count, 5)
+
+        self.assertEqual(resultado, {"id": 123, "status": "rascunho"})
+        self.assertEqual(db.execute.call_count, 6)
+        self.assertIn("DELETE FROM artigo_tags", str(db.execute.call_args_list[1].args[0]))
+        self.assertIn("INSERT INTO tags", str(db.execute.call_args_list[2].args[0]))
+        self.assertIn("INSERT INTO artigo_tags", str(db.execute.call_args_list[3].args[0]))
+        self.assertIn("INSERT INTO tags", str(db.execute.call_args_list[4].args[0]))
+        self.assertIn("INSERT INTO artigo_tags", str(db.execute.call_args_list[5].args[0]))
         db.commit.assert_called_once()
+        db.rollback.assert_not_called()
+
+    def test_falha_na_tag_reverte_artigo_sem_commit(self):
+        db = MagicMock()
+        insert_artigo = MagicMock()
+        insert_artigo.fetchone.return_value = type(
+            "Row", (), {"id": 124, "status": "rascunho"}
+        )()
+        db.execute.side_effect = [insert_artigo, MagicMock(), RuntimeError("falha simulada na tag")]
+
+        with self.assertRaisesRegex(RuntimeError, "falha simulada"):
+            ArtigoRepository(db).salvar_investigacao(
+                slug="investigacao-sem-tags",
+                titulo="Investigação sem tags",
+                categoria_id=1,
+                resumo="Resumo",
+                conteudo_markdown="Conteúdo validado",
+                subtitulo=None,
+                fontes=[{"url": "https://fonte-primaria.test"}],
+                evidencias=[{"url": "https://fonte-primaria.test", "hash": "abc"}],
+                editoria_destaque=False,
+                imagem_url="https://cdn.exemplo.test/capa.jpg",
+                imagem_alt="Capa de investigação digital",
+                tags=["Análise Forense"],
+            )
+
+        db.commit.assert_not_called()
+        db.rollback.assert_called_once()
 
 
     def test_reprova_metadados_seo_incompletos(self):
