@@ -210,7 +210,7 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
             recuperadas.append(item["slug"])
         except Exception as erro:
             db.rollback()
-            falhas.append({"slug": item["slug"], "erro": str(erro)[:500]})
+            falhas.append({"slug": item["slug"], "erro": _sanitizar_erro(erro, limite=500)})
             try:
                 db.execute(
                     text("""
@@ -219,7 +219,7 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                             lease_until = NULL, updated_at = NOW()
                         WHERE id = :id AND status <> 'published'
                     """),
-                    {"id": item["id"], "erro": str(erro)[:2000]},
+                    {"id": item["id"], "erro": _sanitizar_erro(erro)},
                 )
                 db.commit()
             except Exception:
