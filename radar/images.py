@@ -406,15 +406,26 @@ def _segundos_retry_http(valor: Any, padrao: int) -> int:
     return max(1, min(3600, int(quantidade * fator + 0.999)))
 
 
-def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
+def _openverse_headers(
+    usar_oauth: bool = True,
+    diagnosticos: list[dict[str, Any]] | None = None,
+) -> dict[str, str]:
     """Usa OAuth2 opcional; após falha de autenticação, mantém fallback anônimo."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT, _OPENVERSE_OAUTH_COOLDOWN_UNTIL
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-    if (
-        not usar_oauth
-        or time.monotonic() < _OPENVERSE_OAUTH_COOLDOWN_UNTIL
-        or not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET)
-    ):
+    if not usar_oauth:
+        return headers
+    if time.monotonic() < _OPENVERSE_OAUTH_COOLDOWN_UNTIL:
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Openverse OAuth", "resultado": "fallback",
+            "motivo": "oauth_em_cooldown_acesso_anonimo",
+        })
+        return headers
+    if not (OPENVERSE_CLIENT_ID and OPENVERSE_CLIENT_SECRET):
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Openverse OAuth", "resultado": "fallback",
+            "motivo": "credenciais_nao_configuradas_acesso_anonimo",
+        })
         return headers
     if _OPENVERSE_TOKEN and time.time() < _OPENVERSE_TOKEN_EXPIRES_AT - 60:
         headers["Authorization"] = f"Bearer {_OPENVERSE_TOKEN}"
@@ -444,6 +455,12 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
             retry_after, 3600 if status in {401, 403} else 60
         )
         _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + espera
+        _adicionar_diagnostico(diagnosticos, {
+            "fonte": "Openverse OAuth", "resultado": "fallback",
+            "motivo": "token_oauth_rejeitado_ou_indisponivel",
+            "status_http": status or "desconhecido",
+            "tipo_erro": type(exc).__name__,
+        })
         print(
             f"[Radar Images] OAuth Openverse indisponível | status={status or 'não informado'} | "
             f"tipo={type(exc).__name__} | detalhe={detalhe or 'sem corpo'}; "
@@ -594,7 +611,11 @@ def _buscar_imagem_pexels(
 
 
 
-def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
+def _consultar_openverse(
+    termo: str,
+    http_get,
+    diagnosticos: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT, _OPENVERSE_OAUTH_COOLDOWN_UNTIL
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
@@ -602,7 +623,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
         raise RuntimeError(f"openverse_em_cooldown:{_OPENVERSE_COOLDOWN_REASON}")
     usar_oauth = True
     for tentativa in range(1, 4):
-        headers = _openverse_headers(usar_oauth=usar_oauth)
+        headers = _openverse_headers(usar_oauth=usar_oauth, diagnosticos=diagnosticos)
         try:
             response = http_get(
                 OPENVERSE_API,
@@ -625,6 +646,11 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 _OPENVERSE_TOKEN = None
                 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
                 _OPENVERSE_OAUTH_COOLDOWN_UNTIL = time.monotonic() + 3600
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse API", "resultado": "fallback",
+                    "motivo": "bearer_rejeitado_repeticao_anonima",
+                    "status_http": 401,
+                })
                 usar_oauth = False
                 print("[Radar Images] Openverse rejeitou o bearer; repetindo uma vez sem autenticação.", flush=True)
                 continue
@@ -640,6 +666,11 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             if status in {401, 403}:
                 detalhe = str(getattr(resposta, "text", "") or "").replace("\n", " ")[:180]
                 modo = "anônimo" if not headers.get("Authorization") else "bearer"
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse API", "resultado": "reprovada",
+                    "motivo": f"acesso_negado_{modo}",
+                    "status_http": status,
+                })
                 print(
                     f"[Radar Images] Openverse rejeitou requisição | status={status} | "
                     f"modo={modo} | page_size=20 | detalhe={detalhe or 'sem corpo'}",
@@ -648,6 +679,11 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 3600
                 _OPENVERSE_COOLDOWN_REASON = f"http_{status}_{modo}"
             elif status == 429:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse API", "resultado": "adiada",
+                    "motivo": "limite_de_requisicoes",
+                    "status_http": 429,
+                })
                 espera_cooldown = _segundos_retry_http(retry_after, 60)
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + min(24 * 60 * 60, espera_cooldown)
                 _OPENVERSE_COOLDOWN_REASON = "http_429"
