@@ -24,15 +24,15 @@ ALTER TABLE public.automatic_publication_runs
 CREATE UNIQUE INDEX IF NOT EXISTS automatic_publication_runs_slug_uidx
     ON public.automatic_publication_runs (slug);
 
-DO $
+DO $grant$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
         GRANT USAGE, SELECT
             ON SEQUENCE public.automatic_publication_runs_id_seq
             TO dt_agent_rw;
     END IF;
-END
-$;
+END;
+$grant$;
 
 CREATE INDEX IF NOT EXISTS idx_automatic_publication_runs_recovery
     ON public.automatic_publication_runs (content_type, status, lease_until)
