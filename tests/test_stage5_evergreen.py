@@ -1,0 +1,78 @@
+from agents.pesquisador import avaliar_corroboração_evergreen
+from agents.seo import avaliar_gate_seo_geo
+from editorial.evergreen_strategy import selecionar_categoria_evergreen, construir_estrategia_evergreen
+from editorial.internal_links import inserir_links_internos
+from editorial.quality_gate import avaliar_qualidade_editorial
+
+def _evidencia(url, autor='', grupo=''):
+    return {'url': url, 'url_canonica_fonte': url, 'fonte_extraida': True, 'conteudo_fonte': 'Conteúdo integral extraído.', 'autor_fonte': autor, 'site_fonte': grupo}
+
+def test_corrobora_fonte_primaria_e_duas_secundarias_independentes():
+    evidencias = [_evidencia('https://nist.gov/guide'), _evidencia('https://reuters.com/a', 'Autor A', 'Reuters'), _evidencia('https://arstechnica.com/b', 'Autor B', 'Ars Technica')]
+    resultado = avaliar_corroboração_evergreen(evidencias)
+    assert resultado['aprovada'] is True
+    assert resultado['fontes_primarias'] == 1
+    assert resultado['fontes_secundarias_independentes'] == 2
+
+def test_reprova_duas_fontes_secundarias_do_mesmo_autor():
+    evidencias = [_evidencia('https://nist.gov/guide'), _evidencia('https://reuters.com/a', 'Mesmo autor', 'Reuters'), _evidencia('https://arstechnica.com/b', 'Mesmo autor', 'Ars Technica')]
+    resultado = avaliar_corroboração_evergreen(evidencias)
+    assert resultado['aprovada'] is False
+    assert 'menos_de_duas_fontes_secundarias_independentes' in resultado['problemas']
+
+def test_gate_tecnico_exige_cobertura_editorial_ampla():
+    corpo = '''## Fundamentos e funcionamento
+
+O conceito explica o mecanismo e a arquitetura do processo, incluindo os componentes que participam da operação e os limites conhecidos da solução. O funcionamento depende da relação entre entradas, validações e resultados observáveis, o que permite entender por que cada etapa existe e como identificar uma falha sem presumir comportamento não documentado.
+
+## Implementação e validação
+
+Na prática, implemente a solução em ambiente isolado e configure entradas controladas. Um exemplo concreto é executar um teste com dados válidos, outro com dados inválidos e um caso extremo. Registre o resultado de cada execução para comparar o comportamento esperado com o comportamento observado e reproduzir a análise posteriormente.
+
+## Aplicação e comparação
+
+A aplicação deve considerar o cenário de uso, os requisitos técnicos e as alternativas disponíveis. Compare vantagens e desvantagens antes de adotar a abordagem, incluindo esforço de manutenção, dependências e compatibilidade. Quando usar uma alternativa mais simples, documente o motivo e os critérios que levaram à decisão.
+
+## Riscos e limitações
+
+As limitações incluem riscos de segurança, falhas de configuração e restrições operacionais. Avalie os cuidados necessários, teste a recuperação e não trate uma demonstração isolada como garantia de funcionamento em produção. A decisão deve considerar evidências, contexto e capacidade de monitoramento.
+
+## Verificação operacional
+
+Execute os passos de validação em uma rotina reproduzível. Verifique logs, permissões, resultados e condições de falha. Um caso de uso real deve mostrar o que foi medido, quais condições foram controladas e quais limitações continuam abertas.
+
+Além disso, documente as premissas e as dependências externas antes de executar a implementação. A validação deve registrar versões, parâmetros relevantes, entradas utilizadas e resultados obtidos, sem expor credenciais ou dados sensíveis. Esses registros permitem repetir o procedimento, comparar versões e identificar regressões quando o ambiente mudar.
+
+Uma revisão técnica também deve explicar como a solução se comporta sob carga, quais componentes podem falhar e quais sinais permitem detectar degradação. Quando não houver medição real, declare essa ausência e não substitua evidência por estimativas inventadas. O leitor precisa distinguir claramente requisitos, hipóteses e resultados observados.
+
+Por fim, indique critérios objetivos para decidir se a abordagem atende ao cenário proposto. Inclua condições de aceitação, limites conhecidos, opções de reversão e pontos que exigem acompanhamento. Uma orientação permanente deve continuar útil depois da publicação e não depender de uma notícia passageira.
+'''
+    evidencia = {'url': 'https://nist.gov/guide', 'fonte_extraida': True, 'conteudo_fonte': 'Documentação técnica integral.'}
+    resultado = avaliar_qualidade_editorial('artigo', 'Guia técnico de implementação e validação', 'Guia prático para entender mecanismos, aplicar testes e avaliar riscos.', corpo, [evidencia])
+    assert resultado['aprovada'] is True, resultado['problemas']
+    assert len(resultado['cobertura_tecnica']) >= 3
+
+def test_gate_seo_geo_reprova_metadados_incompletos():
+    resultado = avaliar_gate_seo_geo({'seo_score': 92, 'geo_score': 84, 'titulo_seo': 'Guia técnico de APIs REST', 'meta_description': 'Descrição curta', 'tags': ['API'], 'imagem_alt': 'Imagem relacionada', 'og_titulo': 'Guia de APIs REST', 'og_description': 'Descrição do guia de APIs REST.', 'keyword_principal': 'API REST', 'perguntas_respondidas': ['O que é API REST?'], 'entidades': ['HTTP']})
+    assert resultado['aprovado'] is False
+    assert 'meta_description_ausente_ou_fora_do_limite' in resultado['bloqueios']
+    assert 'quantidade_de_tags_fora_do_limite' in resultado['bloqueios']
+
+def test_gate_seo_geo_aprova_metadados_completos():
+    resultado = avaliar_gate_seo_geo({'seo_score': 88, 'geo_score': 75, 'titulo': 'APIs REST', 'titulo_seo': 'Como projetar APIs REST seguras e previsíveis', 'meta_description': 'Aprenda a projetar APIs REST com validação, autenticação, tratamento de erros, controle de acesso e critérios práticos de segurança para aplicações reais.', 'tags': ['API REST', 'HTTP', 'Autenticação'], 'imagem_alt': 'Diagrama de arquitetura de uma API REST com autenticação', 'og_titulo': 'Projeto de APIs REST seguras', 'og_description': 'Critérios técnicos para construir e validar APIs REST em aplicações reais.', 'keyword_principal': 'API REST', 'perguntas_respondidas': ['O que é uma API REST?'], 'entidades': ['HTTP', 'REST']})
+    assert resultado['aprovado'] is True, resultado['bloqueios']
+
+def test_links_internos_apenas_para_mencoes_exatas_e_ignora_slug_atual():
+    corpo = 'Uma API REST bem projetada separa responsabilidades e valida entradas.\n\nO texto também explica autenticação.'
+    catalogo = [{'slug': 'api-rest-segura', 'titulo': 'API REST'}, {'slug': 'outro-artigo', 'titulo': 'Outro artigo'}]
+    resultado = inserir_links_internos(corpo, catalogo, slug_atual='outro-artigo')
+    assert resultado['quantidade'] == 1
+    assert '[API REST](/artigos/api-rest-segura)' in resultado['conteudo_markdown']
+
+def test_categoria_menos_coberta_e_priorizada():
+    categorias = ['Inteligência Artificial', 'Programação', 'Banco de Dados']
+    catalogo = [{'categoria': 'Programação', 'titulo': 'Testes em Python'}, {'categoria': 'Programação', 'titulo': 'APIs REST'}, {'categoria': 'Banco de Dados', 'titulo': 'Índices SQL'}]
+    assert selecionar_categoria_evergreen(categorias, catalogo) == 'Inteligência Artificial'
+    estrategia = construir_estrategia_evergreen('Banco de Dados', catalogo, [])
+    assert estrategia['cluster_prioritario']
+    assert estrategia['demanda_base'].startswith('sinais_editoriais_com_evidencia')
