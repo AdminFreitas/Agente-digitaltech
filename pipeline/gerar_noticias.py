@@ -36,7 +36,7 @@ from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial
 from services.automatic_publication import (
-    iniciar_execucao, marcar_publicada, marcar_pendente,
+    iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
 )
 
@@ -376,9 +376,10 @@ def gerar_e_processar_noticia(
     modelo_llm = artigo.get("modelo_llm")
     tempo_geracao_ms = artigo.get("tempo_geracao_ms")
 
-    with _sessao_curta() as db:
-        repo = NoticiaRepository(db)
-        noticia_id = repo.criar(
+    try:
+        with _sessao_curta() as db:
+            repo = NoticiaRepository(db)
+            noticia_id = repo.criar(
             slug=artigo["slug"],
             titulo=artigo.get("titulo_seo") or artigo["titulo"],
             categoria=categoria,
@@ -391,11 +392,19 @@ def gerar_e_processar_noticia(
             provedor_llm=provedor_llm,
             modelo_llm=modelo_llm,
             tempo_geracao_ms=tempo_geracao_ms,
-            automatic_run_id=automatic_run_id,
-            **dados_imagem,
-        )
+                automatic_run_id=automatic_run_id,
+                **dados_imagem,
+            )
+    except Exception as erro:
+        if automatic_run_id is not None:
+            try:
+                with _sessao_curta() as db:
+                    marcar_falha_sem_conteudo(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
+        raise
 
-        resultado = {
+    resultado = {
             "id": noticia_id,
             "slug": artigo["slug"],
             "titulo": artigo["titulo"],
