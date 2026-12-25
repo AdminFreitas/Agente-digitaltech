@@ -88,11 +88,27 @@ def classificar_tipo_evidencia(evidencia: dict[str, Any]) -> str:
         "year-over-year", "month-over-month", "ano a ano", "mes a mes",
         "mês a mês", "em relação ao ano anterior",
     )
-    tem_valores_comparaveis = bool(re.search(
-        r"(?:\b\d+(?:[.,]\d+)?\s*%|\b(?:de|from)\s+\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*|\b\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*)",
+    # Uma porcentagem isolada não comprova crescimento comparável. Exigimos
+    # valor anterior + valor atual e um período explícito para evitar transformar
+    # snapshots ou percentuais sem base temporal em tendência.
+    tem_par_de_valores = bool(re.search(
+        r"\b(?:de|from)\s+\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*"
+        r"|\b\d[\d.,]*\s+(?:para|to)\s+\d[\d.,]*",
         texto,
     ))
-    if any(termo in texto for termo in termos_crescimento) and tem_valores_comparaveis:
+    termos_periodo = (
+        "year-over-year", "year over year", "month-over-month", "month over month",
+        "quarter-over-quarter", "quarter over quarter", "ano a ano", "mês a mês",
+        "mes a mes", "trimestre a trimestre", "em relação ao ano anterior",
+        "nos últimos 12 meses", "nos ultimos 12 meses", "entre 2025 e 2026",
+        "entre 2024 e 2025", "no último trimestre", "no ultimo trimestre",
+    )
+    tem_periodo_explicito = any(termo in texto for termo in termos_periodo)
+    if (
+        any(termo in texto for termo in termos_crescimento)
+        and tem_par_de_valores
+        and tem_periodo_explicito
+    ):
         return "indicador_crescimento"
 
     termos_adocao = (
