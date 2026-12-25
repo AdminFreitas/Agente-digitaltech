@@ -19,6 +19,8 @@ on:
     paths:
       - "pipeline/gerar_investigacoes.py"
       - "tests/test_investigacao_digital.py"
+      - "agents/pesquisador.py"
+      - ".github/workflows/gerar-artigos.yml"
       - ".github/workflows/gerar-investigacao-digital.yml"
       - "agents/seo.py"
       - "agents/publisher.py"
@@ -51,8 +53,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
-      - name: Testar pipeline investigativo
-        run: pytest -q tests/test_investigacao_digital.py
+      - name: Testar pipeline investigativo e distribuição social
+        run: |
+          python -c "import social.meta_publisher; import social.meta_manual_publish; print('Importações social OK')"
+          pytest -q tests/test_investigacao_digital.py tests/test_meta_social_publishers.py tests/test_meta_manual_publish.py
 
   gerar-publicar:
     if: github.repository == 'AdminFreitas/Agente-digitaltech' && github.event_name != 'pull_request'
