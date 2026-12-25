@@ -252,7 +252,7 @@ def publicar_imagem_capa(slug: str, conteudo: bytes, extensao: str = "jpg") -> s
     extensao = str(extensao or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise ValueError("Slug inválido para armazenar a capa.")
-    if extensao not in {"jpg", "png", "gif"}:
+    if extensao not in {"jpg", "png", "gif", "webp"}:
         raise ValueError("Formato de capa não suportado.")
     if not isinstance(conteudo, bytes) or not conteudo:
         raise ValueError("Conteúdo binário da capa está vazio.")
