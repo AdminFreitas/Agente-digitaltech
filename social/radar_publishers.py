@@ -57,13 +57,13 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
 
 
 def publicar_facebook(update: dict, *, requests_module=requests) -> dict:
-    from social.facebook.config import FACEBOOK_ACCESS_TOKEN, FACEBOOK_API_BASE_URL, FACEBOOK_API_VERSION, FACEBOOK_PAGE_ID
+    from social.facebook.config import FACEBOOK_ACCESS_TOKEN, FACEBOOK_API_BASE_URL, FACEBOOK_PAGE_ID
     if not FACEBOOK_ACCESS_TOKEN or not FACEBOOK_PAGE_ID:
         raise RuntimeError("Facebook não configurado para o Radar")
     adapted = adaptar_atualizacao(update, "facebook")
     try:
         response = requests_module.post(
-            f"{FACEBOOK_API_BASE_URL}/{FACEBOOK_API_VERSION}/{FACEBOOK_PAGE_ID}/feed",
+            f"{FACEBOOK_API_BASE_URL}/{FACEBOOK_PAGE_ID}/feed",
             data={"message": adapted["texto"], "link": adapted["url"], "published": "true", "access_token": FACEBOOK_ACCESS_TOKEN},
             timeout=30,
         )
@@ -84,14 +84,14 @@ def publicar_facebook(update: dict, *, requests_module=requests) -> dict:
 
 
 def publicar_instagram(update: dict, *, requests_module=requests) -> dict:
-    from social.instagram.config import INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_API_BASE_URL, INSTAGRAM_API_VERSION, INSTAGRAM_BUSINESS_ACCOUNT_ID
+    from social.instagram.config import INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_API_BASE_URL, INSTAGRAM_BUSINESS_ACCOUNT_ID
     if not INSTAGRAM_ACCESS_TOKEN or not INSTAGRAM_BUSINESS_ACCOUNT_ID:
         raise RuntimeError("Instagram não configurado para o Radar")
     image_url = str(update.get("imagem_url") or "").strip()
     if not image_url:
         raise RuntimeError("Instagram exige imagem pública para o Radar")
     adapted = adaptar_atualizacao(update, "instagram")
-    base = f"{INSTAGRAM_API_BASE_URL}/{INSTAGRAM_API_VERSION}"
+    base = INSTAGRAM_API_BASE_URL
     try:
         response = requests_module.post(
             f"{base}/{INSTAGRAM_BUSINESS_ACCOUNT_ID}/media",
