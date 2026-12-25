@@ -200,10 +200,12 @@ class NewsPipelineTests(unittest.TestCase):
         with patches[0], patches[1], patches[2], patches[3], patches[4], \
              patches[5], patches[6], patches[7], patches[8], patches[9], \
              patch.object(pipeline.revisor, "verificar_artigo", return_value={"estado": "ok", "aprovada": True, "afirmacoes": []}), \
+             patch.object(pipeline, "recuperar_publicacoes_pendentes", return_value={"recuperadas": [], "falhas": []}) as recuperacao, \
              patch.object(pipeline, "publicar_noticia", return_value={"github_url": "https://github.com/example/news.md"}):
             result = pipeline.gerar_e_processar_noticia(publicar_imediatamente=True)
 
         self.assertEqual(result["status"], "publicado")
+        recuperacao.assert_called_once_with("noticia")
         self.repo.validar_imagem_para_publicacao.assert_called_once_with(42)
         self.repo.publicar.assert_called_once_with(42)
 
