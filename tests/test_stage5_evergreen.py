@@ -57,6 +57,7 @@ def test_gate_seo_geo_reprova_metadados_incompletos():
     assert resultado['aprovado'] is False
     assert 'meta_description_ausente_ou_fora_do_limite' in resultado['bloqueios']
     assert 'quantidade_de_tags_fora_do_limite' in resultado['bloqueios']
+    assert 'alt_de_imagem_insuficiente_ou_generico' in resultado['bloqueios']
 
 def test_gate_seo_geo_aprova_metadados_completos():
     resultado = avaliar_gate_seo_geo({'seo_score': 88, 'geo_score': 75, 'titulo': 'APIs REST', 'titulo_seo': 'Como projetar APIs REST seguras e previsíveis', 'meta_description': 'Aprenda a projetar APIs REST com validação, autenticação, tratamento de erros, controle de acesso e critérios práticos de segurança para aplicações reais.', 'tags': ['API REST', 'HTTP', 'Autenticação'], 'imagem_alt': 'Diagrama de arquitetura de uma API REST com autenticação', 'og_titulo': 'Projeto de APIs REST seguras', 'og_description': 'Critérios técnicos para construir e validar APIs REST em aplicações reais.', 'keyword_principal': 'API REST', 'perguntas_respondidas': ['O que é uma API REST?'], 'entidades': ['HTTP', 'REST']})
