@@ -723,6 +723,25 @@ def _carregar_cooldowns_persistentes() -> None:
             db.close()
 
 
+def _sanitizar_erro_provedor(erro: Exception | str) -> str:
+    mensagem = str(erro)[:240]
+    mensagem = re.sub(
+        r"(?i)(api[_ -]?key|token|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
+        r"\1\2[REDACTED]",
+        mensagem,
+    )
+    mensagem = re.sub(
+        r"(?i)([?&](?:key|api_key|token|secret)=)[^&\s]+",
+        r"\1[REDACTED]",
+        mensagem,
+    )
+    return re.sub(
+        r"(?i)(bearer\s+)[A-Za-z0-9._-]+",
+        r"\1[REDACTED]",
+        mensagem,
+    )
+
+
 def _persistir_cooldown_provedor(
     nome: str, segundos: int, estado: dict[str, Any], erro: Exception
 ) -> None:
@@ -735,21 +754,7 @@ def _persistir_cooldown_provedor(
             return
         chave = f"ai_provider_status_{_slug_provedor(nome)}"
         cooldown_ate = int(time.time() + max(1, segundos))
-        mensagem = re.sub(
-            r"(?i)(api[_ -]?key|token|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
-            r"\1\2[REDACTED]",
-            str(erro)[:240],
-        )
-        mensagem = re.sub(
-            r"(?i)([?&](?:key|api_key|token|secret)=)[^&\s]+",
-            r"\1[REDACTED]",
-            mensagem,
-        )
-        mensagem = re.sub(
-            r"(?i)(bearer\s+)[A-Za-z0-9._-]+",
-            r"\1[REDACTED]",
-            mensagem,
-        )
+        mensagem = _sanitizar_erro_provedor(erro)
         payload = json.dumps({
             "provider": nome,
             "estado": estado.get("estado") or "indisponivel",
@@ -901,7 +906,7 @@ def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
 def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
     estado = _estado_provedor(nome)
     estado["falhas"] += 1
-    estado["ultimo_erro"] = str(erro)[:240]
+    estado["ultimo_erro"] = _sanitizar_erro_provedor(erro)
     estado["estado"] = "cota_excedida" if _erro_limite_provedor(erro) else "indisponivel"
     mensagem = str(erro).lower()
     resposta = getattr(erro, "response", None)
