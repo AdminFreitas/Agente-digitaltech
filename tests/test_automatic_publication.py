@@ -31,7 +31,7 @@ def test_iniciar_execucao_registra_tipo_e_slug_e_confirma():
     params = db.execute.call_args.args[1]
     assert params == {"tipo": "artigo", "slug": "artigo-de-teste"}
     sql = str(db.execute.call_args.args[0])
-    assert "ON CONFLICT (slug)" in sql
+    assert "ON CONFLICT (content_type, slug)" in sql
     assert "DO UPDATE" in sql
     assert "content_id IS NULL" in sql
     assert "content_type = EXCLUDED.content_type" in sql
@@ -46,7 +46,7 @@ def test_iniciar_execucao_bloqueia_slug_ja_registrado_sem_liberar_lease():
         journal.iniciar_execucao(db, "artigo", "artigo-em-processamento")
 
     sql = str(db.execute.call_args.args[0])
-    assert "ON CONFLICT (slug)" in sql
+    assert "ON CONFLICT (content_type, slug)" in sql
     assert "status = 'failed'" in sql
     assert "content_id IS NULL" in sql
     db.commit.assert_not_called()
