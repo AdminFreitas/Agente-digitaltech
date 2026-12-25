@@ -43,6 +43,14 @@ A validação deve medir cobertura de contas, adoção dos métodos fortes, falh
         "subtitulo": "Validação controlada do pipeline de Investigação Digital",
         "conteudo_markdown": corpo,
         "editoria_destaque": False,
+        "titulo_seo": "Autenticação multifator e proteção de contas",
+        "meta_description": "Entenda como escolher métodos de autenticação multifator, proteger contas e testar a recuperação de acesso.",
+        "keyword_principal": "autenticação multifator",
+        "keywords_secundarias": ["chaves de segurança", "proteção de contas"],
+        "tags": ["segurança", "autenticação", "controle de acesso"],
+        "og_titulo": "Autenticação multifator: guia de implantação",
+        "og_description": "Veja como implantar autenticação multifator, reduzir riscos e validar a recuperação segura das contas.",
+        "imagem_alt": "Ilustração técnica de autenticação multifator e proteção de contas",
     }
 
 
@@ -169,6 +177,19 @@ class PipelineNeonIntegrationTests(unittest.TestCase):
     def test_publicacao_imediata_chama_publicador_apos_validacoes(self):
         if SessionLocal is None:
             self.fail("SessionLocal não foi configurada para o Neon de desenvolvimento")
+
+        # O journal depende da migration 008. Não aplicar migrations nesta
+        # homologação; quando a tabela não existir, manter o teste isolado
+        # de journal coberto pelo PostgreSQL descartável do CI.
+        with SessionLocal() as db:
+            journal_disponivel = db.execute(
+                text("SELECT to_regclass('public.automatic_publication_runs') IS NOT NULL")
+            ).scalar()
+        if not journal_disponivel:
+            self.skipTest(
+                "Migration 008 ainda não aplicada no Neon dev; "
+                "journal permanece coberto pelos testes PostgreSQL isolados."
+            )
 
         identificador = uuid4().hex[:12]
         tema = (
