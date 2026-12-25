@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from services import automatic_publication as journal
+from repositories.artigo_repository import ArtigoRepository
+from repositories.noticia_repository import NoticiaRepository
 
 
 class FakeResult:
@@ -183,3 +185,87 @@ def test_recuperacao_registra_falha_e_deixa_execucao_pendente():
     assert resultado["falhas"][0]["slug"] == "artigo-com-falha"
     assert db.execute.call_count >= 1
     db.close.assert_called_once()
+
+
+def test_artigo_vincula_journal_antes_do_commit():
+    db = MagicMock()
+    db.execute.side_effect = [
+        FakeResult(row=(123,)),
+        SimpleNamespace(rowcount=1),
+    ]
+
+    artigo_id = ArtigoRepository(db).criar(
+        slug="artigo-automatico",
+        titulo="Artigo automático",
+        categoria_id=1,
+        resumo="Resumo",
+        conteudo_markdown="Conteúdo validado",
+        imagem_url="https://cdn.exemplo.test/capa.jpg",
+        automatic_run_id=44,
+    )
+
+    assert artigo_id == 123
+    assert db.execute.call_count == 2
+    assert "content_type='artigo'" in str(db.execute.call_args_list[1].args[0])
+    assert db.execute.call_args_list[1].args[1] == {
+        "content_id": 123,
+        "run_id": 44,
+    }
+    db.commit.assert_called_once()
+
+
+def test_investigacao_vincula_journal_na_mesma_transacao():
+    db = MagicMock()
+    db.execute.side_effect = [
+        FakeResult(row=SimpleNamespace(id=124, status="rascunho")),
+        SimpleNamespace(rowcount=1),
+    ]
+
+    resultado = ArtigoRepository(db).salvar_investigacao(
+        slug="investigacao-automatica",
+        titulo="Investigação automática",
+        categoria_id=2,
+        resumo="Resumo",
+        conteudo_markdown="Conteúdo validado",
+        subtitulo=None,
+        fontes=[{"url": "https://fonte-primaria.test"}],
+        evidencias=[{"url": "https://fonte-primaria.test", "hash": "abc"}],
+        editoria_destaque=False,
+        imagem_url="https://cdn.exemplo.test/capa.jpg",
+        imagem_alt="Capa de investigação digital",
+        automatic_run_id=45,
+    )
+
+    assert resultado == {"id": 124, "status": "rascunho"}
+    assert db.execute.call_count == 2
+    assert "content_type='investigacao'" in str(db.execute.call_args_list[1].args[0])
+    db.commit.assert_called_once()
+
+
+def test_noticia_vincula_journal_na_transacao_que_grava_imagem():
+    db = MagicMock()
+    db.execute.side_effect = [
+        FakeResult(rows=[SimpleNamespace(id=1, nome="Tecnologia")]),
+        FakeResult(row=(125,)),
+        MagicMock(),
+        MagicMock(),
+        SimpleNamespace(rowcount=1),
+    ]
+
+    noticia_id = NoticiaRepository(db).criar(
+        slug="noticia-automatica",
+        titulo="Notícia automática",
+        categoria="Tecnologia",
+        resumo="Resumo",
+        conteudo="Conteúdo validado",
+        url_fonte="https://fonte.test/noticia",
+        imagem_url="https://cdn.exemplo.test/noticia.jpg",
+        imagem_alt="Capa da notícia automática",
+        imagem_fonte="Fonte licenciada",
+        automatic_run_id=46,
+    )
+
+    assert noticia_id == 125
+    assert db.execute.call_count == 5
+    assert "content_type='noticia'" in str(db.execute.call_args_list[4].args[0])
+    db.commit.assert_called_once()
