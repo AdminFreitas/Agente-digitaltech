@@ -12,6 +12,8 @@ on:
       - "pipeline/gerar_noticias.py"
       - "pipeline/gerar_investigacoes.py"
       - "tests/test_automatic_publication.py"
+      - "tests/test_publisher_seo_persistence.py"
+      - "tests/test_source_discovery_and_fact_check.py"
       - ".github/workflows/test-automatic-publication-recovery.yml"
 
 permissions:
@@ -56,5 +58,7 @@ jobs:
         run: python -m compileall -q pipeline services repositories agents
       - name: Testar recuperação e isolamento do journal
         run: pytest -q tests/test_automatic_publication.py
+      - name: Testar persistência SEO e descoberta de fontes
+        run: pytest -q tests/test_publisher_seo_persistence.py tests/test_source_discovery_and_fact_check.py
       - name: Testar integridade de slug em PostgreSQL real isolado
         run: pytest -q tests/test_automatic_publication_postgres.py
