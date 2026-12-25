@@ -481,7 +481,7 @@ class ArtigoRepository:
                 FROM artigos a
                 LEFT JOIN categorias c ON c.id = a.categoria_id
                 WHERE a.status = 'publicado'
-                ORDER BY COALESCE(a.data_publicacao, a.criado_em) DESC
+                ORDER BY a.id DESC
                 LIMIT :limite
             """),
             {'limite': max(1, min(int(limite), 500))},
