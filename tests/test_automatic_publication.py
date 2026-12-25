@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from services import automatic_publication as journal
 from repositories.artigo_repository import ArtigoRepository
@@ -293,6 +294,37 @@ def test_investigacao_vincula_journal_na_mesma_transacao():
     assert "content_type='investigacao'" in str(db.execute.call_args_list[1].args[0])
     db.commit.assert_called_once()
     db.rollback.assert_not_called()
+
+
+def test_investigacao_rejeita_slug_de_artigo_existente_sem_atualiza_lo():
+    db = MagicMock()
+    db.execute.side_effect = IntegrityError(
+        "INSERT INTO artigos",
+        {"slug": "artigo-ja-publicado"},
+        Exception("duplicate key value violates unique constraint artigos_slug_key"),
+    )
+
+    with pytest.raises(IntegrityError):
+        ArtigoRepository(db).salvar_investigacao(
+            slug="artigo-ja-publicado",
+            titulo="Investigação que colide",
+            categoria_id=2,
+            resumo="Resumo novo",
+            conteudo_markdown="Conteúdo novo",
+            subtitulo=None,
+            fontes=[{"url": "https://fonte-primaria.test"}],
+            evidencias=[{"url": "https://fonte-primaria.test", "hash": "abc"}],
+            editoria_destaque=False,
+            imagem_url="https://cdn.exemplo.test/capa-nova.jpg",
+            imagem_alt="Capa nova",
+        )
+
+    sql = str(db.execute.call_args.args[0]).upper()
+    assert "INSERT INTO ARTIGOS" in sql
+    assert "ON CONFLICT" not in sql
+    assert "DO UPDATE" not in sql
+    db.commit.assert_not_called()
+    db.rollback.assert_called_once()
 
 
 def test_noticia_vincula_journal_na_transacao_que_grava_imagem():
