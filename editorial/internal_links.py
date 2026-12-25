@@ -37,8 +37,8 @@ def inserir_links_internos(markdown: str, catalogo: list[dict], slug_atual: str 
             protegidos.append(match.group(0))
             return f"\uE000{len(protegidos) - 1}\uE001"
 
-        texto_seguro = re.sub(r"(?<!\\x60)(\\x60+)[^\\x60]*?\\1", _proteger, bloco)
-        texto_seguro = re.sub(r"!?(?:\\[[^\\]]*\\])\\([^)]*\\)", _proteger, texto_seguro)
+        texto_seguro = re.sub(r"(?<!\x60)(\x60+)[^\x60]*?\1", _proteger, bloco)
+        texto_seguro = re.sub(r"!?(?:\[[^\]]*\])\([^)]*\)", _proteger, texto_seguro)
 
         for titulo, slug in candidatos:
             if len(inseridos) >= max(0, int(limite)):
@@ -49,7 +49,7 @@ def inserir_links_internos(markdown: str, catalogo: list[dict], slug_atual: str 
             novo, quantidade = padrao.subn(lambda m: f"[{m.group(1)}](/artigos/{slug})", texto_seguro, count=1)
             if quantidade:
                 for posicao, trecho in enumerate(protegidos):
-                    novo = novo.replace(f"\\uE000{posicao}\\uE001", trecho)
+                    novo = novo.replace(f"\uE000{posicao}\uE001", trecho)
                 blocos[indice] = novo
                 inseridos.append({"titulo": titulo, "slug": slug, "url": f"/artigos/{slug}"})
                 break
