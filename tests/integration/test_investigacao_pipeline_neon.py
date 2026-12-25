@@ -64,6 +64,18 @@ class PipelineNeonIntegrationTests(unittest.TestCase):
         if SessionLocal is None:
             self.fail("SessionLocal não foi configurada para o Neon de desenvolvimento")
 
+        # A persistência de tags depende da migration 007. Não iniciar o
+        # pipeline no Neon dev enquanto a relação artigo_tags não existir.
+        with SessionLocal() as db:
+            tags_disponiveis = db.execute(
+                text("SELECT to_regclass('public.artigo_tags') IS NOT NULL")
+            ).scalar()
+        if not tags_disponiveis:
+            self.skipTest(
+                "Migration 007 ainda não aplicada no Neon dev; "
+                "persistência investigativa depende de public.artigo_tags."
+            )
+
         # A homologação não chama provedores externos; valida a política de
         # configuração gratuita sem exigir nem expor uma chave de API.
         self.assertEqual(os.getenv("FALLBACK_ORDER", "").strip().lower(), "openrouter")
