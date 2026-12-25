@@ -137,6 +137,21 @@ def gerar_e_processar_artigo(
             )
             raise RuntimeError("A capa já está vinculada a outro conteúdo; artigo bloqueado.")
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
+
+    # Resolve metadados em inglês antes do gate e da verificação factual final.
+    # O gate precisa avaliar exatamente os valores que serão persistidos.
+    for campo_seo, campo_base, rotulo in (
+        ("titulo_seo", "titulo", "título SEO"),
+        ("meta_description", "excerpt", "descrição SEO"),
+    ):
+        valor_seo = artigo.get(campo_seo)
+        if valor_seo:
+            try:
+                validar_texto_pt_br(valor_seo, campo=rotulo)
+            except ValueError as erro:
+                print(f"[Idioma] {erro} Usando o campo editorial em português.")
+                artigo[campo_seo] = artigo.get(campo_base, '')
+
     artigo["validacao_seo_geo"] = seo.exigir_gate_seo_geo(artigo)
 
     # Revalida o conteúdo final, incluindo os metadados SEO que podem ser
@@ -175,20 +190,6 @@ def gerar_e_processar_artigo(
     )
     artigo["conteudo_markdown"] = links_internos["conteudo_markdown"]
     artigo["validacao_links_internos"] = {"quantidade": links_internos["quantidade"], "destinos": links_internos["links_inseridos"]}
-
-    # Se o SEO devolver metadados em inglês, mantém os campos editoriais
-    # já validados em português em vez de interromper a geração do artigo.
-    for campo_seo, campo_base, rotulo in (
-        ("titulo_seo", "titulo", "título SEO"),
-        ("meta_description", "excerpt", "descrição SEO"),
-    ):
-        valor_seo = artigo.get(campo_seo)
-        if valor_seo:
-            try:
-                validar_texto_pt_br(valor_seo, campo=rotulo)
-            except ValueError as erro:
-                print(f"[Idioma] {erro} Usando o campo editorial em português.")
-                artigo[campo_seo] = artigo.get(campo_base, "")
 
     # Última barreira antes de persistir/publicar.
     validar_texto_pt_br(artigo.get("titulo", ""), campo="título do artigo")
