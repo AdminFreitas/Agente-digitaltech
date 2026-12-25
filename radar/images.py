@@ -688,9 +688,20 @@ def _consultar_openverse(
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + min(24 * 60 * 60, espera_cooldown)
                 _OPENVERSE_COOLDOWN_REASON = "http_429"
             elif transitorio:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse API", "resultado": "adiada",
+                    "motivo": "falha_transitoria",
+                    "status_http": status or "indisponivel",
+                    "tipo_erro": type(exc).__name__,
+                })
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 30
                 _OPENVERSE_COOLDOWN_REASON = "falha_transitoria"
             elif status is None:
+                _adicionar_diagnostico(diagnosticos, {
+                    "fonte": "Openverse API", "resultado": "erro",
+                    "motivo": "erro_sem_status_http",
+                    "tipo_erro": type(exc).__name__,
+                })
                 _OPENVERSE_COOLDOWN_UNTIL = time.monotonic() + 60
                 _OPENVERSE_COOLDOWN_REASON = "erro_sem_status_http"
             print(
