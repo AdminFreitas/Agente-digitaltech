@@ -135,7 +135,7 @@ window.saveContent = async function(publish, statusOverride) {
         titulo: (get('form-titulo') || '').trim(),
         resumo: (get('form-resumo') || '').trim(),
         conteudo: get('form-conteudo') || '',
-        categoria: get('form-categoria') || '',
+        categoria: get('form-categoria') || 'Tecnologia',
         tags: (get('form-tags') || '').split(',').map(t => t.trim()).filter(Boolean),
         status: statusOverride || get('form-status') || 'rascunho',
         tipo: (state.editingType === 'notícia' || state.activeForm === 'notícia') ? 'noticia' : 'artigo',
@@ -145,25 +145,36 @@ window.saveContent = async function(publish, statusOverride) {
         slug: (get('form-slug') || '').trim() || null,
     };
 
-    if (!payload.titulo) {
-        showToast('O título é obrigatório.', 'warning');
+    if (!payload.titulo || !payload.conteudo.trim()) {
+        showToast('Título e conteúdo são obrigatórios.', 'warning');
         return;
     }
 
     try {
+        if (publish && statusOverride === 'publicado') {
+            const resultado = state.editingId
+                ? await apiPost('/api/conteudos/' + encodeURIComponent(state.editingId) + '/publicar-manual', payload)
+                : await apiPost('/api/conteudos/publicar-manual', payload);
+            showToast('Publicado: ' + (resultado.titulo_seo || resultado.titulo), 'success');
+            state.editingId = null;
+            await loadStateFromAPI();
+            navigateTo(payload.tipo === 'noticia' ? 'noticias' : 'artigos');
+            return;
+        }
+
         if (state.editingId) {
-            await apiPatch(`/api/conteudos/${state.editingId}`, payload);
-            showToast('Conteúdo atualizado com sucesso!', 'success');
+            await apiPatch('/api/conteudos/' + encodeURIComponent(state.editingId), payload);
+            showToast(statusOverride === 'revisao' ? 'Conteúdo salvo para revisão.' : 'Conteúdo atualizado.', 'success');
         } else {
             await apiPost('/api/conteudos', payload);
-            showToast('Conteúdo criado com sucesso!', 'success');
+            showToast(statusOverride === 'revisao' ? 'Conteúdo salvo para revisão.' : 'Rascunho salvo.', 'success');
         }
         const tipoAlvo = payload.tipo;
         state.editingId = null;
         await loadStateFromAPI();
         navigateTo(tipoAlvo === 'noticia' ? 'noticias' : 'artigos');
     } catch (e) {
-        showToast('Erro ao salvar: ' + e.message, 'error');
+        showToast('Erro ao salvar/publicar: ' + e.message, 'error');
     }
 };
 
