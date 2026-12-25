@@ -1,0 +1,163 @@
+"""PostgreSQL integration tests for automatic publication integrity.
+
+Runs only against the disposable PostgreSQL service in GitHub Actions.
+It never uses DATABASE_URL or the production Neon database.
+"""
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from repositories.artigo_repository import ArtigoRepository
+from services.automatic_publication import vincular_conteudo
+
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not DATABASE_URL,
+    reason="TEST_DATABASE_URL ausente; requer PostgreSQL isolado.",
+)
+
+
+@pytest.fixture
+def postgres_schema():
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    schema = "test_pub_" + uuid.uuid4().hex[:12]
+    with engine.begin() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    connection = engine.connect()
+    connection.execute(text(f'SET search_path TO "{schema}", public'))
+    connection.commit()
+    try:
+        connection.execute(text("""
+            CREATE TABLE artigos (
+                id BIGSERIAL PRIMARY KEY,
+                titulo TEXT NOT NULL,
+                slug VARCHAR(255) NOT NULL UNIQUE,
+                resumo TEXT NOT NULL,
+                conteudo_md TEXT NOT NULL,
+                conteudo_html TEXT NOT NULL,
+                categoria_id BIGINT NOT NULL,
+                autor_id BIGINT NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                tempo_leitura INTEGER NOT NULL,
+                imagem_url TEXT,
+                imagem_autor TEXT,
+                imagem_link TEXT,
+                imagem_fonte TEXT,
+                imagem_query TEXT,
+                imagem_alt TEXT,
+                meta_title TEXT,
+                meta_description TEXT,
+                subtitulo TEXT,
+                fontes JSONB,
+                evidencias JSONB,
+                editoria_destaque BOOLEAN,
+                data_publicacao TIMESTAMPTZ,
+                atualizado_em TIMESTAMPTZ
+            )
+        """))
+        connection.execute(text("""
+            CREATE TABLE automatic_publication_runs (
+                id BIGSERIAL PRIMARY KEY,
+                content_type VARCHAR(24) NOT NULL,
+                slug VARCHAR(255) NOT NULL UNIQUE,
+                content_id BIGINT,
+                status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                lease_until TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                published_at TIMESTAMPTZ
+            )
+        """))
+        connection.commit()
+        yield connection
+    finally:
+        connection.close()
+        with engine.begin() as cleanup:
+            cleanup.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        engine.dispose()
+
+
+def test_colisao_de_slug_preserva_artigo_publicado_no_postgresql(postgres_schema):
+    connection = postgres_schema
+    connection.execute(text("""
+        INSERT INTO artigos (
+            titulo, slug, resumo, conteudo_md, conteudo_html,
+            categoria_id, autor_id, status, tempo_leitura,
+            imagem_url, imagem_alt, fontes, evidencias, editoria_destaque
+        ) VALUES (
+            'Artigo original', 'slug-ja-publicado', 'Resumo original',
+            'Corpo original', '<p>Corpo original</p>', 1, 2, 'publicado', 4,
+            'https://cdn.example/original.jpg', 'Capa original',
+            '[]'::jsonb, '[]'::jsonb, false
+        )
+    """))
+    connection.commit()
+
+    session = Session(bind=connection)
+    try:
+        with pytest.raises(IntegrityError):
+            ArtigoRepository(session).salvar_investigacao(
+                slug="slug-ja-publicado",
+                titulo="Investigação conflitante",
+                categoria_id=2,
+                resumo="Resumo substituto",
+                conteudo_markdown="Corpo substituto",
+                subtitulo="Subtítulo novo",
+                fontes=[{"url": "https://fonte.example/primary"}],
+                evidencias=[{"url": "https://fonte.example/primary", "hash": "abc"}],
+                editoria_destaque=True,
+                imagem_url="https://cdn.example/new.jpg",
+                imagem_alt="Capa nova",
+            )
+
+        original = session.execute(text("""
+            SELECT titulo, resumo, conteudo_md, status, imagem_url, imagem_alt
+            FROM artigos WHERE slug = 'slug-ja-publicado'
+        """)).one()
+        assert tuple(original) == (
+            "Artigo original",
+            "Resumo original",
+            "Corpo original",
+            "publicado",
+            "https://cdn.example/original.jpg",
+            "Capa original",
+        )
+    finally:
+        session.close()
+
+
+def test_vinculo_journal_reserva_execucao_antes_da_publicacao(postgres_schema):
+    connection = postgres_schema
+    connection.execute(text("""
+        INSERT INTO automatic_publication_runs (content_type, slug)
+        VALUES ('artigo', 'artigo-com-reserva')
+    """))
+    connection.commit()
+    run_id = connection.execute(text("""
+        SELECT id FROM automatic_publication_runs
+        WHERE slug = 'artigo-com-reserva'
+    """)).scalar_one()
+
+    session = Session(bind=connection)
+    try:
+        vincular_conteudo(session, run_id, 501)
+        session.commit()
+        row = session.execute(text("""
+            SELECT content_id, status, attempts, lease_until > NOW()
+            FROM automatic_publication_runs WHERE id = :id
+        """), {"id": run_id}).one()
+        assert row.content_id == 501
+        assert row.status == "processing"
+        assert row.attempts == 1
+        assert row[3] is True
+    finally:
+        session.close()
