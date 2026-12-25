@@ -824,6 +824,7 @@ class PainelGeracaoArtigo(BaseModel):
     publicar_imediatamente: bool = False
 
 class PainelGeracaoNoticia(BaseModel):
+    tema: str | None = Field(None, max_length=200)
     categoria: str = "Tecnologia"
     publicar_imediatamente: bool = False
 
@@ -1128,6 +1129,7 @@ def painel_gerar_noticia(payload: PainelGeracaoNoticia):
         resultado = gerar_e_processar_noticia(
             categoria=payload.categoria,
             publicar_imediatamente=payload.publicar_imediatamente,
+            tema=payload.tema,
         )
         resultado["tipo"] = "noticia"
         resultado["status"] = "publicado" if payload.publicar_imediatamente else "revisao"
