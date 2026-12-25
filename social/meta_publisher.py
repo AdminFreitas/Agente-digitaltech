@@ -40,7 +40,7 @@ def _post(url: str, token: str, data: dict, rede: str):
     payload["access_token"] = token
     try:
         response = requests.post(url, data=payload, timeout=40)
-    except (requests.Timeout, requests.ConnectionError) as erro:
+    except requests.RequestException as erro:
         raise ResultadoPublicacaoIndeterminado(
             f"{rede}: conexão interrompida durante publicação; resultado incerto. "
             "Conferir a conta antes de tentar novamente."
