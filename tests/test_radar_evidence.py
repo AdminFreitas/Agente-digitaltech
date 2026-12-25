@@ -238,11 +238,25 @@ class RadarEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(classificar_tipo_evidencia(item), "adocao_comercial_declarada")
 
-    def test_growth_requires_comparable_values_or_a_period(self):
+    def test_growth_requires_comparable_values_and_an_explicit_period(self):
         crescimento = evidencia(
             "https://news.example/report",
             "rss",
             conteudo="Downloads increased 45% year over year, from 100 to 145 in the measured period.",
+            source_role="independent",
+        )
+        percentual_sem_base = evidencia(
+            "https://news.example/snapshot",
+            "rss",
+            conteudo="Downloads increased 45%, but the report does not identify the baseline or comparison period.",
+            metrics={"downloads": 145},
+            source_role="independent",
+        )
+        valores_sem_periodo = evidencia(
+            "https://news.example/another-snapshot",
+            "rss",
+            conteudo="Downloads increased from 100 to 145, without identifying the comparison period.",
+            metrics={"downloads": 145},
             source_role="independent",
         )
         snapshot = evidencia(
@@ -253,6 +267,8 @@ class RadarEvidenceTests(unittest.TestCase):
             source_role="primary",
         )
         self.assertEqual(classificar_tipo_evidencia(crescimento), "indicador_crescimento")
+        self.assertEqual(classificar_tipo_evidencia(percentual_sem_base), "indicador_de_atividade")
+        self.assertEqual(classificar_tipo_evidencia(valores_sem_periodo), "indicador_de_atividade")
         self.assertEqual(classificar_tipo_evidencia(snapshot), "indicador_de_atividade")
 
     def test_enriches_evidence_without_mutating_original(self):
