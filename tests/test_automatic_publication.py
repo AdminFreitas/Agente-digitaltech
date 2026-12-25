@@ -41,8 +41,44 @@ def test_iniciar_execucao_bloqueia_slug_ja_registrado_sem_liberar_lease():
         journal.iniciar_execucao(db, "artigo", "artigo-em-processamento")
 
     sql = str(db.execute.call_args.args[0])
-    assert "ON CONFLICT (content_type, slug) DO NOTHING" in sql
+    assert "ON CONFLICT (content_type, slug)" in sql
+    assert "status = 'failed'" in sql
+    assert "content_id IS NULL" in sql
     db.commit.assert_not_called()
+
+
+def test_iniciar_execucao_reaproveita_falha_sem_conteudo():
+    db = MagicMock()
+    db.execute.return_value = FakeResult(row=(18,))
+
+    run_id = journal.iniciar_execucao(db, "artigo", "artigo-com-falha-de-persistencia")
+
+    sql = str(db.execute.call_args.args[0])
+    assert run_id == 18
+    assert "DO UPDATE" in sql
+    assert "status = 'pending'" in sql
+    assert "automatic_publication_runs.status = 'failed'" in sql
+    assert "automatic_publication_runs.content_id IS NULL" in sql
+    db.commit.assert_called_once()
+
+
+def test_falha_pre_persistencia_libera_journal_sem_conteudo():
+    db = MagicMock()
+
+    journal.marcar_falha_sem_conteudo(db, 21, "falha simulada")
+
+    sql = str(db.execute.call_args.args[0])
+    assert "status = 'failed'" in sql
+    assert "content_id IS NULL" in sql
+    assert db.execute.call_args.args[1] == {
+        "id": 21,
+        "erro": "falha simulada",
+    }
+    db.commit.assert_called_once()
+
+
+def test_lease_supera_timeout_maximo_dos_workflows():
+    assert journal.LEASE_MINUTOS > 45
 
 
 @pytest.mark.parametrize("content_type", ["manual", "", None])
