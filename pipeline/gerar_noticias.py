@@ -87,6 +87,7 @@ def gerar_e_processar_noticia(
     categoria: str = "Tecnologia",
     max_tentativas: int = 3,
     publicar_imediatamente: bool = False,
+    tema: str | None = None,
 ) -> dict:
     """
     Busca notícias recentes via RSS, usa o EditorChefe pra descartar
@@ -104,6 +105,28 @@ def gerar_e_processar_noticia(
     candidatos_brutos = pesquisador.pesquisar_noticias()
     if not candidatos_brutos:
         raise SemNoticiaNova("Nenhuma notícia encontrada nos feeds RSS configurados")
+
+    # Quando o CRM informa uma pauta, não ignorar silenciosamente o tema:
+    # restringir os candidatos aos itens cujo título, resumo ou URL o mencionem.
+    if tema and tema.strip():
+        termos = [t.casefold() for t in re.findall(r"[\\w-]{3,}", tema) if t.casefold() not in {"sobre", "para", "com", "uma", "dos", "das"}]
+        consulta_url = tema.strip().casefold()
+        filtrados = []
+        for candidato in candidatos_brutos:
+            texto_item = " ".join([
+                str(getattr(candidato, "titulo", "") or ""),
+                str(getattr(candidato, "resumo", "") or ""),
+                str(getattr(candidato, "link", "") or ""),
+                str(getattr(candidato, "fonte", "") or ""),
+            ]).casefold()
+            if consulta_url.startswith(("http://", "https://")):
+                if consulta_url in texto_item:
+                    filtrados.append(candidato)
+            elif termos and any(termo in texto_item for termo in termos):
+                filtrados.append(candidato)
+        candidatos_brutos = filtrados
+        if not candidatos_brutos:
+            raise SemNoticiaNova(f"Nenhuma notícia dos feeds RSS corresponde à pauta informada: {tema}")
 
     with _sessao_curta() as db:
         titulos_existentes = NoticiaRepository(db).listar_titulos_recentes(limite=100)
