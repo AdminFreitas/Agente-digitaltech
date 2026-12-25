@@ -200,11 +200,11 @@ def gerar_e_processar_noticia(
             extra = extrair_conteudo_fonte(url_relacionada)
             if extra.get("fonte_extraida") and extra.get("conteudo_fonte"):
                 evidencias.append({
+                    **extra,
                     "url": url_relacionada,
                     "titulo": item.titulo,
                     "resumo": item.resumo,
                     "fonte": "Fonte relacionada",
-                    **extra,
                 })
             else:
                 falhas_fontes_relacionadas += 1
