@@ -35,6 +35,8 @@ jobs:
     if: github.event_name == 'pull_request' && github.repository == 'AdminFreitas/Agente-digitaltech'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
