@@ -12,7 +12,7 @@ def _artigo():
         "slug": "titulo-editorial-original",
         "categoria": "Tecnologia",
         "excerpt": "Resumo editorial.",
-        "conteudo_markdown": "# Título editorial original\\n\\nConteúdo.",
+        "conteudo_markdown": "# Título editorial original\n\nConteúdo.",
     }
 
 
@@ -55,7 +55,7 @@ def test_publicar_reconstrui_titulo_seo_a_partir_de_meta_title(repo_class, publi
         titulo="Título editorial original",
         categoria_id=3,
         resumo="Resumo editorial.",
-        conteudo_md="# Título editorial original\\n\\nConteúdo.",
+        conteudo_md="# Título editorial original\n\nConteúdo.",
         tempo_leitura=2,
         data_publicacao=None,
         meta_title="Título SEO otimizado",
