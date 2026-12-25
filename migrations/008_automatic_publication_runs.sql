@@ -20,9 +20,16 @@ ALTER TABLE public.automatic_publication_runs
     DROP CONSTRAINT IF EXISTS automatic_publication_runs_type_slug_unique;
 ALTER TABLE public.automatic_publication_runs
     DROP CONSTRAINT IF EXISTS automatic_publication_runs_slug_unique;
+DROP INDEX IF EXISTS public.automatic_publication_runs_slug_uidx;
 
-CREATE UNIQUE INDEX IF NOT EXISTS automatic_publication_runs_slug_uidx
-    ON public.automatic_publication_runs (slug);
+-- A chave composta preserva idempotência por tipo; o índice parcial impede
+-- colisões entre artigo e investigação, que compartilham public.artigos.slug.
+CREATE UNIQUE INDEX IF NOT EXISTS automatic_publication_runs_type_slug_uidx
+    ON public.automatic_publication_runs (content_type, slug);
+
+CREATE UNIQUE INDEX IF NOT EXISTS automatic_publication_runs_articles_slug_uidx
+    ON public.automatic_publication_runs (slug)
+    WHERE content_type IN ('artigo', 'investigacao');
 
 DO $grant$
 BEGIN
