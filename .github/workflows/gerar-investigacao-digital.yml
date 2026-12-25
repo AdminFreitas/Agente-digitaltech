@@ -36,6 +36,9 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       EXPECTED_NEON_HOST: "ep-odd-sea-acux69qm.sa-east-1.aws.neon.tech"
       DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+      LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+      LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
+      LINKEDIN_API_VERSION: "202611"
       GITHUB_OWNER: "AdminFreitas"
       DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
