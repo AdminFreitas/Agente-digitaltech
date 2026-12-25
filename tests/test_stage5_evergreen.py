@@ -113,3 +113,15 @@ def test_links_internos_nao_alteram_codigo_inline():
     assert resultado['quantidade'] == 1
     assert '`API REST`' in resultado['conteudo_markdown']
     assert 'explique [API REST](/artigos/api-rest-segura)' in resultado['conteudo_markdown']
+
+def test_reprova_fontes_secundarias_no_mesmo_dominio_registravel():
+    evidencias = [_evidencia('https://nist.gov/guide'), _evidencia('https://reuters.com/a', 'Autor A'), _evidencia('https://www.reuters.com/b', 'Autor B')]
+    resultado = avaliar_corroboração_evergreen(evidencias)
+    assert resultado['aprovada'] is False
+    assert resultado['fontes_secundarias_independentes'] == 1
+
+def test_gate_seo_geo_reprova_score_um_ponto_abaixo_do_minimo():
+    artigo = {'seo_score': 74, 'geo_score': 60, 'titulo': 'APIs REST', 'titulo_seo': 'Como projetar APIs REST seguras e previsíveis', 'meta_description': 'Aprenda a projetar APIs REST com validação, autenticação, tratamento de erros, controle de acesso e critérios práticos de segurança para aplicações reais.', 'tags': ['API REST', 'HTTP', 'Autenticação'], 'imagem_alt': 'Diagrama de arquitetura de uma API REST com autenticação', 'og_titulo': 'Projeto de APIs REST seguras', 'og_description': 'Critérios técnicos para construir e validar APIs REST em aplicações reais.', 'keyword_principal': 'API REST', 'perguntas_respondidas': ['O que é uma API REST?'], 'entidades': ['HTTP', 'REST']}
+    resultado = avaliar_gate_seo_geo(artigo)
+    assert resultado['aprovado'] is False
+    assert 'seo_score_abaixo_do_minimo:74<75' in resultado['bloqueios']
