@@ -229,6 +229,60 @@ def publicar(db, artigo_id: int) -> dict:
     }
 
 
+def publicar_noticia(db, noticia_id: int) -> dict:
+    """Publica uma notícia já aprovada pelo pipeline editorial."""
+    from repositories.noticia_repository import NoticiaRepository
+
+    repo = NoticiaRepository(db)
+    noticia = repo.buscar_por_id(noticia_id)
+    if noticia is None:
+        raise ValueError(f"Notícia {noticia_id} não encontrada.")
+    if noticia.status == "publicado":
+        raise ValueError(f"Notícia {noticia_id} já está publicada.")
+    repo.validar_imagem_para_publicacao(noticia_id)
+    if not noticia.slug or not noticia.titulo or not noticia.conteudo_md:
+        raise ValueError("Notícia sem título, slug ou conteúdo; publicação cancelada.")
+
+    categoria = db.execute(
+        __import__("sqlalchemy").text("SELECT nome FROM categorias WHERE id=:id"),
+        {"id": noticia.categoria_id},
+    ).scalar() or "Tecnologia"
+
+    def q(value):
+        return '"' + str(value or "").replace("\\", "\\\\").replace('"', '\\"').replace("\r", "").replace("\n", "\\n") + '"'
+
+    linhas = [
+        "---",
+        f"title: {q(noticia.meta_title or noticia.titulo)}",
+        f"slug: {q(noticia.slug)}",
+        f"category: {q(categoria)}",
+        f"description: {q(noticia.meta_description or noticia.resumo)}",
+        f"date: {q(str(noticia.data_publicacao or date.today().isoformat()))}",
+        f"image: {q(noticia.imagem_url)}",
+        f"imageAlt: {q(getattr(noticia, 'imagem_alt', None) or noticia.titulo)}",
+    ]
+    if getattr(noticia, "imagem_fonte", None):
+        linhas.append(f"imageSource: {q(noticia.imagem_fonte)}")
+    if getattr(noticia, "imagem_link", None):
+        linhas.append(f"imageCredit: {q(noticia.imagem_link)}")
+    if getattr(noticia, "url_fonte", None):
+        linhas.append(f"sourceUrl: {q(noticia.url_fonte)}")
+    markdown_final = "\\n".join(linhas) + "\\n---\\n\\n" + noticia.conteudo_md.strip() + "\\n"
+    github = github_service.publicar_noticia(
+        slug=noticia.slug,
+        conteudo_markdown=markdown_final,
+        titulo=noticia.meta_title or noticia.titulo,
+    )
+    repo.publicar(noticia_id)
+    return {
+        "id": noticia_id,
+        "slug": noticia.slug,
+        "status": "publicado",
+        "github_url": github["github_url"],
+        "blog_url": github["blog_url"],
+    }
+
+
 def publicar_no_github(artigo: dict, imagem: dict | None) -> dict:
     """
     Monta o Markdown final e publica no GitHub via github_service.
