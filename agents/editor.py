@@ -265,6 +265,19 @@ Use esta pauta:
 
 Regras editoriais obrigatorias:
 
+ESTRUTURA TÉCNICA MÍNIMA:
+- Organize o artigo em pelo menos quatro seções H2 substantivas, sem criar seções vazias ou artificiais.
+- Explique fundamentos, funcionamento e os componentes ou mecanismos relevantes.
+- Inclua pré-requisitos, dependências e condições necessárias antes da implementação, quando aplicável.
+- Desenvolva uma aplicação prática com etapas verificáveis; não invente comandos, resultados ou versões.
+- Inclua um exemplo concreto e explique o resultado esperado, quando houver evidência suficiente.
+- Delimite casos de uso, quando a abordagem é adequada e quando não é.
+- Analise limitações, riscos, segurança, custos e alternativas relevantes.
+- Termine com uma conclusão técnica que sintetize critérios de decisão e próximos passos.
+- Desenvolva pelo menos cinco parágrafos substantivos; cada seção deve acrescentar informação nova.
+- Se algum item não se aplicar ao tema, explique a razão de forma objetiva em vez de preencher com conteúdo genérico.
+
+
 - Priorize utilidade pratica.
 - Explique os conceitos de maneira clara.
 - Use exemplos praticos quando fizer sentido.
