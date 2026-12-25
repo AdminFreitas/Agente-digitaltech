@@ -179,10 +179,15 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     else:
         imagem["imagem_alt"] = seo.get("imagem_alt") or imagem["imagem_alt"]
 
+    tags_combinadas = []
+    for tag in list(payload.get("tags") or []) + list(seo.get("tags") or []):
+        tag_limpa = str(tag or "").strip()
+        if tag_limpa and tag_limpa.casefold() not in {t.casefold() for t in tags_combinadas}:
+            tags_combinadas.append(tag_limpa)
     dados_seo = {
         "titulo_seo": titulo_seo,
         "meta_description": (seo.get("meta_description") or resumo or corpo[:160]).strip()[:165],
-        "tags": seo.get("tags") or payload.get("tags") or [],
+        "tags": tags_combinadas,
         "keyword_principal": seo.get("keyword_principal") or titulo,
         "keywords_secundarias": seo.get("keywords_secundarias") or [],
         "og_titulo": seo.get("og_titulo") or titulo_seo,
