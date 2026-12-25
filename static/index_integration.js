@@ -256,11 +256,11 @@ window.gerarArtigo = async function() {
             tamanho: document.getElementById('artigo-tamanho')?.value,
             publicar_imediatamente: document.getElementById('artigo-publicar')?.checked ?? false
         });
-        showToast('Artigo gerado e enviado para revisão!', 'success');
+        showToast('Geração de artigo concluída. Consulte o status retornado pelo agente.', 'success');
         await loadStateFromAPI();
         navigateTo('artigos');
     } catch (e) {
-        showToast('Geração com IA ainda não disponível no backend: ' + e.message, 'error');
+        showToast('Falha na geração com IA: ' + e.message, 'error');
     }
 };
 
@@ -277,11 +277,11 @@ window.gerarNoticia = async function() {
             categoria: document.getElementById('noticia-categoria')?.value || 'Tecnologia',
             publicar_imediatamente: document.getElementById('noticia-publicar')?.checked ?? false
         });
-        showToast('Notícia gerada e enviada para revisão!', 'success');
+        showToast('Geração de notícia concluída. Consulte o status retornado pelo agente.', 'success');
         await loadStateFromAPI();
         navigateTo('noticias');
     } catch (e) {
-        showToast('Geração com IA ainda não disponível no backend: ' + e.message, 'error');
+        showToast('Falha na geração com IA: ' + e.message, 'error');
     }
 };
 
@@ -290,12 +290,46 @@ window.gerarNoticia = async function() {
 // ------------------------------------------------------------------
 window.publicarItem = async function(id) {
     try {
-        await apiPost(`/api/conteudos/${id}/publicar`);
-        showToast('Conteúdo publicado com sucesso!', 'success');
+        const item = await apiGet('/api/conteudos/' + encodeURIComponent(id));
+        const payload = {
+            tipo: item.tipo,
+            titulo: item.titulo,
+            slug: item.slug,
+            resumo: item.resumo,
+            conteudo: item.conteudo,
+            categoria: item.categoria,
+            tags: item.tags || [],
+            imagem_url: item.imagem_url || null,
+            meta_title: item.seo_title || null,
+            meta_description: item.seo_description || null
+        };
+        const resultado = await apiPost('/api/conteudos/' + encodeURIComponent(id) + '/publicar-manual', payload);
+        showToast('Publicação concluída: ' + (resultado.titulo_seo || resultado.titulo), 'success');
         await loadStateFromAPI();
         renderPage(state.currentPage);
     } catch (e) {
         showToast('Erro ao publicar: ' + e.message, 'error');
+    }
+};
+
+window.viewItem = async function(id) {
+    try {
+        const item = await apiGet('/api/conteudos/' + encodeURIComponent(id));
+        const html = '<div class="article-viewer">' +
+            '<div style="font-size:12px;color:var(--text-tertiary);margin-bottom:12px">' +
+            esc(item.tipo) + ' · ' + esc(item.status) + ' · ' + esc(item.categoria || '') + '</div>' +
+            (item.imagem_url ? '<img src="' + esc(item.imagem_url) + '" alt="Imagem de destaque" style="width:100%;max-height:280px;object-fit:cover;border-radius:10px;margin-bottom:16px">' : '') +
+            '<h2>' + esc(item.titulo) + '</h2><p>' + esc(item.resumo || '') + '</p>' +
+            '<div class="editor-preview">' + markdownToHtml(item.conteudo || '') + '</div>' +
+            '<div class="seo-section"><div class="seo-section-title">SEO</div>' +
+            '<p><b>Meta title:</b> ' + esc(item.seo_title || '—') + '</p>' +
+            '<p><b>Meta description:</b> ' + esc(item.seo_description || '—') + '</p>' +
+            '<p><b>Slug:</b> ' + esc(item.slug || '—') + '</p></div></div>';
+        openModal(item.titulo || 'Conteúdo', html,
+            '<button class="btn" onclick="closeModal();editItem(\'' + esc(item.id) + '\')">Editar</button>' +
+            '<button class="btn btn-primary" onclick="closeModal()">Fechar</button>');
+    } catch (e) {
+        showToast('Erro ao carregar conteúdo: ' + e.message, 'error');
     }
 };
 
