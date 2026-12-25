@@ -10,6 +10,7 @@ from pipeline.gerar_investigacoes import (
     validar_corroboracao,
     selecionar_subcategoria_rotativa,
     validar_metadados_seo,
+    sincronizar_tags_artigo,
 )
 
 
@@ -105,6 +106,17 @@ class SEOAutomaticPublicationGateTests(unittest.TestCase):
 
     def test_aprova_metadados_seo_completos(self):
         self.assertEqual(validar_metadados_seo(self._metadados_validos()), [])
+
+    def test_persiste_tags_seo_e_remove_duplicatas(self):
+        db = MagicMock()
+        db.execute.return_value.scalar_one.return_value = 42
+        resultado = sincronizar_tags_artigo(
+            db, 123, ["Análise Forense", "Segurança Digital", "análise forense"]
+        )
+        self.assertEqual(resultado, ["Análise Forense", "Segurança Digital"])
+        self.assertEqual(db.execute.call_count, 5)
+        db.commit.assert_called_once()
+
 
     def test_reprova_metadados_seo_incompletos(self):
         artigo = self._metadados_validos()
