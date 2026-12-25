@@ -12,6 +12,16 @@ on:
       - "pipeline/gerar_noticias.py"
       - "pipeline/gerar_investigacoes.py"
       - "tests/test_automatic_publication.py"
+      - "tests/test_stage5_evergreen.py"
+      - "tests/test_editorial_quality_gate.py"
+      - "tests/test_source_discovery_and_fact_check.py"
+      - "editorial/evergreen_strategy.py"
+      - "editorial/internal_links.py"
+      - "editorial/quality_gate.py"
+      - "agents/pesquisador.py"
+      - "agents/seo.py"
+      - "pipeline/gerar_artigos.py"
+      - "rodar_agente.py"
       - ".github/workflows/test-automatic-publication-recovery.yml"
 
 permissions:
@@ -56,5 +66,7 @@ jobs:
         run: python -m compileall -q pipeline services repositories agents
       - name: Testar recuperação e isolamento do journal
         run: pytest -q tests/test_automatic_publication.py
+      - name: Testar estratégia evergreen, qualidade técnica, SEO/GEO e links internos
+        run: pytest -q tests/test_stage5_evergreen.py tests/test_editorial_quality_gate.py tests/test_source_discovery_and_fact_check.py
       - name: Testar integridade de slug em PostgreSQL real isolado
         run: pytest -q tests/test_automatic_publication_postgres.py
