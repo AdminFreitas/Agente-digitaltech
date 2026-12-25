@@ -20,10 +20,12 @@ def test_facebook_sucesso(mock_post, _):
     assert "Leia no DigitalTech" in result["texto"]
 
 
+@patch("social.meta_publisher.requests.get")
 @patch("social.meta_publisher._validar_imagem_publica")
 @patch("social.meta_publisher._post")
-def test_instagram_container_e_publish(mock_post, _):
+def test_instagram_container_e_publish(mock_post, _, mock_get):
     mock_post.side_effect = [{"id": "container_1"}, {"id": "media_2"}]
+    mock_get.return_value = Mock(ok=False)
     with patch("social.meta_publisher.INSTAGRAM_ACCESS_TOKEN", "token"), \
          patch("social.meta_publisher.INSTAGRAM_BUSINESS_ACCOUNT_ID", "ig"):
         result = publicar_instagram("Título", "https://site/artigo", "Resumo",
