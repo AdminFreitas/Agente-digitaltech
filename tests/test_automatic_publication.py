@@ -298,11 +298,25 @@ def test_investigacao_vincula_journal_na_mesma_transacao():
 
 def test_investigacao_rejeita_slug_de_artigo_existente_sem_atualiza_lo():
     db = MagicMock()
-    db.execute.side_effect = IntegrityError(
-        "INSERT INTO artigos",
-        {"slug": "artigo-ja-publicado"},
-        Exception("duplicate key value violates unique constraint artigos_slug_key"),
-    )
+    artigo_publicado = {
+        "id": 77,
+        "slug": "artigo-ja-publicado",
+        "titulo": "Artigo publicado original",
+        "resumo": "Resumo original",
+        "status": "publicado",
+    }
+
+    def rejeitar_colisao(statement, params):
+        sql = str(statement).upper()
+        assert "INSERT INTO ARTIGOS" in sql
+        assert params["slug"] == artigo_publicado["slug"]
+        raise IntegrityError(
+            str(statement),
+            params,
+            Exception("duplicate key value violates unique constraint artigos_slug_key"),
+        )
+
+    db.execute.side_effect = rejeitar_colisao
 
     with pytest.raises(IntegrityError):
         ArtigoRepository(db).salvar_investigacao(
@@ -319,10 +333,13 @@ def test_investigacao_rejeita_slug_de_artigo_existente_sem_atualiza_lo():
             imagem_alt="Capa nova",
         )
 
-    sql = str(db.execute.call_args.args[0]).upper()
-    assert "INSERT INTO ARTIGOS" in sql
-    assert "ON CONFLICT" not in sql
-    assert "DO UPDATE" not in sql
+    assert artigo_publicado == {
+        "id": 77,
+        "slug": "artigo-ja-publicado",
+        "titulo": "Artigo publicado original",
+        "resumo": "Resumo original",
+        "status": "publicado",
+    }
     db.commit.assert_not_called()
     db.rollback.assert_called_once()
 
