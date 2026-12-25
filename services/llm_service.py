@@ -558,8 +558,8 @@ def _tentar_openrouter(prompt: str) -> str:
             if e.response.status_code == 401:
                 raise RuntimeError(detalhe) from e
         except Exception as e:
-            erros.append(f"{modelo}: {e}")
-            print(f"[LLM] OpenRouter {modelo} falhou: {e}; tentando próximo modelo gratuito")
+            erros.append(f"{modelo}: {_sanitizar_erro_provedor(e)}")
+            print(f"[LLM] OpenRouter {modelo} falhou: {_sanitizar_erro_provedor(e)}; tentando próximo modelo gratuito")
 
     raise RuntimeError(
         "Todos os modelos gratuitos configurados na OpenRouter falharam: "
@@ -976,9 +976,9 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
                 print(f"[LLM] {nome} respondeu em {tempo_total:.1f}s")
             except Exception as e:
                 tempo_total = time.monotonic() - inicio
-                print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {e}")
+                print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {_sanitizar_erro_provedor(e)}")
                 if _erro_limite_provedor(e):
                     break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
@@ -995,9 +995,9 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
                 print(f"[LLM] ✅ Sucesso com {nome} | Titulo: {dados['titulo'][:60]}...")
                 return _montar_artigo(dados, categoria, nome)
             except ValueError as e:
-                print(f"[LLM] {nome} retornou resposta malformada: {e}")
+                print(f"[LLM] {nome} retornou resposta malformada: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): malformada — {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): malformada — {_sanitizar_erro_provedor(e)}")
                 # Resposta inválida não é repetida no mesmo provedor.
                 break
 
@@ -1024,7 +1024,7 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
                     return texto.strip()
                 raise RuntimeError("resposta vazia")
             except Exception as e:
-                print(f"[LLM] (gerar_texto) {nome} falhou: {e}")
+                print(f"[LLM] (gerar_texto) {nome} falhou: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
                 if _erro_limite_provedor(e):
@@ -1320,7 +1320,7 @@ def gerar_json_com_metadados(
                 break
             except Exception as exc:
                 _registrar_falha_provedor("OpenRouter", exc)
-                erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
+                erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {_sanitizar_erro_provedor(exc)}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {type(exc).__name__}")
                 if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
                     _aguardar_retry(tentativa, exc)
@@ -1369,7 +1369,7 @@ def gerar_texto_com_metadados(
                     }
                 raise RuntimeError("resposta vazia")
             except Exception as e:
-                print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {e}")
+                print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
                 erros.append(f"{nome} (tentativa {tentativa}): {e}")
                 if _erro_limite_provedor(e):
