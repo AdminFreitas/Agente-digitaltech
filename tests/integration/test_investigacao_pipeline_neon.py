@@ -46,6 +46,7 @@ A validação deve medir cobertura de contas, adoção dos métodos fortes, falh
         "titulo_seo": "Autenticação multifator e proteção de contas",
         "meta_description": "Entenda como escolher métodos de autenticação multifator, proteger contas e testar a recuperação de acesso.",
         "keyword_principal": "autenticação multifator",
+        "intencao_busca": "informacional",
         "keywords_secundarias": ["chaves de segurança", "proteção de contas"],
         "tags": ["segurança", "autenticação", "controle de acesso"],
         "og_titulo": "Autenticação multifator: guia de implantação",
