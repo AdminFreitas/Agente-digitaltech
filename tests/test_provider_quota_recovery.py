@@ -289,6 +289,9 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
         self.assertEqual(payload["cooldown_until_epoch"], 1000 + 24 * 60 * 60)
         self.assertNotIn("secretvalue", payload["ultimo_erro"])
         self.assertNotIn("token123", payload["ultimo_erro"])
+        estado_memoria = llm_service._ESTADO_PROVEDORES["gemini"]["ultimo_erro"]
+        self.assertNotIn("secretvalue", estado_memoria)
+        self.assertNotIn("token123", estado_memoria)
         self.assertIn("ON CONFLICT", session.sql)
         self.assertTrue(session.committed)
         llm_service._PROVEDOR_COOLDOWNS.clear()
