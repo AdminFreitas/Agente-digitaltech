@@ -63,8 +63,11 @@ def _validar_imagem_publica(url: str):
         response = requests.get(url, stream=True, timeout=25)
         response.raise_for_status()
         content_type = response.headers.get("Content-Type", "").lower()
-        if not content_type.startswith("image/"):
-            raise ValueError("A URL da capa não retornou um arquivo de imagem.")
+        if content_type.split(";")[0].strip() != "image/jpeg":
+            raise ValueError(
+                "A Meta exige JPEG no fluxo de publicação do Instagram; "
+                "converta a capa para image/jpeg antes de publicar."
+            )
         response.close()
     except requests.RequestException as erro:
         raise RuntimeError(f"Não foi possível validar a capa pública: {erro}") from erro
