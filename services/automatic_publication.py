@@ -18,16 +18,15 @@ LEASE_MINUTOS = 20
 
 def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
     texto = str(erro or "falha_sem_detalhe")
-    texto = re.sub(r"(?i)\\b(bearer\\s+)[A-Za-z0-9._~+/=-]+", r"\\1[REDACTED]", texto)
+    texto = re.sub(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1[REDACTED]", texto)
     texto = re.sub(
-        r"(?i)\\b(api[_-]?key|token|password|secret|authorization)(\\s*[:=]\\s*)[^\\s,;]+",
-        r"\\1\\2[REDACTED]",
+        r"(?i)\b(api[_-]?key|token|password|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
+        r"\1\2[REDACTED]",
         texto,
     )
-    texto = re.sub(r"(?i)(https?://[^\\s?#]+)\\?[^\\s#]*", r"\\1?[REDACTED]", texto)
-    texto = re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", texto)
-    return re.sub(r"\\s+", " ", texto).strip()[:limite]
-
+    texto = re.sub(r"(?i)(https?://[^\s?#]+)\?[^\s#]*", r"\1?[REDACTED]", texto)
+    texto = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", texto)
+    return re.sub(r"\s+", " ", texto).strip()[:limite]
 
 def iniciar_execucao(db, content_type: str, slug: str) -> int:
     if content_type not in TIPOS_VALIDOS:
