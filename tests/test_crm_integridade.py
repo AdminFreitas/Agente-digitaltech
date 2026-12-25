@@ -84,7 +84,7 @@ class ContentPaginationTests(unittest.TestCase):
         db = Mock()
         with patch("app._painel_query_artigos", return_value=articles) as article_query, \
              patch("app.NoticiaRepository") as news_repository, \
-             patch("app._painel_row", side_effect=lambda row, kind: {**row, "tipo": kind}):
+             patch("app._painel_row", side_effect=lambda row, kind, db: {**row, "tipo": kind}):
             news_repository.return_value.listar_todos.return_value = news
             result = painel_listar_conteudos(
                 tipo=None,
