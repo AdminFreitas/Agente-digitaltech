@@ -41,6 +41,7 @@ OLLAMA_TIMEOUT_SECONDS = max(30, min(int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "24
 
 # ── Modelos por provedor ───────────────────────────────────────────────────
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "1600")), 2048))
 GROK_MODEL         = os.getenv("GROK_MODEL", "grok-4.1-fast")
 GEMINI_MODEL       = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 GEMINI_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "1600")), 2048))
@@ -282,9 +283,8 @@ def _tentar_groq(prompt: str) -> str:
                 "model": GROQ_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.7,
-                # 2.048 tokens bastam para os formatos de conteúdo do agente
-                # e reduzem o pico de reserva contra o limite TPM da conta.
-                "max_completion_tokens": 2048,
+                # Limite configurável para reduzir picos de reserva contra o TPM.
+                "max_completion_tokens": GROQ_MAX_OUTPUT_TOKENS,
             },
             timeout=120,
         )
