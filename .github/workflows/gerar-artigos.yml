@@ -10,6 +10,28 @@ on:
     # 09:41 BRT (12:41 UTC): uma pauta evergreen por dia.
     - cron: "41 12 * * *"
   workflow_dispatch:
+    inputs:
+      tema:
+        description: "Tema do artigo a gerar e publicar"
+        required: true
+        type: string
+        default: "Zero-Day: o mercado oculto onde uma falha no seu celular vale milhões"
+      categoria:
+        description: "Categoria editorial do artigo"
+        required: true
+        type: choice
+        options:
+          - Investigação Digital
+          - Cibersegurança
+          - Inteligência Artificial
+          - Programação
+          - Banco de Dados
+          - Cloud e DevOps
+          - Desenvolvimento Web
+          - Engenharia de Software
+          - Open Source
+          - Carreira
+        default: "Investigação Digital"
 
 concurrency:
   group: digitaltech-geracao-conteudo
@@ -266,5 +288,26 @@ jobs:
           )
           PY
 
-      - name: Gerar e publicar artigo
+      - name: Gerar e publicar artigo solicitado
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          ARTIGO_TEMA: ${{ inputs.tema }}
+          ARTIGO_CATEGORIA: ${{ inputs.categoria }}
+        run: |
+          python - <<'PY'
+          import os
+          from pipeline.gerar_artigos import gerar_e_processar_artigo
+
+          resultado = gerar_e_processar_artigo(
+              tema=os.environ["ARTIGO_TEMA"],
+              categoria=os.environ["ARTIGO_CATEGORIA"],
+              publicar_imediatamente=True,
+          )
+          print("Resultado do fluxo editorial:", resultado)
+          if resultado.get("status") != "publicado":
+              raise SystemExit("O agente não confirmou a publicação do artigo.")
+          PY
+
+      - name: Gerar e publicar artigo automático
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         run: python rodar_agente.py --artigo
