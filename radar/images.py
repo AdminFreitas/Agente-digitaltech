@@ -833,7 +833,7 @@ def buscar_imagem_item(
 
     for termo in consultas:
         try:
-            payload = _consultar_openverse(termo, http_get)
+            payload = _consultar_openverse(termo, http_get, diagnosticos)
         except Exception as exc:
             erro_servico = exc
             status = _status_http_exception(exc)
