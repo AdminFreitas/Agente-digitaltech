@@ -35,6 +35,10 @@ from services.source_extractor import extrair_conteudo_fonte
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial
+from services.automatic_publication import (
+    iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
+    recuperar_publicacoes_pendentes,
+)
 
 
 class SemNoticiaNova(ValueError):
@@ -102,6 +106,14 @@ def gerar_e_processar_noticia(
     EditorChefe descartar tudo por duplicidade, ou se todos os
     candidatos tentados já tiverem sido publicados antes.
     """
+    if publicar_imediatamente:
+        recuperacao = recuperar_publicacoes_pendentes("noticia")
+        if recuperacao["falhas"]:
+            raise RuntimeError(
+                "publicacoes_automaticas_pendentes: "
+                + str(recuperacao["falhas"][:3])
+            )
+
     candidatos_brutos = pesquisador.pesquisar_noticias()
     if not candidatos_brutos:
         raise SemNoticiaNova("Nenhuma notícia encontrada nos feeds RSS configurados")
@@ -354,69 +366,84 @@ def gerar_e_processar_noticia(
 
     rss_guid = getattr(item_escolhido, "rss_guid", None)
 
+    automatic_run_id = None
+    if publicar_imediatamente:
+        with _sessao_curta() as db:
+            automatic_run_id = iniciar_execucao(db, "noticia", artigo["slug"])
+
     # Metadados do provedor permanecem opcionais no contrato do editor.
     provedor_llm = artigo.get("provedor_llm")
     modelo_llm = artigo.get("modelo_llm")
     tempo_geracao_ms = artigo.get("tempo_geracao_ms")
 
-    with _sessao_curta() as db:
-        repo = NoticiaRepository(db)
-        noticia_id = repo.criar(
-            slug=artigo["slug"],
-            titulo=artigo.get("titulo_seo") or artigo["titulo"],
-            categoria=categoria,
-            resumo=artigo.get("meta_description") or artigo.get("excerpt", ""),
-            conteudo=artigo["conteudo_markdown"],
-            fonte=item_escolhido.fonte,
-            url_fonte=item_escolhido.link,
-            status="rascunho",
-            rss_guid=rss_guid,
-            provedor_llm=provedor_llm,
-            modelo_llm=modelo_llm,
-            tempo_geracao_ms=tempo_geracao_ms,
-            **dados_imagem,
-        )
-
-        resultado = {
-            "id": noticia_id,
-            "slug": artigo["slug"],
-            "titulo": artigo["titulo"],
-            "categoria": categoria,
-            "status": "rascunho",
-            "prioridade": item_escolhido.prioridade,
-            "score": item_escolhido.score,
-            "fonte_original": item_escolhido.link,
-            "imagem_encontrada": bool(dados_imagem),
-        }
-
-    # Barreira independente imediatamente antes da publicação externa.
-    # O portal consulta a tabela imagens (principal=true), então não basta
-    # haver uma URL nas colunas da notícia: os dois registros precisam bater.
-    if publicar_imediatamente:
+    try:
         with _sessao_curta() as db:
-            NoticiaRepository(db).validar_imagem_para_publicacao(noticia_id)
+            repo = NoticiaRepository(db)
+            noticia_id = repo.criar(
+                slug=artigo["slug"],
+                titulo=artigo.get("titulo_seo") or artigo["titulo"],
+                categoria=categoria,
+                resumo=artigo.get("meta_description") or artigo.get("excerpt", ""),
+                conteudo=artigo["conteudo_markdown"],
+                fonte=item_escolhido.fonte,
+                url_fonte=item_escolhido.link,
+                status="rascunho",
+                rss_guid=rss_guid,
+                provedor_llm=provedor_llm,
+                modelo_llm=modelo_llm,
+                tempo_geracao_ms=tempo_geracao_ms,
+                automatic_run_id=automatic_run_id,
+                **dados_imagem,
+            )
+    except Exception as erro:
+        if automatic_run_id is not None:
+            try:
+                with _sessao_curta() as db:
+                    marcar_falha_sem_conteudo(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
+        raise
 
-    # Publica no GitHub DEPOIS de fechar a sessão do banco.
-    # A chamada de rede não deve segurar uma conexão do Neon aberta.
+    resultado = {
+        "id": noticia_id,
+        "slug": artigo["slug"],
+        "titulo": artigo["titulo"],
+        "categoria": categoria,
+        "status": "rascunho",
+        "prioridade": item_escolhido.prioridade,
+        "score": item_escolhido.score,
+        "fonte_original": item_escolhido.link,
+        "imagem_encontrada": bool(dados_imagem),
+    }
+
+    # Publica no GitHub DEPOIS de fechar a sessão do banco. O journal
+    # permite retomar a partir do registro persistido caso qualquer etapa
+    # entre GitHub e Neon falhe.
     if publicar_imediatamente:
         try:
+            with _sessao_curta() as db:
+                NoticiaRepository(db).validar_imagem_para_publicacao(noticia_id)
+
             resultado_github = publicar_noticia(
                 slug=artigo["slug"],
                 conteudo_markdown=artigo["conteudo_markdown"],
                 titulo=artigo.get("titulo_seo") or artigo["titulo"],
             )
-        except Exception as e:
-            print(f"[Pipeline] FALHA ao publicar notícia no GitHub: {e}")
-            raise RuntimeError(
-                f"Falha ao publicar notícia '{artigo['slug']}' no GitHub"
-            ) from e
-        else:
-            # A publicação no GitHub já foi confirmada.
-            # Atualiza o status em uma sessão curta e independente;
-            # nenhuma sessão fica reutilizada depois de ser fechada.
+
             with _sessao_curta() as db:
                 NoticiaRepository(db).publicar(noticia_id)
+                marcar_publicada(db, automatic_run_id)
             resultado["status"] = "publicado"
+        except Exception as erro:
+            try:
+                with _sessao_curta() as db:
+                    marcar_pendente(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Pipeline] Não foi possível atualizar o journal: {erro_journal}")
+            print(f"[Pipeline] FALHA ao publicar notícia no GitHub/Neon: {erro}")
+            raise RuntimeError(
+                f"Falha ao publicar notícia '{artigo['slug']}': {erro}"
+            ) from erro
 
     return resultado
 

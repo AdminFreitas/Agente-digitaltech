@@ -18,6 +18,10 @@ from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial, encontrar_pauta_repetida
+from services.automatic_publication import (
+    iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
+    recuperar_publicacoes_pendentes,
+)
 
 
 @contextmanager
@@ -54,6 +58,14 @@ def gerar_e_processar_artigo(
     sessões curtas internamente, seguindo o mesmo padrão de
     gerar_noticias.py.
     """
+    if publicar_imediatamente:
+        recuperacao = recuperar_publicacoes_pendentes("artigo")
+        if recuperacao["falhas"]:
+            raise RuntimeError(
+                "publicacoes_automaticas_pendentes: "
+                + str(recuperacao["falhas"][:3])
+            )
+
     # 0. Deduplicação semântica antes de pesquisar ou chamar qualquer LLM.
     with _sessao_curta() as db:
         titulos_recentes = ArtigoRepository(db).listar_titulos_recentes(limite=100)
@@ -182,9 +194,28 @@ def gerar_e_processar_artigo(
         campo="corpo do artigo",
     )
 
+    # O journal é criado somente após todas as validações editoriais, factuais,
+    # linguísticas e de imagem. O vínculo com o artigo é gravado na mesma
+    # transação que persiste o conteúdo.
+    automatic_run_id = None
+    if publicar_imediatamente:
+        with _sessao_curta() as db:
+            automatic_run_id = iniciar_execucao(db, "artigo", artigo["slug"])
+
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
-    with _sessao_curta() as db:
-        artigo_id = publisher.salvar_artigo(db, artigo, imagem)
+    try:
+        with _sessao_curta() as db:
+            artigo_id = publisher.salvar_artigo(
+                db, artigo, imagem, automatic_run_id=automatic_run_id
+            )
+    except Exception as erro:
+        if automatic_run_id is not None:
+            try:
+                with _sessao_curta() as db:
+                    marcar_falha_sem_conteudo(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
+        raise
     registrar_evento_imagem(
         "capa_vinculada_artigo",
         artigo["slug"],
@@ -204,8 +235,15 @@ def gerar_e_processar_artigo(
 
     # 5. Publica no GitHub se solicitado — outra sessão CURTA
     if publicar_imediatamente:
-        with _sessao_curta() as db:
-            resultado_publicacao = publisher.publicar(db, artigo_id)
+        try:
+            with _sessao_curta() as db:
+                resultado_publicacao = publisher.publicar(db, artigo_id)
+            with _sessao_curta() as db:
+                marcar_publicada(db, automatic_run_id)
+        except Exception as erro:
+            with _sessao_curta() as db:
+                marcar_pendente(db, automatic_run_id, erro)
+            raise
         resultado["status"] = resultado_publicacao["status"]
         resultado["github_url"] = resultado_publicacao["github_url"]
         resultado["blog_url"] = resultado_publicacao["blog_url"]

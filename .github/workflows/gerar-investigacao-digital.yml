@@ -22,6 +22,7 @@ on:
       - ".github/workflows/gerar-investigacao-digital.yml"
       - "agents/seo.py"
       - "agents/publisher.py"
+      - "repositories/artigo_repository.py"
 
 permissions:
   contents: read
@@ -176,10 +177,77 @@ jobs:
                           'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
                         )
                   """)).scalar_one()
-                  print(f"Subcategorias: {categorias}/5; colunas: {colunas}/4.")
-                  if categorias != 5 or colunas != 4:
+                  tags_schema = connection.execute(text("""
+                      SELECT
+                        to_regclass('public.tags') IS NOT NULL
+                        AND to_regclass('public.artigo_tags') IS NOT NULL
+                  """)).scalar_one()
+                  journal = connection.execute(text(
+                      "SELECT to_regclass('public.automatic_publication_runs') IS NOT NULL"
+                  )).scalar_one()
+                  print(
+                      f"Subcategorias: {categorias}/5; colunas: {colunas}/4; "
+                      f"tags: {'OK' if tags_schema else 'ausentes'}; "
+                      f"journal automático: {'OK' if journal else 'ausente'}."
+                  )
+                  if categorias != 5 or colunas != 4 or not tags_schema or not journal:
                       raise SystemExit(
                           "Schema incompleto. Nenhuma chamada de IA ou publicação foi iniciada."
+                      )
+
+                  # Verifica os privilégios efetivamente usados na transação
+                  # de artigo + tags + vínculo do journal antes de chamar a IA.
+                  permissoes = [
+                      ("public.artigos", "SELECT"),
+                      ("public.artigos", "INSERT"),
+                      ("public.artigos", "UPDATE"),
+                      ("public.tags", "SELECT"),
+                      ("public.tags", "INSERT"),
+                      ("public.tags", "UPDATE"),
+                      ("public.artigo_tags", "SELECT"),
+                      ("public.artigo_tags", "INSERT"),
+                      ("public.artigo_tags", "DELETE"),
+                      ("public.automatic_publication_runs", "SELECT"),
+                      ("public.automatic_publication_runs", "INSERT"),
+                      ("public.automatic_publication_runs", "UPDATE"),
+                      ("public.categorias", "SELECT"),
+                      ("public.autores", "SELECT"),
+                  ]
+                  negadas = []
+                  for tabela, permissao in permissoes:
+                      ok = connection.execute(
+                          text(
+                              "SELECT has_table_privilege("
+                              "current_user, :tabela, :permissao)"
+                          ),
+                          {"tabela": tabela, "permissao": permissao},
+                      ).scalar_one()
+                      if not ok:
+                          negadas.append(f"{permissao} em {tabela}")
+
+                  sequence_ok = connection.execute(text("""
+                      SELECT
+                        has_sequence_privilege(
+                          current_user,
+                          'public.automatic_publication_runs_id_seq',
+                          'USAGE'
+                        )
+                        OR has_sequence_privilege(
+                          current_user,
+                          'public.automatic_publication_runs_id_seq',
+                          'UPDATE'
+                        )
+                  """)).scalar_one()
+                  if not sequence_ok:
+                      negadas.append(
+                          "USAGE ou UPDATE em public.automatic_publication_runs_id_seq"
+                      )
+
+                  if negadas:
+                      raise SystemExit(
+                          "Permissões insuficientes no Neon. "
+                          "Nenhuma chamada de IA ou publicação foi iniciada: "
+                          + ", ".join(negadas)
                       )
           finally:
               engine.dispose()

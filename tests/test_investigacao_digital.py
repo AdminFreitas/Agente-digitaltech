@@ -9,6 +9,7 @@ from pipeline.gerar_investigacoes import (
     normalizar_evidencias,
     validar_corroboracao,
     selecionar_subcategoria_rotativa,
+    validar_metadados_seo,
 )
 
 
@@ -144,6 +145,107 @@ class ArtigoPublicationImageGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sem capa válida"):
             repo.atualizar(123, {"imagem_url": None})
         db.commit.assert_not_called()
+
+
+class SEOAutomaticPublicationGateTests(unittest.TestCase):
+    def _metadados_validos(self):
+        return {
+            "slug": "investigacao-digital-exemplo",
+            "titulo_seo": "Investigação digital: análise técnica de um caso",
+            "meta_description": "Análise técnica de um caso digital, com contexto, evidências verificáveis e explicação dos impactos para a segurança e a privacidade.",
+            "keyword_principal": "investigação digital",
+            "keywords_secundarias": ["análise forense", "segurança digital"],
+            "tags": ["Investigação digital", "Análise forense", "Segurança digital"],
+            "og_titulo": "Investigação digital: análise técnica",
+            "og_description": "Contexto, evidências verificáveis e impactos de um caso de investigação digital.",
+            "imagem_alt": "Representação visual de análise forense de dados digitais",
+            "intencao_busca": "informacional",
+        }
+
+    def test_aprova_metadados_seo_completos(self):
+        self.assertEqual(validar_metadados_seo(self._metadados_validos()), [])
+
+    def test_reprova_metadados_seo_incompletos(self):
+        artigo = self._metadados_validos()
+        artigo["tags"] = ["Tecnologia"]
+        artigo["keywords_secundarias"] = []
+        artigo["imagem_alt"] = "Imagem relacionada a: investigação digital"
+        problemas = validar_metadados_seo(artigo)
+        self.assertIn("tags_fora_do_intervalo_3_6", problemas)
+        self.assertIn("keywords_secundarias_ausentes", problemas)
+        self.assertIn("imagem_alt_generico_ou_invalido", problemas)
+
+
+class InvestigacaoTagsAtomicityTests(unittest.TestCase):
+    def _argumentos(self):
+        return {
+            "slug": "investigacao-automatica",
+            "titulo": "Investigação automática",
+            "categoria_id": 2,
+            "resumo": "Resumo da investigação",
+            "conteudo_markdown": "Conteúdo validado",
+            "subtitulo": None,
+            "fontes": [{"url": "https://fonte-primaria.test"}],
+            "evidencias": [{"url": "https://fonte-primaria.test", "hash": "abc"}],
+            "editoria_destaque": False,
+            "imagem_url": "https://cdn.exemplo.test/capa.jpg",
+            "imagem_alt": "Capa de investigação digital",
+            "automatic_run_id": 45,
+            "tags": ["Análise Forense", "Segurança Digital", "análise forense"],
+        }
+
+    def test_artigo_tags_e_journal_compartilham_uma_transacao(self):
+        db = MagicMock()
+        insert_artigo = MagicMock()
+        insert_artigo.fetchone.return_value = type(
+            "Row", (), {"id": 124, "status": "rascunho"}
+        )()
+        tag_insert_1 = MagicMock()
+        tag_insert_1.scalar_one.return_value = 42
+        tag_insert_2 = MagicMock()
+        tag_insert_2.scalar_one.return_value = 43
+        journal_link = MagicMock()
+        journal_link.rowcount = 1
+        db.execute.side_effect = [
+            insert_artigo,       # artigo
+            MagicMock(),         # DELETE artigo_tags
+            tag_insert_1,        # INSERT primeira tag
+            MagicMock(),         # vínculo primeira tag
+            tag_insert_2,        # INSERT segunda tag
+            MagicMock(),         # vínculo segunda tag
+            journal_link,        # vínculo do journal
+        ]
+
+        resultado = ArtigoRepository(db).salvar_investigacao(**self._argumentos())
+
+        self.assertEqual(resultado, {"id": 124, "status": "rascunho"})
+        self.assertEqual(db.execute.call_count, 7)
+        self.assertIn("DELETE FROM artigo_tags", str(db.execute.call_args_list[1].args[0]))
+        self.assertIn("INSERT INTO tags", str(db.execute.call_args_list[2].args[0]))
+        self.assertIn("INSERT INTO artigo_tags", str(db.execute.call_args_list[3].args[0]))
+        self.assertIn("INSERT INTO tags", str(db.execute.call_args_list[4].args[0]))
+        self.assertIn("INSERT INTO artigo_tags", str(db.execute.call_args_list[5].args[0]))
+        self.assertIn("automatic_publication_runs", str(db.execute.call_args_list[6].args[0]))
+        db.commit.assert_called_once()
+        db.rollback.assert_not_called()
+
+    def test_falha_ao_gravar_tag_reverte_artigo_e_nao_commita(self):
+        db = MagicMock()
+        insert_artigo = MagicMock()
+        insert_artigo.fetchone.return_value = type(
+            "Row", (), {"id": 125, "status": "rascunho"}
+        )()
+        db.execute.side_effect = [
+            insert_artigo,
+            MagicMock(),
+            RuntimeError("falha simulada na tabela tags"),
+        ]
+
+        with self.assertRaisesRegex(RuntimeError, "falha simulada"):
+            ArtigoRepository(db).salvar_investigacao(**self._argumentos())
+
+        db.commit.assert_not_called()
+        db.rollback.assert_called_once()
 
 
 if __name__ == "__main__":

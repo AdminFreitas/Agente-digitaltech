@@ -151,8 +151,10 @@ class ArtigoRepository:
         imagem_query: str | None = None,
         meta_title: str | None = None,
         meta_description: str | None = None,
+        automatic_run_id: int | None = None,
+        tags: list[str] | None = None,
     ) -> dict:
-        """Upsert idempotente por slug; preserva o estado publicado de registros já publicados."""
+        """Insere uma investigação nova; colisões de slug são rejeitadas sem sobrescrever conteúdo."""
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(slug or "")):
             raise ValueError("slug_investigacao_invalido")
         obrigatorios = {
@@ -169,72 +171,115 @@ class ArtigoRepository:
         if not all(isinstance(item, dict) for item in fontes + evidencias):
             raise ValueError("estrutura_fontes_ou_evidencias_invalida")
 
-        resultado = self.db.execute(
-            text("""
-                INSERT INTO artigos (
-                    titulo, slug, resumo, conteudo_md, conteudo_html,
-                    categoria_id, autor_id, status, tempo_leitura,
-                    imagem_url, imagem_autor, imagem_link,
-                    imagem_fonte, imagem_query, imagem_alt,
-                    meta_title, meta_description, subtitulo,
-                    fontes, evidencias, editoria_destaque, data_publicacao
-                ) VALUES (
-                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
-                    :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
-                    :imagem_url, :imagem_autor, :imagem_link,
-                    :imagem_fonte, :imagem_query, :imagem_alt,
-                    :meta_title, :meta_description, :subtitulo,
-                    CAST(:fontes AS jsonb), CAST(:evidencias AS jsonb),
-                    :editoria_destaque, NOW()
-                )
-                ON CONFLICT (slug) DO UPDATE SET
-                    titulo = EXCLUDED.titulo,
-                    resumo = EXCLUDED.resumo,
-                    conteudo_md = EXCLUDED.conteudo_md,
-                    conteudo_html = EXCLUDED.conteudo_html,
-                    categoria_id = EXCLUDED.categoria_id,
-                    tempo_leitura = EXCLUDED.tempo_leitura,
-                    imagem_url = EXCLUDED.imagem_url,
-                    imagem_autor = EXCLUDED.imagem_autor,
-                    imagem_link = EXCLUDED.imagem_link,
-                    imagem_fonte = EXCLUDED.imagem_fonte,
-                    imagem_query = EXCLUDED.imagem_query,
-                    imagem_alt = EXCLUDED.imagem_alt,
-                    meta_title = EXCLUDED.meta_title,
-                    meta_description = EXCLUDED.meta_description,
-                    subtitulo = EXCLUDED.subtitulo,
-                    fontes = EXCLUDED.fontes,
-                    evidencias = EXCLUDED.evidencias,
-                    editoria_destaque = EXCLUDED.editoria_destaque,
-                    status = CASE WHEN artigos.status = 'publicado' THEN 'publicado' ELSE 'rascunho' END,
-                    atualizado_em = NOW()
-                RETURNING id, status
-            """),
-            {
-                "titulo": titulo.strip(),
-                "slug": slug,
-                "resumo": resumo.strip(),
-                "conteudo_md": conteudo_markdown,
-                "conteudo_html": _renderizar_markdown(conteudo_markdown),
-                "categoria_id": categoria_id,
-                "autor_id": AUTOR_ID_AGENTE,
-                "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
-                "imagem_url": imagem_url,
-                "imagem_autor": imagem_autor,
-                "imagem_link": imagem_link,
-                "imagem_fonte": imagem_fonte,
-                "imagem_query": imagem_query,
-                "imagem_alt": imagem_alt,
-                "meta_title": meta_title,
-                "meta_description": meta_description,
-                "subtitulo": subtitulo,
-                "fontes": json.dumps(fontes, ensure_ascii=False),
-                "evidencias": json.dumps(evidencias, ensure_ascii=False),
-                "editoria_destaque": bool(editoria_destaque),
-            },
-        )
-        self.db.commit()
+        try:
+            resultado = self.db.execute(
+                text("""
+                    INSERT INTO artigos (
+                        titulo, slug, resumo, conteudo_md, conteudo_html,
+                        categoria_id, autor_id, status, tempo_leitura,
+                        imagem_url, imagem_autor, imagem_link,
+                        imagem_fonte, imagem_query, imagem_alt,
+                        meta_title, meta_description, subtitulo,
+                        fontes, evidencias, editoria_destaque, data_publicacao
+                    ) VALUES (
+                        :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                        :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
+                        :imagem_url, :imagem_autor, :imagem_link,
+                        :imagem_fonte, :imagem_query, :imagem_alt,
+                        :meta_title, :meta_description, :subtitulo,
+                        CAST(:fontes AS jsonb), CAST(:evidencias AS jsonb),
+                        :editoria_destaque, NOW()
+                    )
+                    RETURNING id, status
+                """),
+                {
+                    "titulo": titulo.strip(),
+                    "slug": slug,
+                    "resumo": resumo.strip(),
+                    "conteudo_md": conteudo_markdown,
+                    "conteudo_html": _renderizar_markdown(conteudo_markdown),
+                    "categoria_id": categoria_id,
+                    "autor_id": AUTOR_ID_AGENTE,
+                    "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
+                    "imagem_url": imagem_url,
+                    "imagem_autor": imagem_autor,
+                    "imagem_link": imagem_link,
+                    "imagem_fonte": imagem_fonte,
+                    "imagem_query": imagem_query,
+                    "imagem_alt": imagem_alt,
+                    "meta_title": meta_title,
+                    "meta_description": meta_description,
+                    "subtitulo": subtitulo,
+                    "fontes": json.dumps(fontes, ensure_ascii=False),
+                    "evidencias": json.dumps(evidencias, ensure_ascii=False),
+                    "editoria_destaque": bool(editoria_destaque),
+                },
+            )
+        except Exception:
+            self.db.rollback()
+            raise
+
         row = resultado.fetchone()
+        try:
+            # Quando tags são fornecidas, artigo, relacionamento e journal compartilham a transação.
+            if tags is not None:
+                nomes_tags = []
+                vistos_tags = set()
+                for valor in tags:
+                    nome = str(valor or "").strip()[:80]
+                    chave = nome.casefold()
+                    if nome and chave not in vistos_tags:
+                        vistos_tags.add(chave)
+                        nomes_tags.append(nome)
+
+                self.db.execute(
+                    text("DELETE FROM artigo_tags WHERE artigo_id=:id"),
+                    {"id": row.id},
+                )
+                for nome in nomes_tags:
+                    slug_tag = unicodedata.normalize("NFKD", nome.lower())
+                    slug_tag = "".join(
+                        caractere for caractere in slug_tag
+                        if not unicodedata.combining(caractere)
+                    )
+                    slug_tag = re.sub(r"[^a-z0-9]+", "-", slug_tag).strip("-")
+                    if not slug_tag:
+                        continue
+                    tag_id = self.db.execute(
+                        text("""
+                            INSERT INTO tags (nome, slug)
+                            VALUES (:nome, :slug)
+                            ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome
+                            RETURNING id
+                        """),
+                        {"nome": nome, "slug": slug_tag},
+                    ).scalar_one()
+                    self.db.execute(
+                        text("""
+                            INSERT INTO artigo_tags (artigo_id, tag_id)
+                            VALUES (:artigo_id, :tag_id)
+                            ON CONFLICT DO NOTHING
+                        """),
+                        {"artigo_id": row.id, "tag_id": tag_id},
+                    )
+
+            if automatic_run_id is not None:
+                vinculo = self.db.execute(
+                    text("""UPDATE automatic_publication_runs
+                    SET content_id=:content_id, status='processing',
+                        attempts=GREATEST(attempts, 1),
+                        lease_until=NOW() + INTERVAL '60 minutes',
+                        updated_at=NOW()
+                    WHERE id=:run_id AND content_type='investigacao'
+                      AND status='pending' AND content_id IS NULL"""),
+                    {"content_id": row.id, "run_id": automatic_run_id},
+                )
+                if vinculo.rowcount != 1:
+                    raise RuntimeError("journal_investigacao_nao_vinculado; persistência cancelada.")
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return {"id": row.id, "status": row.status}
 
     def buscar_categoria_nome(self, categoria_id: int) -> str | None:
@@ -263,6 +308,7 @@ class ArtigoRepository:
         imagem_fonte: str | None = None,
         imagem_query: str | None = None,
         imagem_alt: str | None = None,
+        automatic_run_id: int | None = None,
     ) -> int:
         """Salva um novo artigo. Retorna o ID gerado."""
         if status == "publicado":
@@ -309,8 +355,22 @@ class ArtigoRepository:
                 "meta_description": meta_description,
             },
         )
+        artigo_id = resultado.fetchone()[0]
+        if automatic_run_id is not None:
+            vinculo = self.db.execute(
+                text("""UPDATE automatic_publication_runs
+                    SET content_id=:content_id, status='processing',
+                        attempts=GREATEST(attempts, 1),
+                        lease_until=NOW() + INTERVAL '60 minutes',
+                        updated_at=NOW()
+                    WHERE id=:run_id AND content_type='artigo'
+                      AND status='pending' AND content_id IS NULL"""),
+                {"content_id": artigo_id, "run_id": automatic_run_id},
+            )
+            if vinculo.rowcount != 1:
+                raise RuntimeError("journal_artigo_nao_vinculado; persistência cancelada.")
         self.db.commit()
-        return resultado.fetchone()[0]
+        return artigo_id
 
     def atualizar(self, artigo_id: int, dados: dict) -> None:
         """Atualiza campos de um artigo existente.

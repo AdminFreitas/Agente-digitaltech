@@ -26,6 +26,10 @@ from repositories.artigo_repository import ArtigoRepository
 from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
+from services.automatic_publication import (
+    iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
+    recuperar_publicacoes_pendentes,
+)
 
 
 SUBCATEGORIAS = {
@@ -91,6 +95,45 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
     return fontes, registros
 
 
+def validar_metadados_seo(artigo: dict) -> list[str]:
+    """Bloqueia a persistência/publicação quando metadados SEO essenciais estão incompletos."""
+    problemas = []
+    slug = str(artigo.get("slug") or "").strip()
+    titulo = str(artigo.get("titulo_seo") or "").strip()
+    descricao = str(artigo.get("meta_description") or "").strip()
+    keyword = str(artigo.get("keyword_principal") or "").strip()
+    secundarias = artigo.get("keywords_secundarias")
+    tags = artigo.get("tags")
+    og_titulo = str(artigo.get("og_titulo") or "").strip()
+    og_descricao = str(artigo.get("og_description") or "").strip()
+    alt = str(artigo.get("imagem_alt") or "").strip()
+    intencao = str(artigo.get("intencao_busca") or "").strip().lower()
+
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+        problemas.append("slug_seo_ausente_ou_invalido")
+    if not 30 <= len(titulo) <= 65:
+        problemas.append("titulo_seo_fora_do_intervalo_30_65")
+    if not 80 <= len(descricao) <= 165:
+        problemas.append("meta_description_fora_do_intervalo_80_165")
+    if not keyword:
+        problemas.append("keyword_principal_ausente")
+    if not isinstance(secundarias, list) or not any(str(item).strip() for item in secundarias):
+        problemas.append("keywords_secundarias_ausentes")
+    if not isinstance(tags, list) or not 3 <= len(tags) <= 6:
+        problemas.append("tags_fora_do_intervalo_3_6")
+    elif len({str(tag).strip().casefold() for tag in tags if str(tag).strip()}) != len(tags):
+        problemas.append("tags_duplicadas_ou_vazias")
+    if not og_titulo or len(og_titulo) > 90:
+        problemas.append("og_titulo_ausente_ou_longo")
+    if not og_descricao or len(og_descricao) > 200:
+        problemas.append("og_description_ausente_ou_longa")
+    if not 10 <= len(alt) <= 150 or alt.casefold().startswith("imagem relacionada a:"):
+        problemas.append("imagem_alt_generico_ou_invalido")
+    if intencao not in {"informacional", "navegacional", "transacional", "investigacional", "noticiosa"}:
+        problemas.append("intencao_busca_invalida")
+    return problemas
+
+
 def validar_corroboracao(fontes: list[dict]) -> dict:
     """Exige fontes independentes e combinação de fonte primária + secundária."""
     dominios = {_dominio_registravel(item.get("url", "")) for item in fontes if item.get("url")}
@@ -136,6 +179,13 @@ def gerar_e_processar_investigacao(
     """Pesquisa, valida, persiste e opcionalmente publica uma investigação."""
     if not isinstance(tema, str) or len(tema.strip()) < 20:
         raise ValueError("tema_investigativo_insuficiente")
+    if publicar_imediatamente:
+        recuperacao = recuperar_publicacoes_pendentes("investigacao")
+        if recuperacao["falhas"]:
+            raise RuntimeError(
+                "publicacoes_automaticas_pendentes: "
+                + str(recuperacao["falhas"][:3])
+            )
     slug_categoria = subcategoria_slug or inferir_subcategoria(tema)
     if slug_categoria not in SUBCATEGORIAS:
         raise ValueError("subcategoria_investigativa_ausente_ou_ambigua")
@@ -197,7 +247,22 @@ def gerar_e_processar_investigacao(
             registrar_evento_imagem("capa_investigacao_duplicada", artigo["slug"], "erro", {"imagem_url": imagem["imagem_url"]})
             raise RuntimeError("capa_investigativa_duplicada")
 
-    artigo = seo.otimizar_seo(artigo, imagem=imagem)
+    # Uma única retentativa controlada; SEO incompleto bloqueia persistência e publicação.
+    problemas_seo = []
+    for tentativa_seo in range(2):
+        artigo = seo.otimizar_seo(artigo, imagem=imagem)
+        problemas_seo = validar_metadados_seo(artigo)
+        if not problemas_seo:
+            break
+        print(
+            f"[SEO] Tentativa {tentativa_seo + 1}/2 reprovada: "
+            + ", ".join(problemas_seo),
+            flush=True,
+        )
+    if problemas_seo:
+        raise RuntimeError(
+            "metadados_seo_investigativa_reprovados:" + ",".join(problemas_seo)
+        )
     verificacao_final = revisor.verificar_artigo(artigo)
     if verificacao_final.get("estado") != "ok" or not verificacao_final.get("aprovada", False):
         raise RuntimeError(
@@ -213,31 +278,55 @@ def gerar_e_processar_investigacao(
     ):
         validar_texto_pt_br(artigo.get(campo, ""), campo=rotulo)
 
-    with _sessao_curta() as db:
-        resultado = ArtigoRepository(db).salvar_investigacao(
-            slug=artigo["slug"],
-            titulo=artigo["titulo"],
-            categoria_id=categoria["id"],
-            resumo=artigo["excerpt"],
-            conteudo_markdown=artigo["conteudo_markdown"],
-            subtitulo=artigo.get("subtitulo"),
-            fontes=fontes,
-            evidencias=evidencias,
-            editoria_destaque=bool(artigo.get("editoria_destaque", False)),
-            imagem_url=imagem["imagem_url"],
-            imagem_alt=imagem["imagem_alt"],
-            imagem_autor=imagem.get("imagem_autor"),
-            imagem_link=imagem.get("imagem_link"),
-            imagem_fonte=imagem.get("imagem_fonte"),
-            imagem_query=imagem.get("imagem_query"),
-            meta_title=artigo.get("titulo_seo"),
-            meta_description=artigo.get("meta_description") or artigo.get("excerpt"),
-        )
-
-    if publicar_imediatamente and resultado["status"] != "publicado":
+    automatic_run_id = None
+    if publicar_imediatamente:
         with _sessao_curta() as db:
-            publicacao = publisher.publicar(db, resultado["id"])
-        resultado.update(publicacao)
+            automatic_run_id = iniciar_execucao(db, "investigacao", artigo["slug"])
+
+    try:
+        with _sessao_curta() as db:
+            resultado = ArtigoRepository(db).salvar_investigacao(
+                slug=artigo["slug"],
+                titulo=artigo["titulo"],
+                categoria_id=categoria["id"],
+                resumo=artigo["excerpt"],
+                conteudo_markdown=artigo["conteudo_markdown"],
+                subtitulo=artigo.get("subtitulo"),
+                fontes=fontes,
+                evidencias=evidencias,
+                editoria_destaque=bool(artigo.get("editoria_destaque", False)),
+                imagem_url=imagem["imagem_url"],
+                imagem_alt=imagem["imagem_alt"],
+                imagem_autor=imagem.get("imagem_autor"),
+                imagem_link=imagem.get("imagem_link"),
+                imagem_fonte=imagem.get("imagem_fonte"),
+                imagem_query=imagem.get("imagem_query"),
+                meta_title=artigo.get("titulo_seo"),
+                meta_description=artigo.get("meta_description") or artigo.get("excerpt"),
+                automatic_run_id=automatic_run_id,
+                tags=artigo.get("tags") or [],
+            )
+    except Exception as erro:
+        if automatic_run_id is not None:
+            try:
+                with _sessao_curta() as db:
+                    marcar_falha_sem_conteudo(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
+        raise
+
+    if publicar_imediatamente:
+        try:
+            if resultado["status"] != "publicado":
+                with _sessao_curta() as db:
+                    publicacao = publisher.publicar(db, resultado["id"])
+                resultado.update(publicacao)
+            with _sessao_curta() as db:
+                marcar_publicada(db, automatic_run_id)
+        except Exception as erro:
+            with _sessao_curta() as db:
+                marcar_pendente(db, automatic_run_id, erro)
+            raise
 
     return {
         "id": resultado["id"],
