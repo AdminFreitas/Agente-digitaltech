@@ -75,11 +75,18 @@ def publicar_artigo_meta(artigo_id: int, rede: str) -> dict:
         if publicacao_id is not None:
             repo.marcar_erro(publicacao_id, str(erro))
         if erro.status_code in (401, 403):
-            db.execute(__import__("sqlalchemy").text("""
+            from sqlalchemy import text
+            motivo = f"Meta HTTP {erro.status_code}: credencial/permissão"
+            rede_id = db.execute(text("""
                 UPDATE social_redes SET ativa=FALSE, motivo_pausa=:motivo,
-                    pausada_em=NOW() WHERE codigo=:rede
-            """), {"motivo": f"Meta HTTP {erro.status_code}: credencial/permissão",
-                  "rede": rede})
+                    pausada_em=NOW() WHERE codigo=:rede RETURNING id
+            """), {"motivo": motivo, "rede": rede}).scalar()
+            if rede_id:
+                db.execute(text("""
+                    INSERT INTO social_auditoria (rede_id, evento, detalhe)
+                    VALUES (:rede_id, 'rede_pausada_por_auth', CAST(:detalhe AS JSONB))
+                """), {"rede_id": rede_id,
+                      "detalhe": __import__("json").dumps({"http_status": erro.status_code})})
             db.commit()
         raise
     except Exception as erro:
