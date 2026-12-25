@@ -59,6 +59,7 @@ def test_iniciar_execucao_reaproveita_falha_sem_conteudo():
     assert "status = 'pending'" in sql
     assert "automatic_publication_runs.status = 'failed'" in sql
     assert "automatic_publication_runs.content_id IS NULL" in sql
+    assert "created_at = NOW()" in sql
     db.commit.assert_called_once()
 
 
