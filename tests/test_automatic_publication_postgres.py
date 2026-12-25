@@ -193,7 +193,7 @@ def test_vinculo_journal_reserva_execucao_antes_da_publicacao(postgres_schema):
 
 
 
-def test_migration_008_aplica_indice_global_e_permissao_da_sequencia():
+def test_migration_008_aplica_unicidade_parcial_e_permissao_da_sequencia():
     engine = create_engine(DATABASE_URL, pool_pre_ping=True)
     migration_sql = (
         Path(__file__).resolve().parents[1]
@@ -237,6 +237,11 @@ def test_migration_008_aplica_indice_global_e_permissao_da_sequencia():
                         INSERT INTO public.automatic_publication_runs (content_type, slug)
                         VALUES ('investigacao', 'slug-global-unico')
                     """))
+            # Notícias usam outra tabela e podem compartilhar slug com artigos.
+            connection.execute(text("""
+                INSERT INTO public.automatic_publication_runs (content_type, slug)
+                VALUES ('noticia', 'slug-global-unico')
+            """))
     finally:
         with engine.begin() as cleanup:
             cleanup.execute(text(
