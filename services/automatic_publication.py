@@ -13,7 +13,7 @@ from config.database import SessionLocal
 
 
 TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
-LEASE_MINUTOS = 20
+LEASE_MINUTOS = 60  # Maior que o timeout máximo de 45 min dos workflows.
 
 
 def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
@@ -39,7 +39,11 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
             INSERT INTO automatic_publication_runs
                 (content_type, slug, status, attempts, created_at, updated_at)
             VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
-            ON CONFLICT (content_type, slug) DO NOTHING
+            ON CONFLICT (content_type, slug) DO UPDATE
+            SET status = 'pending', attempts = 0, last_error = NULL,
+                lease_until = NULL, updated_at = NOW()
+            WHERE automatic_publication_runs.status = 'failed'
+              AND automatic_publication_runs.content_id IS NULL
             RETURNING id
         """),
         {"tipo": content_type, "slug": slug.strip()},
@@ -86,6 +90,21 @@ def marcar_pendente(db, run_id: int, erro: object) -> None:
             SET status = CASE WHEN attempts >= 5 THEN 'failed' ELSE 'pending' END,
                 last_error = :erro, lease_until = NULL, updated_at = NOW()
             WHERE id = :id AND status <> 'published'
+        """),
+        {"id": run_id, "erro": detalhe},
+    )
+    db.commit()
+
+
+def marcar_falha_sem_conteudo(db, run_id: int, erro: object) -> None:
+    """Libera com segurança uma execução cujo conteúdo não chegou a ser persistido."""
+    detalhe = _sanitizar_erro(erro)
+    db.execute(
+        text("""
+            UPDATE automatic_publication_runs
+            SET status = 'failed', last_error = :erro,
+                lease_until = NULL, updated_at = NOW()
+            WHERE id = :id AND content_id IS NULL AND status <> 'published'
         """),
         {"id": run_id, "erro": detalhe},
     )
