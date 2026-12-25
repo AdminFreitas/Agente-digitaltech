@@ -3,9 +3,17 @@ name: Publicar no Instagram
 on:
   workflow_dispatch:
     inputs:
-      article_id:
-        description: "ID de um artigo já publicado no site e no Neon"
+      acao:
+        description: "Validar token sem publicar ou publicar artigo"
         required: true
+        type: choice
+        options:
+          - validar
+          - publicar
+        default: validar
+      article_id:
+        description: "ID do artigo publicado (obrigatório somente para publicar)"
+        required: false
         type: string
 
 permissions:
@@ -52,5 +60,13 @@ jobs:
               sys.exit(1)
           print("Secrets presentes. Valores não serão exibidos.")
           PY
+      - name: Validar token e conta profissional sem publicar
+        if: ${{ inputs.acao == 'validar' }}
+        run: python -m social.meta_preflight instagram
       - name: Publicar artigo selecionado
-        run: python -m social.instagram.run_manual --article-id "${{ inputs.article_id }}"
+        if: ${{ inputs.acao == 'publicar' }}
+        env:
+          ARTICLE_ID: ${{ inputs.article_id }}
+        run: |
+          test -n "$ARTICLE_ID" || { echo "::error::Informe article_id para publicar."; exit 1; }
+          python -m social.instagram.run_manual --article-id "$ARTICLE_ID"
