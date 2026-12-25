@@ -109,7 +109,7 @@ def gerar_e_processar_noticia(
     # Quando o CRM informa uma pauta, não ignorar silenciosamente o tema:
     # restringir os candidatos aos itens cujo título, resumo ou URL o mencionem.
     if tema and tema.strip():
-        termos = [t.casefold() for t in re.findall(r"[\\w-]{3,}", tema) if t.casefold() not in {"sobre", "para", "com", "uma", "dos", "das"}]
+        termos = [t.casefold() for t in re.findall(r"[\w-]{3,}", tema) if t.casefold() not in {"sobre", "para", "com", "uma", "dos", "das"}]
         consulta_url = tema.strip().casefold()
         filtrados = []
         for candidato in candidatos_brutos:
