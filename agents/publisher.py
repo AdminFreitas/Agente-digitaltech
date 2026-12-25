@@ -283,6 +283,23 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
     if artigo.get("fonte_original"):
         linhas.append(f'sourceUrl: "{_escapar_yaml(artigo["fonte_original"])}"')
 
+    # Metadados SEO/GEO adicionais consumidos pelo front matter do blog.
+    if artigo.get("keyword_principal"):
+        linhas.append(f'primaryKeyword: "{_escapar_yaml(artigo["keyword_principal"])}"')
+    linha_keywords = _campo_yaml_lista("secondaryKeywords", artigo.get("keywords_secundarias"))
+    if linha_keywords:
+        linhas.append(linha_keywords)
+    if artigo.get("og_description"):
+        linhas.append(f'ogDescription: "{_escapar_yaml(artigo["og_description"])}"')
+    if artigo.get("intencao_busca"):
+        linhas.append(f'searchIntent: "{_escapar_yaml(artigo["intencao_busca"])}"')
+    linha_entidades = _campo_yaml_lista("entities", artigo.get("entidades"))
+    if linha_entidades:
+        linhas.append(linha_entidades)
+    linha_perguntas = _campo_yaml_lista("questionsAnswered", artigo.get("perguntas_respondidas"))
+    if linha_perguntas:
+        linhas.append(linha_perguntas)
+
     # Metadados de imagem
     if imagem:
         if imagem.get("imagem_url"):
