@@ -147,6 +147,34 @@ class RadarDistributionTests(unittest.TestCase):
         select_params = next(params for query, params in db.calls if "SELECT ru.id" in query)
         self.assertEqual(select_params["radar_update_id"], 7)
 
+    def test_canais_meta_sem_credenciais_sao_ignorados_sem_reserva(self):
+        db = FakeDB()
+        publishers = {
+            "linkedin": Mock(return_value={"external_id": "li", "external_url": "https://social.test/li"}),
+            "instagram": Mock(),
+            "facebook": Mock(),
+        }
+        from unittest.mock import patch
+
+        with patch("social.radar_distribution._configuracao_plataforma", side_effect=lambda platform: (
+            {"ok": True, "erros": []} if platform == "linkedin"
+            else {"ok": False, "erros": [platform + "_ACCESS_TOKEN ausente"]}
+        )):
+            # Publishers injetados são ignorados na validação real; para testar
+            # a configuração de produção, removemos a injeção e substituímos
+            # os pontos de entrada usados pelo módulo.
+            with patch("social.radar_distribution.publicar_linkedin", publishers["linkedin"]), \\
+                 patch("social.radar_distribution.publicar_instagram", publishers["instagram"]), \\
+                 patch("social.radar_distribution.publicar_facebook", publishers["facebook"]):
+                result = distribuir_radar(db=db)
+
+        self.assertTrue(result["linkedin"][0]["ok"])
+        self.assertEqual(len(result["ignorados_sem_configuracao"]), 2)
+        self.assertEqual({item["plataforma"] for item in result["ignorados_sem_configuracao"]}, {"instagram", "facebook"})
+        self.assertEqual(len([1 for query, _ in db.calls if "INSERT INTO radar_social_publications" in query]), 1)
+        publishers["instagram"].assert_not_called()
+        publishers["facebook"].assert_not_called()
+
     def test_distribuicao_rejeita_plataforma_desconhecida(self):
         with self.assertRaises(ValueError):
             distribuir_radar(db=FakeDB(), platforms=("rede-inexistente",))
