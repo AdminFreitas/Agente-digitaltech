@@ -290,21 +290,8 @@ window.gerarNoticia = async function() {
 // ------------------------------------------------------------------
 window.publicarItem = async function(id) {
     try {
-        const item = await apiGet('/api/conteudos/' + encodeURIComponent(id));
-        const payload = {
-            tipo: item.tipo,
-            titulo: item.titulo,
-            slug: item.slug,
-            resumo: item.resumo,
-            conteudo: item.conteudo,
-            categoria: item.categoria,
-            tags: item.tags || [],
-            imagem_url: item.imagem_url || null,
-            meta_title: item.seo_title || null,
-            meta_description: item.seo_description || null
-        };
-        const resultado = await apiPost('/api/conteudos/' + encodeURIComponent(id) + '/publicar-manual', payload);
-        showToast('Publicação concluída: ' + (resultado.titulo_seo || resultado.titulo), 'success');
+        await apiPost('/api/conteudos/' + encodeURIComponent(id) + '/publicar');
+        showToast('Conteúdo autorizado para publicação. A API só confirma após GitHub e Neon.', 'success');
         await loadStateFromAPI();
         renderPage(state.currentPage);
     } catch (e) {
