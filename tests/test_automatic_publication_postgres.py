@@ -202,11 +202,10 @@ def test_migration_008_aplica_unicidade_parcial_e_permissao_da_sequencia():
     ).read_text(encoding="utf-8")
     try:
         with engine.begin() as connection:
-            role_exists = connection.execute(text(
-                "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw')"
-            )).scalar_one()
-            if not role_exists:
-                connection.exec_driver_sql("CREATE ROLE dt_agent_rw")
+            # O teste roda em um banco PostgreSQL descartável; recria a role
+            # para que privilégios preexistentes não mascarem grants ausentes.
+            connection.exec_driver_sql("DROP ROLE IF EXISTS dt_agent_rw")
+            connection.exec_driver_sql("CREATE ROLE dt_agent_rw")
             connection.exec_driver_sql(migration_sql)
 
             index_exists = connection.execute(text("""
@@ -227,8 +226,57 @@ def test_migration_008_aplica_unicidade_parcial_e_permissao_da_sequencia():
                     'USAGE'
                 )
             """)).scalar_one()
+            sequence_select = connection.execute(text("""
+                SELECT has_sequence_privilege(
+                    'dt_agent_rw',
+                    'public.automatic_publication_runs_id_seq',
+                    'SELECT'
+                )
+            """)).scalar_one()
+            table_privileges = connection.execute(text("""
+                SELECT
+                    has_table_privilege(
+                        'dt_agent_rw',
+                        'public.automatic_publication_runs',
+                        'SELECT'
+                    ),
+                    has_table_privilege(
+                        'dt_agent_rw',
+                        'public.automatic_publication_runs',
+                        'INSERT'
+                    ),
+                    has_table_privilege(
+                        'dt_agent_rw',
+                        'public.automatic_publication_runs',
+                        'UPDATE'
+                    )
+            """)).one()
             assert index_exists is True
             assert sequence_usage is True
+            assert sequence_select is True
+            assert tuple(table_privileges) == (True, True, True)
+
+            # Além de consultar os ACLs, executa as três operações como a role
+            # usada pelo agente; o INSERT também valida USAGE na sequência.
+            connection.exec_driver_sql("SET LOCAL ROLE dt_agent_rw")
+            test_id = connection.execute(text("""
+                INSERT INTO public.automatic_publication_runs (content_type, slug)
+                VALUES ('artigo', 'slug-permissoes-role')
+                RETURNING id
+            """)).scalar_one()
+            selected_slug = connection.execute(text("""
+                SELECT slug
+                FROM public.automatic_publication_runs
+                WHERE id = :id
+            """), {"id": test_id}).scalar_one()
+            assert selected_slug == "slug-permissoes-role"
+            updated_rows = connection.execute(text("""
+                UPDATE public.automatic_publication_runs
+                SET status = 'processing', attempts = 1
+                WHERE id = :id
+            """), {"id": test_id}).rowcount
+            assert updated_rows == 1
+            connection.exec_driver_sql("RESET ROLE")
 
             connection.execute(text("""
                 INSERT INTO public.automatic_publication_runs (content_type, slug)
