@@ -154,7 +154,7 @@ class ArtigoRepository:
         automatic_run_id: int | None = None,
         tags: list[str] | None = None,
     ) -> dict:
-        """Upsert idempotente por slug; preserva o estado publicado de registros já publicados."""
+        """Insere uma investigação nova; colisões de slug são rejeitadas sem sobrescrever conteúdo."""
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(slug or "")):
             raise ValueError("slug_investigacao_invalido")
         obrigatorios = {
@@ -171,8 +171,9 @@ class ArtigoRepository:
         if not all(isinstance(item, dict) for item in fontes + evidencias):
             raise ValueError("estrutura_fontes_ou_evidencias_invalida")
 
-        resultado = self.db.execute(
-            text("""
+        try:
+            resultado = self.db.execute(
+                text("""
                 INSERT INTO artigos (
                     titulo, slug, resumo, conteudo_md, conteudo_html,
                     categoria_id, autor_id, status, tempo_leitura,
@@ -189,27 +190,6 @@ class ArtigoRepository:
                     CAST(:fontes AS jsonb), CAST(:evidencias AS jsonb),
                     :editoria_destaque, NOW()
                 )
-                ON CONFLICT (slug) DO UPDATE SET
-                    titulo = EXCLUDED.titulo,
-                    resumo = EXCLUDED.resumo,
-                    conteudo_md = EXCLUDED.conteudo_md,
-                    conteudo_html = EXCLUDED.conteudo_html,
-                    categoria_id = EXCLUDED.categoria_id,
-                    tempo_leitura = EXCLUDED.tempo_leitura,
-                    imagem_url = EXCLUDED.imagem_url,
-                    imagem_autor = EXCLUDED.imagem_autor,
-                    imagem_link = EXCLUDED.imagem_link,
-                    imagem_fonte = EXCLUDED.imagem_fonte,
-                    imagem_query = EXCLUDED.imagem_query,
-                    imagem_alt = EXCLUDED.imagem_alt,
-                    meta_title = EXCLUDED.meta_title,
-                    meta_description = EXCLUDED.meta_description,
-                    subtitulo = EXCLUDED.subtitulo,
-                    fontes = EXCLUDED.fontes,
-                    evidencias = EXCLUDED.evidencias,
-                    editoria_destaque = EXCLUDED.editoria_destaque,
-                    status = CASE WHEN artigos.status = 'publicado' THEN 'publicado' ELSE 'rascunho' END,
-                    atualizado_em = NOW()
                 RETURNING id, status
             """),
             {
@@ -233,8 +213,12 @@ class ArtigoRepository:
                 "fontes": json.dumps(fontes, ensure_ascii=False),
                 "evidencias": json.dumps(evidencias, ensure_ascii=False),
                 "editoria_destaque": bool(editoria_destaque),
-            },
-        )
+                },
+            )
+        except Exception:
+            self.db.rollback()
+            raise
+
         row = resultado.fetchone()
         try:
             # Quando tags são fornecidas, artigo, relacionamento e journal compartilham a transação.
