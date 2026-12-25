@@ -2,14 +2,9 @@ name: Radar Tech DigitalTech
 
 on:
   # Execução extraordinária controlada: só roda em push para main cujo
-  # título de commit contenha [radar-production-publish].
-  push:
-    branches:
-      - main
   schedule:
-    # 05:13 e 14:17 BRT (08:13 e 17:17 UTC).
+    # 05:13 BRT (08:13 UTC): uma atualização diária.
     - cron: "13 8 * * *"
-    - cron: "17 17 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -36,7 +31,7 @@ env:
   OLLAMA_MODEL: "qwen2.5:3b"
   OLLAMA_MAX_OUTPUT_TOKENS: "1600"
   OLLAMA_TIMEOUT_SECONDS: "240"
-  # Duas execuções agendadas por dia; no máximo uma atualização em cada execução.
+  # Uma execução agendada por dia; no máximo uma atualização.
   RADAR_MAX_UPDATES_PER_RUN: "1"
   RADAR_TIMEZONE: "America/Sao_Paulo"
   LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
