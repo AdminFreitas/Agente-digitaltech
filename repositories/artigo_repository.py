@@ -473,6 +473,20 @@ class ArtigoRepository:
         ).fetchall()
         return [linha.titulo for linha in linhas]
 
+    def listar_catalogo_publicado_para_links(self, limite: int = 200) -> list[dict]:
+        """Retorna somente artigos publicados para descoberta de links internos."""
+        linhas = self.db.execute(
+            text("""
+                SELECT a.slug, a.titulo, a.resumo, c.nome AS categoria
+                FROM artigos a
+                LEFT JOIN categorias c ON c.id = a.categoria_id
+                WHERE a.status = 'publicado'
+                ORDER BY COALESCE(a.data_publicacao, a.criado_em) DESC
+                LIMIT :limite
+            """),
+            {'limite': max(1, min(int(limite), 500))},
+        ).fetchall()
+        return [{'slug': linha.slug, 'titulo': linha.titulo, 'resumo': linha.resumo, 'categoria': linha.categoria} for linha in linhas]
     def listar_todos(self, limite: int = 50):
         return self.db.execute(
             text("""
