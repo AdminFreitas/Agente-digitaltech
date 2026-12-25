@@ -1,0 +1,114 @@
+name: Reprocessar e publicar Radar Tech
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/reprocessar-rascunhos-radar.yml"
+      - "scripts/reprocessar_rascunhos_radar.py"
+      - "pipeline/gerar_radar.py"
+      - "services/source_extractor.py"
+      - "services/source_reliability.py"
+      - "radar/evidence.py"
+      - "radar/images.py"
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "IDs de radar_updates a reprocessar"
+        required: true
+        default: "2,4,5,6,8"
+        type: string
+      include_approved:
+        description: "Reprocessar também registros já aprovados"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    # Reprocessa automaticamente os registros ainda não publicados.
+    - cron: "47 8 * * *"
+    - cron: "47 17 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digitaltech-radar-draft-reprocessing
+  cancel-in-progress: true
+
+jobs:
+  reprocessar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
+    env:
+      PYTHONUNBUFFERED: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: "openai/gpt-oss-120b"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: "gemini-3.6-flash"
+      GEMINI_MAX_OUTPUT_TOKENS: "1600"
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENVERSE_CLIENT_ID: ${{ secrets.OPENVERSE_CLIENT_ID }}
+      OPENVERSE_CLIENT_SECRET: ${{ secrets.OPENVERSE_CLIENT_SECRET }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      OLLAMA_URL: "http://localhost:11434"
+      OLLAMA_MODEL: "qwen2.5:3b"
+      OLLAMA_MAX_OUTPUT_TOKENS: "1600"
+      OLLAMA_TIMEOUT_SECONDS: "240"
+      FALLBACK_ORDER: "groq,ollama,openrouter,gemini"
+      OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
+      OPENROUTER_FALLBACK_MODELS: "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
+      OPENROUTER_MAX_TOKENS: "1600"
+      RADAR_TIMEZONE: "America/Sao_Paulo"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Preparar fallback local gratuito Ollama
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for _ in {1..30}; do
+            if curl -fsS http://localhost:11434/api/tags >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --show-error --silent --max-time 900 \
+            http://localhost:11434/api/pull \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"qwen2.5:3b"}' \
+            -o "$RUNNER_TEMP/ollama-pull.json"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          linhas = Path(__import__("os").environ["RUNNER_TEMP"], "ollama-pull.json").read_text(encoding="utf-8").splitlines()
+          estados = [json.loads(linha) for linha in linhas if linha.strip()]
+          if not estados or estados[-1].get("status") != "success":
+              raise SystemExit("Ollama não confirmou o download do modelo qwen2.5:3b")
+          print("Fallback local pronto: qwen2.5:3b")
+          PY
+
+      - name: Reprocessar somente os IDs solicitados
+        env:
+          RADAR_DRAFT_IDS: ${{ inputs.ids || '2,4,5,6,8' }}
+          RADAR_REPROCESS_APPROVED: ${{ github.event_name == 'workflow_dispatch' && inputs.include_approved && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          python scripts/reprocessar_rascunhos_radar.py --ids "$RADAR_DRAFT_IDS"
