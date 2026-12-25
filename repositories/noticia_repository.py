@@ -186,6 +186,7 @@ class NoticiaRepository:
         provedor_llm: str | None = None,
         modelo_llm: str | None = None,
         tempo_geracao_ms: int | None = None,
+        automatic_run_id: int | None = None,
     ) -> int:
         """Salva uma nova notícia. Retorna o ID gerado.
 
@@ -296,6 +297,12 @@ class NoticiaRepository:
 
             if status == "publicado":
                 self.validar_imagem_para_publicacao(noticia_id)
+
+            if automatic_run_id is not None:
+                self.db.execute(
+                    text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='noticia'"),
+                    {"content_id": noticia_id, "run_id": automatic_run_id},
+                )
 
             self.db.commit()
             return noticia_id
