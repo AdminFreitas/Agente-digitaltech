@@ -14,9 +14,12 @@ CREATE TABLE IF NOT EXISTS public.automatic_publication_runs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     published_at TIMESTAMPTZ,
-    CONSTRAINT automatic_publication_runs_type_slug_unique
-        UNIQUE (content_type, slug)
+    CONSTRAINT automatic_publication_runs_slug_unique
+        UNIQUE (slug)
 );
+
+ALTER TABLE public.automatic_publication_runs
+    DROP CONSTRAINT IF EXISTS automatic_publication_runs_type_slug_unique;
 
 CREATE INDEX IF NOT EXISTS idx_automatic_publication_runs_recovery
     ON public.automatic_publication_runs (content_type, status, lease_until)
