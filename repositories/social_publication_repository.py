@@ -1,7 +1,4 @@
-"""
-Persistência e limites operacionais do fluxo de publicação no LinkedIn.
-Não cria nem altera schema: depende da migração social/sql/001_social_distribuicao.sql.
-"""
+"""Persistência única, idempotente e auditável para todas as redes sociais."""
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -17,136 +14,116 @@ class SocialPublicationRepository:
             WHERE id = :artigo_id AND status = 'publicado'
         """), {"artigo_id": artigo_id}).mappings().first()
 
-    def reservar_linkedin(
-        self,
-        artigo_id: int,
-        conta_destino: str,
-        imagem_url: str | None,
-        url_com_utm: str | None = None,
-    ) -> int:
-        # O lock na rede serializa reservas, evitando duas publicações
-        # simultâneas que ultrapassem o teto diário configurado.
-        rede = self.db.execute(text("""
-            SELECT id, teto_diario
-            FROM social_redes
-            WHERE codigo = 'linkedin' AND ativa = TRUE
-            FOR UPDATE
-        """)).mappings().first()
-        if rede is None:
-            raise RuntimeError(
-                "LinkedIn não está habilitado em social_redes. "
-                "Confirme a ativação da rede antes de publicar."
+    def rede_ativa(self, codigo: str) -> bool:
+        return bool(self.db.execute(text("""
+            SELECT EXISTS(
+                SELECT 1 FROM social_redes WHERE codigo=:codigo AND ativa=TRUE
             )
+        """), {"codigo": codigo}).scalar_one())
 
-        rede_id = rede["id"]
-        teto_diario = int(rede["teto_diario"])
+    def reservar_publicacao(self, rede_codigo: str, artigo_id: int,
+                            conta_destino: str, imagem_url: str,
+                            url_com_utm: str) -> int:
+        rede = self.db.execute(text("""
+            SELECT id, teto_diario FROM social_redes
+            WHERE codigo=:codigo AND ativa=TRUE FOR UPDATE
+        """), {"codigo": rede_codigo}).mappings().first()
+        if rede is None:
+            raise RuntimeError(f"Rede {rede_codigo} inativa no circuit breaker social_redes.")
 
+        rede_id, teto = rede["id"], int(rede["teto_diario"])
         existente = self.db.execute(text("""
             SELECT id, estado FROM social_publicacoes
-            WHERE artigo_id = :artigo_id AND rede_id = :rede_id
-              AND conta_destino = :conta_destino AND versao_conteudo = 1
+            WHERE artigo_id=:artigo_id AND rede_id=:rede_id
+              AND conta_destino=:conta AND versao_conteudo=1
             FOR UPDATE
-        """), {
-            "artigo_id": artigo_id,
-            "rede_id": rede_id,
-            "conta_destino": conta_destino,
-        }).mappings().first()
+        """), {"artigo_id": artigo_id, "rede_id": rede_id,
+              "conta": conta_destino}).mappings().first()
 
-        # Registros em erro temporário podem ser retomados. Publicações
-        # enviadas, publicadas ou ambíguas não podem ser duplicadas.
-        if existente and existente["estado"] not in ("erro_temporario",):
+        if existente and existente["estado"] != "erro_temporario":
             raise RuntimeError(
-                f"Publicação já registrada para este artigo "
-                f"(estado={existente['estado']}); não será duplicada."
+                f"Publicação já registrada em {rede_codigo} "
+                f"(estado={existente['estado']}); duplicidade bloqueada."
             )
 
-        enviados_hoje = self.db.execute(text("""
-            SELECT COUNT(*)
-            FROM social_publicacoes
-            WHERE rede_id = :rede_id
-              AND conta_destino = :conta_destino
+        enviados = self.db.execute(text("""
+            SELECT COUNT(*) FROM social_publicacoes
+            WHERE rede_id=:rede_id AND conta_destino=:conta
               AND enviado_em >= date_trunc('day', NOW())
-              AND estado IN ('enviando', 'publicado', 'requer_conferencia')
-        """), {
-            "rede_id": rede_id,
-            "conta_destino": conta_destino,
-        }).scalar_one()
-
-        if teto_diario <= 0 or int(enviados_hoje) >= teto_diario:
-            raise RuntimeError(
-                f"Teto diário do LinkedIn atingido ({teto_diario} publicação(ões))."
-            )
+              AND estado IN ('enviando','publicado','requer_conferencia')
+        """), {"rede_id": rede_id, "conta": conta_destino}).scalar_one()
+        if teto <= 0 or int(enviados) >= teto:
+            raise RuntimeError(f"Teto diário de {rede_codigo} atingido ({teto}).")
 
         if existente:
             publicacao_id = existente["id"]
             self.db.execute(text("""
-                UPDATE social_publicacoes
-                SET estado = 'enviando', tentativas = tentativas + 1,
-                    mensagem_erro = NULL, imagem_url_final = :imagem_url,
-                    url_com_utm = :url_com_utm,
-                    enviado_em = NOW(), atualizado_em = NOW()
-                WHERE id = :id
-            """), {
-                "id": publicacao_id,
-                "imagem_url": imagem_url,
-                "url_com_utm": url_com_utm,
-            })
+                UPDATE social_publicacoes SET estado='enviando',
+                  tentativas=tentativas+1, mensagem_erro=NULL,
+                  imagem_url_final=:imagem, url_com_utm=:url,
+                  enviado_em=NOW(), atualizado_em=NOW()
+                WHERE id=:id
+            """), {"id": publicacao_id, "imagem": imagem_url,
+                  "url": url_com_utm})
         else:
             publicacao_id = self.db.execute(text("""
                 INSERT INTO social_publicacoes
-                    (artigo_id, rede_id, conta_destino, versao_conteudo,
-                     estado, imagem_url_final, url_com_utm, tentativas, enviado_em)
-                VALUES
-                    (:artigo_id, :rede_id, :conta_destino, 1,
-                     'enviando', :imagem_url, :url_com_utm, 1, NOW())
-                RETURNING id
-            """), {
-                "artigo_id": artigo_id,
-                "rede_id": rede_id,
-                "conta_destino": conta_destino,
-                "imagem_url": imagem_url,
-                "url_com_utm": url_com_utm,
-            }).scalar_one()
+                  (artigo_id, rede_id, conta_destino, versao_conteudo,
+                   estado, imagem_url_final, url_com_utm, tentativas, enviado_em)
+                VALUES (:artigo_id,:rede_id,:conta,1,'enviando',
+                        :imagem,:url,1,NOW()) RETURNING id
+            """), {"artigo_id": artigo_id, "rede_id": rede_id,
+                  "conta": conta_destino, "imagem": imagem_url,
+                  "url": url_com_utm}).scalar_one()
 
+        self._auditar(rede_id, publicacao_id, "publicacao_reservada",
+                      {"rede": rede_codigo, "artigo_id": artigo_id})
         self.db.commit()
-        return publicacao_id
+        return int(publicacao_id)
 
-    def marcar_publicado(
-        self,
-        publicacao_id: int,
-        post_id: str,
-        texto: str,
-        post_url: str | None = None,
-    ) -> None:
+    def reservar_linkedin(self, artigo_id: int, conta_destino: str,
+                          imagem_url: str | None, url_com_utm: str | None = None) -> int:
+        return self.reservar_publicacao("linkedin", artigo_id, conta_destino,
+                                        imagem_url or "", url_com_utm or "")
+
+    def _auditar(self, rede_id: int, publicacao_id: int, evento: str,
+                 detalhe: dict | None = None):
         self.db.execute(text("""
-            UPDATE social_publicacoes
-            SET estado = 'publicado', post_id_externo = :post_id,
-                url_post = :post_url, texto = :texto,
-                enviado_em = NOW(), publicado_em = NOW(),
-                mensagem_erro = NULL, atualizado_em = NOW()
-            WHERE id = :id
-        """), {
-            "post_id": post_id,
-            "post_url": post_url,
-            "texto": texto,
-            "id": publicacao_id,
-        })
+            INSERT INTO social_auditoria (rede_id, publicacao_id, evento, detalhe)
+            VALUES (:rede_id, :publicacao_id, :evento, CAST(:detalhe AS JSONB))
+        """), {"rede_id": rede_id, "publicacao_id": publicacao_id,
+              "evento": evento, "detalhe": __import__("json").dumps(detalhe or {})})
+
+    def _atualizar_estado(self, publicacao_id: int, estado: str,
+                          evento: str, campos: dict):
+        self.db.execute(text(f"""
+            UPDATE social_publicacoes SET estado=:estado,
+              atualizado_em=NOW(), mensagem_erro=:erro,
+              post_id_externo=COALESCE(:post_id, post_id_externo),
+              url_post=COALESCE(:post_url, url_post),
+              texto=COALESCE(:texto, texto),
+              publicado_em=CASE WHEN :estado='publicado' THEN NOW() ELSE publicado_em END
+            WHERE id=:id
+        """), {"estado": estado, "id": publicacao_id,
+              "erro": campos.get("erro"), "post_id": campos.get("post_id"),
+              "post_url": campos.get("post_url"), "texto": campos.get("texto")})
+        row = self.db.execute(text("""
+            SELECT rede_id FROM social_publicacoes WHERE id=:id
+        """), {"id": publicacao_id}).first()
+        if row:
+            self._auditar(row[0], publicacao_id, evento,
+                          {"estado": estado, "erro": (campos.get("erro") or "")[:500]})
         self.db.commit()
 
-    def marcar_erro(self, publicacao_id: int, mensagem: str) -> None:
-        self.db.execute(text("""
-            UPDATE social_publicacoes
-            SET estado = 'erro_temporario', mensagem_erro = :mensagem,
-                atualizado_em = NOW()
-            WHERE id = :id AND estado = 'enviando'
-        """), {"id": publicacao_id, "mensagem": mensagem[:4000]})
-        self.db.commit()
+    def marcar_publicado(self, publicacao_id: int, post_id: str,
+                         texto: str, post_url: str | None = None):
+        self._atualizar_estado(publicacao_id, "publicado", "publicacao_confirmada",
+                               {"post_id": post_id, "texto": texto, "post_url": post_url})
 
-    def marcar_requer_conferencia(self, publicacao_id: int, mensagem: str) -> None:
-        self.db.execute(text("""
-            UPDATE social_publicacoes
-            SET estado = 'requer_conferencia', mensagem_erro = :mensagem,
-                atualizado_em = NOW()
-            WHERE id = :id AND estado = 'enviando'
-        """), {"id": publicacao_id, "mensagem": mensagem[:4000]})
-        self.db.commit()
+    def marcar_erro(self, publicacao_id: int, mensagem: str):
+        self._atualizar_estado(publicacao_id, "erro_temporario", "publicacao_falhou",
+                               {"erro": mensagem[:4000]})
+
+    def marcar_requer_conferencia(self, publicacao_id: int, mensagem: str):
+        self._atualizar_estado(publicacao_id, "requer_conferencia",
+                               "resultado_indeterminado", {"erro": mensagem[:4000]})
