@@ -466,7 +466,7 @@ def _aplicar_fallbacks(
 
     # ── Alt da imagem ──
     if not resultado.imagem_alt:
-        desc_img = (imagem or {}).get("descricao", "")
+        desc_img = (imagem or {}).get("descricao") or (imagem or {}).get("imagem_alt", "")
         if desc_img:
             resultado.imagem_alt = desc_img
         else:
