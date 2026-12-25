@@ -237,46 +237,47 @@ class ArtigoRepository:
         )
         row = resultado.fetchone()
         try:
-            # Artigo, tags e vínculo com o journal pertencem à mesma transação.
-            nomes_tags = []
-            vistos_tags = set()
-            for valor in tags or []:
-                nome = str(valor or "").strip()[:80]
-                chave = nome.casefold()
-                if nome and chave not in vistos_tags:
-                    vistos_tags.add(chave)
-                    nomes_tags.append(nome)
+            # Quando tags são fornecidas, artigo, relacionamento e journal compartilham a transação.
+            if tags is not None:
+                nomes_tags = []
+                vistos_tags = set()
+                for valor in tags:
+                    nome = str(valor or "").strip()[:80]
+                    chave = nome.casefold()
+                    if nome and chave not in vistos_tags:
+                        vistos_tags.add(chave)
+                        nomes_tags.append(nome)
 
-            self.db.execute(
-                text("DELETE FROM artigo_tags WHERE artigo_id=:id"),
-                {"id": row.id},
-            )
-            for nome in nomes_tags:
-                slug_tag = unicodedata.normalize("NFKD", nome.lower())
-                slug_tag = "".join(
-                    caractere for caractere in slug_tag
-                    if not unicodedata.combining(caractere)
-                )
-                slug_tag = re.sub(r"[^a-z0-9]+", "-", slug_tag).strip("-")
-                if not slug_tag:
-                    continue
-                tag_id = self.db.execute(
-                    text("""
-                        INSERT INTO tags (nome, slug)
-                        VALUES (:nome, :slug)
-                        ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome
-                        RETURNING id
-                    """),
-                    {"nome": nome, "slug": slug_tag},
-                ).scalar_one()
                 self.db.execute(
-                    text("""
-                        INSERT INTO artigo_tags (artigo_id, tag_id)
-                        VALUES (:artigo_id, :tag_id)
-                        ON CONFLICT DO NOTHING
-                    """),
-                    {"artigo_id": row.id, "tag_id": tag_id},
+                    text("DELETE FROM artigo_tags WHERE artigo_id=:id"),
+                    {"id": row.id},
                 )
+                for nome in nomes_tags:
+                    slug_tag = unicodedata.normalize("NFKD", nome.lower())
+                    slug_tag = "".join(
+                        caractere for caractere in slug_tag
+                        if not unicodedata.combining(caractere)
+                    )
+                    slug_tag = re.sub(r"[^a-z0-9]+", "-", slug_tag).strip("-")
+                    if not slug_tag:
+                        continue
+                    tag_id = self.db.execute(
+                        text("""
+                            INSERT INTO tags (nome, slug)
+                            VALUES (:nome, :slug)
+                            ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome
+                            RETURNING id
+                        """),
+                        {"nome": nome, "slug": slug_tag},
+                    ).scalar_one()
+                    self.db.execute(
+                        text("""
+                            INSERT INTO artigo_tags (artigo_id, tag_id)
+                            VALUES (:artigo_id, :tag_id)
+                            ON CONFLICT DO NOTHING
+                        """),
+                        {"artigo_id": row.id, "tag_id": tag_id},
+                    )
 
             if automatic_run_id is not None:
                 vinculo = self.db.execute(
