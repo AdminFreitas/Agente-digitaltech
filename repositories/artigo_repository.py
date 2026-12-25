@@ -5,19 +5,15 @@ Grava e consulta artigos direto na tabela `artigos` do Neon (o mesmo banco
 que o site DigitalTech lê).
 
 Alterações nesta versão (rodada de integração com o painel):
-  - COLUNAS_ATUALIZAVEIS ganhou categoria_id, conteudo_md, conteudo_html e
-    tempo_leitura -- antes, uma edição de conteúdo ou categoria feita pelo
-    painel era aceita pela API mas descartada silenciosamente aqui dentro,
-    porque essas colunas não estavam na allowlist.
-  - atualizar() agora recalcula conteudo_html e tempo_leitura sempre que
-    conteudo_md é enviado, do mesmo jeito que criar() já fazia.
+  - O Markdown é a única cópia do corpo editorial.
+  - A coluna legada conteudo_html permanece vazia por compatibilidade com
+    o schema; o site renderiza o Markdown sob demanda.
 """
 
 import json
 import os
 import re
 import unicodedata
-import markdown
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
@@ -28,7 +24,7 @@ AUTOR_ID_AGENTE = int(os.getenv("AGENTE_AUTOR_ID", "2"))
 # Injection [Injeção de SQL] por nome de coluna, não só por valor).
 COLUNAS_ATUALIZAVEIS = {
     "titulo", "slug", "resumo", "status", "categoria_id",
-    "conteudo_md", "conteudo_html", "tempo_leitura",
+    "conteudo_md", "tempo_leitura",
     "imagem_url", "imagem_autor", "imagem_link",
     "imagem_fonte", "imagem_query", "imagem_alt",
     "meta_title", "meta_description", "subtitulo", "fontes", "evidencias", "editoria_destaque",
@@ -38,14 +34,6 @@ COLUNAS_ATUALIZAVEIS = {
 def _calcular_tempo_leitura(texto_markdown: str) -> int:
     palavras = len(texto_markdown.split())
     return max(1, round(palavras / 200))
-
-
-def _renderizar_markdown(conteudo_markdown: str) -> str:
-    """Renderiza Markdown com suporte a blocos de código e tabelas."""
-    return markdown.markdown(
-        conteudo_markdown or "",
-        extensions=["fenced_code", "tables", "sane_lists"],
-    )
 
 
 class ArtigoRepository:
@@ -182,7 +170,7 @@ class ArtigoRepository:
                         meta_title, meta_description, subtitulo,
                         fontes, evidencias, editoria_destaque, data_publicacao
                     ) VALUES (
-                        :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                        :titulo, :slug, :resumo, :conteudo_md, '',
                         :categoria_id, :autor_id, 'rascunho', :tempo_leitura,
                         :imagem_url, :imagem_autor, :imagem_link,
                         :imagem_fonte, :imagem_query, :imagem_alt,
@@ -197,7 +185,6 @@ class ArtigoRepository:
                     "slug": slug,
                     "resumo": resumo.strip(),
                     "conteudo_md": conteudo_markdown,
-                    "conteudo_html": "",
                     "categoria_id": categoria_id,
                     "autor_id": AUTOR_ID_AGENTE,
                     "tempo_leitura": _calcular_tempo_leitura(conteudo_markdown),
@@ -313,7 +300,6 @@ class ArtigoRepository:
         """Salva um novo artigo. Retorna o ID gerado."""
         if status == "publicado":
             self._exigir_capa_para_publicacao(imagem_url)
-        conteudo_html = ""
         tempo_leitura = _calcular_tempo_leitura(conteudo_markdown)
 
         resultado = self.db.execute(
@@ -326,7 +312,7 @@ class ArtigoRepository:
                     meta_title, meta_description,
                     data_publicacao
                 ) VALUES (
-                    :titulo, :slug, :resumo, :conteudo_md, :conteudo_html,
+                    :titulo, :slug, :resumo, :conteudo_md, '',
                     :categoria_id, :autor_id, :status, :tempo_leitura,
                     :imagem_url, :imagem_autor, :imagem_link,
                     :imagem_fonte, :imagem_query, :imagem_alt,
@@ -340,7 +326,6 @@ class ArtigoRepository:
                 "slug": slug,
                 "resumo": resumo,
                 "conteudo_md": conteudo_markdown,
-                "conteudo_html": conteudo_html,
                 "categoria_id": categoria_id,
                 "autor_id": AUTOR_ID_AGENTE,
                 "status": status,
@@ -380,17 +365,18 @@ class ArtigoRepository:
         silenciosamente por segurança (evita SQL Injection por nome de
         coluna vindo de um payload externo).
 
-        Se `conteudo_md` estiver presente, `conteudo_html` e
-        `tempo_leitura` são recalculados automaticamente (mesma lógica de
-        criar()), para não deixar o HTML publicado e o tempo de leitura
-        dessincronizados do markdown editado no painel.
+        O Markdown é a única cópia do corpo. Ao alterar `conteudo_md`,
+        a coluna legada `conteudo_html` é esvaziada e o tempo de leitura
+        é recalculado.
         """
         dados = dict(dados)
-        if dados.get("conteudo_md") is not None:
-            dados["conteudo_html"] = ""
+        limpar_html_legado = dados.get("conteudo_md") is not None
+        if limpar_html_legado:
             dados["tempo_leitura"] = _calcular_tempo_leitura(dados["conteudo_md"])
 
         campos_validos = {k: v for k, v in dados.items() if k in COLUNAS_ATUALIZAVEIS}
+        if limpar_html_legado:
+            campos_validos["conteudo_html"] = ""
         if not campos_validos:
             return
 
