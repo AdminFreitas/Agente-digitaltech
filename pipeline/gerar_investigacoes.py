@@ -27,7 +27,7 @@ from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
 from services.automatic_publication import (
-    iniciar_execucao, marcar_publicada, marcar_pendente,
+    iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
 )
 
@@ -283,9 +283,10 @@ def gerar_e_processar_investigacao(
         with _sessao_curta() as db:
             automatic_run_id = iniciar_execucao(db, "investigacao", artigo["slug"])
 
-    with _sessao_curta() as db:
-        resultado = ArtigoRepository(db).salvar_investigacao(
-            slug=artigo["slug"],
+    try:
+        with _sessao_curta() as db:
+            resultado = ArtigoRepository(db).salvar_investigacao(
+                slug=artigo["slug"],
             titulo=artigo["titulo"],
             categoria_id=categoria["id"],
             resumo=artigo["excerpt"],
@@ -303,8 +304,16 @@ def gerar_e_processar_investigacao(
             meta_title=artigo.get("titulo_seo"),
             meta_description=artigo.get("meta_description") or artigo.get("excerpt"),
             automatic_run_id=automatic_run_id,
-            tags=artigo.get("tags") or [],
-        )
+                tags=artigo.get("tags") or [],
+            )
+    except Exception as erro:
+        if automatic_run_id is not None:
+            try:
+                with _sessao_curta() as db:
+                    marcar_falha_sem_conteudo(db, automatic_run_id, erro)
+            except Exception as erro_journal:
+                print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
+        raise
 
     if publicar_imediatamente:
         try:
