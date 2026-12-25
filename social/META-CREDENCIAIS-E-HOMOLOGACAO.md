@@ -15,12 +15,12 @@ Configure em **Settings → Secrets and variables → Actions**. Nunca grave tok
 | `META_GRAPH_API_VERSION` | O workflow usa `v27.0`; não é segredo |
 | `DATABASE_URL` | Já existente; conexão do Neon de produção |
 
-O token de Instagram pode ser o mesmo Page Access Token se a configuração escolhida pela Meta for Facebook Login e o token possuir as permissões necessárias. Nesse caso, cadastre o mesmo valor nos dois Secrets de token. Se usar Instagram Login, use o token correspondente ao fluxo e confirme a compatibilidade de endpoint/permissões antes da homologação.
+Esta implementação usa exclusivamente o fluxo **Facebook Login** e o host `graph.facebook.com`. A conta profissional do Instagram precisa estar vinculada à Página do Facebook. O Page Access Token pode ser cadastrado também em `INSTAGRAM_ACCESS_TOKEN`, desde que tenha as permissões de Instagram necessárias. O fluxo alternativo Instagram Login (host `graph.instagram.com`) não está implementado neste código.
 
 ## Permissões e requisitos
 
 - **Facebook Pages:** Page Access Token de uma pessoa com tarefa/permissão de criar conteúdo na Página; permissões `pages_manage_posts`, `pages_read_engagement` e `pages_show_list`.
-- **Instagram:** conta profissional (Business ou Creator). Para o fluxo Facebook Login, vincule-a a uma Página e conceda a permissão de publicação Instagram exigida pelo produto/API habilitado no App Meta. Conclua eventual Page Publishing Authorization.
+- **Instagram:** conta profissional (Business ou Creator) vinculada à Página; permissões `instagram_basic` e `instagram_content_publish`, além das permissões de Página exigidas pelo fluxo. Conclua eventual Page Publishing Authorization.
 - O App Meta precisa estar ativo e com os níveis de acesso/revisão exigidos para os usuários e ativos que serão administrados. A aprovação depende da configuração real do App e da conta; o código não consegue concedê-la.
 
 ## Workflows
