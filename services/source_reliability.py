@@ -18,7 +18,7 @@ DOMINIOS_PRIMARIOS = {
     "github.blog", "cloudflare.com", "google.com", "googleblog.com",
     "blog.google", "googleprojectzero.blogspot.com", "letsencrypt.org",
     "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",
-    "owasp.github.io", "certificate.transparency.dev",
+    "owasp.github.io", "owasp.org", "certificate.transparency.dev",
     "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io",
 }
 DOMINIOS_SECUNDARIOS = {
