@@ -29,7 +29,10 @@ def test_iniciar_execucao_registra_tipo_e_slug_e_confirma():
     assert run_id == 17
     params = db.execute.call_args.args[1]
     assert params == {"tipo": "artigo", "slug": "artigo-de-teste"}
-    assert "ON CONFLICT (content_type, slug) DO NOTHING" in str(db.execute.call_args.args[0])
+    sql = str(db.execute.call_args.args[0])
+    assert "ON CONFLICT (content_type, slug)" in sql
+    assert "DO UPDATE" in sql
+    assert "content_id IS NULL" in sql
     db.commit.assert_called_once()
 
 
