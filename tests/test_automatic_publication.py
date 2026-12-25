@@ -29,8 +29,20 @@ def test_iniciar_execucao_registra_tipo_e_slug_e_confirma():
     assert run_id == 17
     params = db.execute.call_args.args[1]
     assert params == {"tipo": "artigo", "slug": "artigo-de-teste"}
-    assert "ON CONFLICT (content_type, slug)" in str(db.execute.call_args.args[0])
+    assert "ON CONFLICT (content_type, slug) DO NOTHING" in str(db.execute.call_args.args[0])
     db.commit.assert_called_once()
+
+
+def test_iniciar_execucao_bloqueia_slug_ja_registrado_sem_liberar_lease():
+    db = MagicMock()
+    db.execute.return_value = FakeResult(row=None)
+
+    with pytest.raises(RuntimeError, match="publicacao_automatica_ja_registrada_para_slug"):
+        journal.iniciar_execucao(db, "artigo", "artigo-em-processamento")
+
+    sql = str(db.execute.call_args.args[0])
+    assert "ON CONFLICT (content_type, slug) DO NOTHING" in sql
+    db.commit.assert_not_called()
 
 
 @pytest.mark.parametrize("content_type", ["manual", "", None])
