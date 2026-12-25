@@ -137,6 +137,7 @@ def gerar_e_processar_artigo(
             )
             raise RuntimeError("A capa já está vinculada a outro conteúdo; artigo bloqueado.")
     artigo = seo.otimizar_seo(artigo, imagem=imagem)
+    artigo["validacao_seo_geo"] = seo.exigir_gate_seo_geo(artigo)
 
     # Revalida o conteúdo final, incluindo os metadados SEO que podem ser
     # priorizados pelo site ao persistir título e descrição.
@@ -163,6 +164,17 @@ def gerar_e_processar_artigo(
             "verificacao_factual_final_reprovada: conteúdo ou metadados SEO sem suporte"
         )
     artigo["verificacao_factual"] = verificacao_final
+
+    # Links internos usam exclusivamente artigos publicados já presentes no catálogo.
+    from editorial.internal_links import inserir_links_internos
+    with _sessao_curta() as db:
+        catalogo_links = ArtigoRepository(db).listar_catalogo_publicado_para_links(limite=200)
+    links_internos = inserir_links_internos(
+        artigo.get("conteudo_markdown", ""), catalogo_links,
+        slug_atual=artigo.get("slug", ""), limite=3,
+    )
+    artigo["conteudo_markdown"] = links_internos["conteudo_markdown"]
+    artigo["validacao_links_internos"] = {"quantidade": links_internos["quantidade"], "destinos": links_internos["links_inseridos"]}
 
     # Se o SEO devolver metadados em inglês, mantém os campos editoriais
     # já validados em português em vez de interromper a geração do artigo.
