@@ -1,0 +1,178 @@
+name: Homologar pipeline Investigação Digital — Neon Dev
+
+on:
+  push:
+    branches:
+      - feat/investigacao-digital-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: investigacao-digital-neon-dev
+  cancel-in-progress: false
+
+jobs:
+  homologar-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHON_DOTENV_DISABLED: "1"
+      # A homologação simula as chamadas externas; a política de modelos
+      # continua limitada ao catálogo gratuito e nenhuma chave de IA é usada.
+      FALLBACK_ORDER: "openrouter"
+      OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
+      OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
+      OPENROUTER_MAX_TOKENS: "1800"
+      # Segredo exclusivo da branch de desenvolvimento. Nunca reutilizar DATABASE_URL
+      # genérica, pois ela pode apontar para produção.
+      DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
+      EXPECTED_NEON_HOST: ep-muddy-brook-ac6ctpx4.sa-east-1.aws.neon.tech
+      INVESTIGACAO_HOMOLOGACAO: "1"
+      SKIP_DOTENV: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Validar presença do segredo e destino
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Configure NEON_DEV_DATABASE_URL com a conexão exclusiva de security-hardening-dev. Nenhuma conexão foi aberta."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+
+          url = urlsplit(os.environ["DATABASE_URL"])
+          expected_host = os.environ["EXPECTED_NEON_HOST"].lower()
+          # O Neon oferece endpoint direto e pooler com o mesmo identificador
+          # de endpoint. Ambos pertencem à mesma branch; nenhum outro host é aceito.
+          expected_hosts = {
+              expected_host,
+              expected_host.replace(".sa-east-1.", "-pooler.sa-east-1."),
+          }
+          actual_host = (url.hostname or "").lower()
+          if actual_host not in expected_hosts:
+              raise SystemExit(
+                  "Destino recusado: NEON_DEV_DATABASE_URL não aponta para "
+                  "o endpoint direto ou pooler de security-hardening-dev. "
+                  "Nenhuma conexão foi aberta."
+              )
+          print("Destino de desenvolvimento confirmado pelo endpoint Neon (direto ou pooler).")
+          PY
+
+      - name: Instalar dependências do agente e dos testes
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest "psycopg[binary]>=3,<4"
+
+      - name: Validar schema do Neon em modo somente leitura
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+          from sqlalchemy.engine import make_url
+
+          url = make_url(os.environ["DATABASE_URL"])
+          if url.drivername in ("postgres", "postgresql"):
+              url = url.set(drivername="postgresql+psycopg")
+          engine = create_engine(
+              url,
+              pool_pre_ping=True,
+              connect_args={"options": "-c default_transaction_read_only=on"},
+          )
+          try:
+              with engine.connect() as connection:
+                  read_only = connection.execute(
+                      text("SHOW default_transaction_read_only")
+                  ).scalar_one()
+                  if str(read_only).lower() not in ("on", "true", "1"):
+                      raise SystemExit("A conexão não confirmou modo somente leitura.")
+                  categorias = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM categorias c
+                      JOIN categorias p ON p.id = c.parent_id
+                      WHERE c.ativo = true
+                        AND p.slug = 'investigacao-digital'
+                        AND p.ativo = true
+                        AND c.slug IN (
+                          'submundo-digital', 'arquivos-ocultos',
+                          'teorias-sob-investigacao', 'laboratorio-hacker',
+                          'fronteiras-da-tecnologia'
+                        )
+                  """)).scalar_one()
+                  colunas = connection.execute(text("""
+                      SELECT COUNT(*)
+                      FROM information_schema.columns
+                      WHERE table_schema = 'public'
+                        AND table_name = 'artigos'
+                        AND column_name IN (
+                          'subtitulo', 'fontes', 'evidencias', 'editoria_destaque'
+                        )
+                  """)).scalar_one()
+                  print(f"Subcategorias encontradas: {categorias}/5.")
+                  print(f"Colunas investigativas encontradas: {colunas}/4.")
+                  if categorias != 5 or colunas != 4:
+                      raise SystemExit("Schema de Investigação Digital incompleto.")
+          finally:
+              engine.dispose()
+          PY
+
+      - name: Executar integração real com persistência de rascunho
+        run: pytest -q tests/integration/test_investigacao_pipeline_neon.py
+
+      - name: Registrar limite de segurança
+        if: always()
+        run: echo "Homologação restrita à branch Neon de desenvolvimento. O teste remove somente o rascunho temporário criado por ele; nenhuma publicação ou alteração em produção é executada."
+
+  testes-unitarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências e pytest
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+
+      - name: Executar testes unitários de Investigação Digital, imagem e Obscura
+        run: |
+          pytest -q \
+            tests/test_investigacao_digital.py \
+            tests/test_obscura_fallback.py \
+            tests/test_obscura_safety.py
+
+      - name: Validar sintaxe YAML dos workflows
+        run: |
+          python -m pip install pyyaml
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          arquivos = sorted(Path(".github/workflows").glob("*.yml"))
+          for arquivo in arquivos:
+              yaml.safe_load(arquivo.read_text(encoding="utf-8"))
+          print(f"{len(arquivos)} workflows YAML válidos.")
+          PY
