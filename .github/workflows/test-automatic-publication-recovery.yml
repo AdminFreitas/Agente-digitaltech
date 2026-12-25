@@ -19,6 +19,7 @@ on:
       - "editorial/internal_links.py"
       - "editorial/quality_gate.py"
       - "agents/pesquisador.py"
+      - "agents/editor.py"
       - "agents/seo.py"
       - "pipeline/gerar_artigos.py"
       - "rodar_agente.py"
