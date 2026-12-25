@@ -1,0 +1,34 @@
+name: Reprocessar HTML dos artigos publicados
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/reprocessar_html_artigos.py"
+      - ".github/workflows/reprocessar-html-artigos.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  reprocessar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Reprocessar HTML dos artigos publicados
+        run: python scripts/reprocessar_html_artigos.py
