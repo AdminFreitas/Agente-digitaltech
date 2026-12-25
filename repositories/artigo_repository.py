@@ -151,6 +151,7 @@ class ArtigoRepository:
         imagem_query: str | None = None,
         meta_title: str | None = None,
         meta_description: str | None = None,
+        tags: list[str] | None = None,
     ) -> dict:
         """Upsert idempotente por slug; preserva o estado publicado de registros já publicados."""
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", str(slug or "")):
@@ -233,8 +234,53 @@ class ArtigoRepository:
                 "editoria_destaque": bool(editoria_destaque),
             },
         )
-        self.db.commit()
         row = resultado.fetchone()
+        try:
+            # Artigo e relacionamento de tags são persistidos atomicamente.
+            if tags is not None:
+                nomes_tags = []
+                vistos_tags = set()
+                for valor in tags:
+                    nome = str(valor or "").strip()[:80]
+                    chave = nome.casefold()
+                    if nome and chave not in vistos_tags:
+                        vistos_tags.add(chave)
+                        nomes_tags.append(nome)
+
+                self.db.execute(
+                    text("DELETE FROM artigo_tags WHERE artigo_id=:id"),
+                    {"id": row.id},
+                )
+                for nome in nomes_tags:
+                    slug_tag = unicodedata.normalize("NFKD", nome.lower())
+                    slug_tag = "".join(
+                        caractere for caractere in slug_tag
+                        if not unicodedata.combining(caractere)
+                    )
+                    slug_tag = re.sub(r"[^a-z0-9]+", "-", slug_tag).strip("-")
+                    if not slug_tag:
+                        continue
+                    tag_id = self.db.execute(
+                        text("""
+                            INSERT INTO tags (nome, slug)
+                            VALUES (:nome, :slug)
+                            ON CONFLICT (slug) DO UPDATE SET nome=EXCLUDED.nome
+                            RETURNING id
+                        """),
+                        {"nome": nome, "slug": slug_tag},
+                    ).scalar_one()
+                    self.db.execute(
+                        text("""
+                            INSERT INTO artigo_tags (artigo_id, tag_id)
+                            VALUES (:artigo_id, :tag_id)
+                            ON CONFLICT DO NOTHING
+                        """),
+                        {"artigo_id": row.id, "tag_id": tag_id},
+                    )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return {"id": row.id, "status": row.status}
 
     def buscar_categoria_nome(self, categoria_id: int) -> str | None:
