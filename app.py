@@ -1149,7 +1149,8 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
             repo = NoticiaRepository(db)
             if not repo.buscar_por_id(ref_id):
                 raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-            raise HTTPException(status_code=501, detail="A publicação de notícias no site ainda não está implementada. O status foi mantido sem alterações.")
+            resultado = publisher.publicar_noticia(db, ref_id)
+            return {"ok": True, "id": id, "message": "Publicado", "resultado": resultado}
         if not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
             raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
         resultado = publisher.publicar(db, ref_id)
