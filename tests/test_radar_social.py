@@ -47,6 +47,8 @@ class RadarSocialTests(unittest.TestCase):
         self.assertEqual(resultado["external_id"], "media-1")
         self.assertEqual(resultado["external_url"], "https://www.instagram.com/p/shortcode-1/")
         self.assertEqual(fake.post.call_count, 2)
+        self.assertEqual(fake.post.call_args_list[0].args[0], "https://graph.facebook.com/v27.0/123/media")
+        self.assertEqual(fake.post.call_args_list[1].args[0], "https://graph.facebook.com/v27.0/123/media_publish")
 
     @patch("social.facebook.config.FACEBOOK_ACCESS_TOKEN", "token")
     @patch("social.facebook.config.FACEBOOK_PAGE_ID", "page-1")
@@ -58,6 +60,7 @@ class RadarSocialTests(unittest.TestCase):
         self.assertEqual(resultado["external_url"], "https://www.facebook.com/page-1/posts/99")
         request = fake.post.call_args.kwargs
         self.assertEqual(request["data"]["link"], self.update["url"])
+        self.assertEqual(fake.post.call_args.args[0], "https://graph.facebook.com/v27.0/page-1/feed")
 
     @patch("social.linkedin.config.LINKEDIN_ACCESS_TOKEN", "token")
     @patch("social.linkedin.config.LINKEDIN_PERSON_URN", "urn:li:person:1")
