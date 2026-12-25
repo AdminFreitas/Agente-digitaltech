@@ -21,9 +21,9 @@ def test_criar_persists_markdown_without_duplicate_html():
     statement = db.execute.call_args.args[0].text
     params = db.execute.call_args.args[1]
     assert article_id == 321
-    assert ":conteudo_md, :conteudo_html" in statement
+    assert ":conteudo_md, ''" in statement
     assert params["conteudo_md"] == body
-    assert params["conteudo_html"] == ""
+    assert "conteudo_html" not in params
     db.commit.assert_called_once()
 
 
