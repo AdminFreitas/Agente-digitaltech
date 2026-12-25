@@ -935,7 +935,12 @@ def painel_listar_conteudos(
 def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
     tipo, ref_id = _parse_ref(id)
     if tipo == "noticia":
-        row = NoticiaRepository(db).buscar_por_id(ref_id)
+        row = db.execute(text("""
+            SELECT n.*, c.nome AS categoria
+            FROM noticias n
+            LEFT JOIN categorias c ON c.id = n.categoria_id
+            WHERE n.id = :id
+        """), {"id": ref_id}).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
         return _painel_row(row, "noticia")
