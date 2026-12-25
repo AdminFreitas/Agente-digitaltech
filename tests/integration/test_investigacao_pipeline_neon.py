@@ -240,6 +240,18 @@ class PipelineNeonIntegrationTests(unittest.TestCase):
             self.assertEqual(resultado["status"], "publicado")
             self.assertIsNotNone(resultado["publicacao"])
             publicar.assert_called_once()
+
+            with SessionLocal() as db:
+                journal = db.execute(
+                    text("""
+                        SELECT status, content_id
+                        FROM automatic_publication_runs
+                        WHERE content_type = 'investigacao' AND slug = :slug
+                    """),
+                    {"slug": slug},
+                ).mappings().one()
+                self.assertEqual(journal["status"], "published")
+                self.assertIsNotNone(journal["content_id"])
         finally:
             # Remove primeiro o journal exclusivo deste slug de homologação;
             # depois remove somente o artigo temporário ainda em rascunho.
