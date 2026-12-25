@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from agents.pesquisador import avaliar_corroboração_evergreen
 from agents.seo import avaliar_gate_seo_geo
+from agents.editor import _montar_prompt_artigo
 from editorial.evergreen_strategy import selecionar_categoria_evergreen, construir_estrategia_evergreen
 from editorial.internal_links import inserir_links_internos
 from editorial.quality_gate import avaliar_qualidade_editorial
@@ -91,3 +92,9 @@ def test_catalogo_de_links_consulta_somente_artigos_publicados():
     assert "a.status = 'publicado'" in sql
     assert 'ORDER BY a.id DESC' in sql
     assert db.execute.call_args.args[1]['limite'] == 150
+
+def test_prompt_evergreen_exige_profundidade_tecnica():
+    prompt = _montar_prompt_artigo('API REST', 'Desenvolvimento Web', {'evidencias': [{'fonte_extraida': True, 'conteudo_fonte': 'Evidência técnica extraída.', 'url': 'https://nist.gov/guide'}]}, {'https://nist.gov/guide'})
+    assert 'ESTRUTURA TÉCNICA MÍNIMA' in prompt
+    assert 'pré-requisitos' in prompt
+    assert 'conclusão técnica' in prompt
