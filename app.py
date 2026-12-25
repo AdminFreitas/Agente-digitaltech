@@ -903,9 +903,11 @@ def _painel_query_artigos(db: Session, artigo_id: int | None = None, limite: int
     sql = """
         SELECT a.id, a.slug, a.titulo, a.resumo, a.conteudo_md,
                a.status, a.imagem_url, a.meta_title, a.meta_description,
-               a.criado_em, a.atualizado_em, c.nome AS categoria
+               a.criado_em, a.atualizado_em, c.nome AS categoria,
+               c.slug AS categoria_slug, p.nome AS categoria_pai
         FROM artigos a
         LEFT JOIN categorias c ON c.id = a.categoria_id
+        LEFT JOIN categorias p ON p.id = c.parent_id
     """
     params = {"limite": limite}
     if artigo_id is not None:
@@ -957,9 +959,10 @@ def painel_obter_conteudo(id: str, db: Session = Depends(get_db)):
     tipo, ref_id = _parse_ref(id)
     if tipo == "noticia":
         row = db.execute(text("""
-            SELECT n.*, c.nome AS categoria
+            SELECT n.*, c.nome AS categoria, c.slug AS categoria_slug, p.nome AS categoria_pai
             FROM noticias n
             LEFT JOIN categorias c ON c.id = n.categoria_id
+            LEFT JOIN categorias p ON p.id = c.parent_id
             WHERE n.id = :id
         """), {"id": ref_id}).fetchone()
         if not row:
