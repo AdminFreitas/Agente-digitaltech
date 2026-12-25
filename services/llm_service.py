@@ -1026,7 +1026,7 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
             except Exception as e:
                 print(f"[LLM] (gerar_texto) {nome} falhou: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {_sanitizar_erro_provedor(e)}")
                 if _erro_limite_provedor(e):
                     break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
@@ -1371,7 +1371,7 @@ def gerar_texto_com_metadados(
             except Exception as e:
                 print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {_sanitizar_erro_provedor(e)}")
                 if _erro_limite_provedor(e):
                     break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
