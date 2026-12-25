@@ -547,7 +547,11 @@ class RadarImagesTests(unittest.TestCase):
             def json(self):
                 return {"access_token": "test-access-token", "expires_in": 3600}
 
-        with patch.object(images, "OPENVERSE_CLIENT_ID", "test-client-id"), patch.object(
+        with patch.object(images, "_OPENVERSE_TOKEN", None), patch.object(
+            images, "_OPENVERSE_TOKEN_EXPIRES_AT", 0
+        ), patch.object(images, "_OPENVERSE_OAUTH_COOLDOWN_UNTIL", 0), patch.object(
+            images, "OPENVERSE_CLIENT_ID", "test-client-id"
+        ), patch.object(
             images, "OPENVERSE_CLIENT_SECRET", "test-client-secret"
         ), patch.object(images.requests, "post", return_value=TokenResponse()) as post:
             headers = images._openverse_headers()
