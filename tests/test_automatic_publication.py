@@ -252,6 +252,7 @@ def test_investigacao_vincula_journal_na_mesma_transacao():
     assert db.execute.call_count == 2
     assert "content_type='investigacao'" in str(db.execute.call_args_list[1].args[0])
     db.commit.assert_called_once()
+    db.rollback.assert_not_called()
 
 
 def test_noticia_vincula_journal_na_transacao_que_grava_imagem():
