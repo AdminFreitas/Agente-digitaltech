@@ -50,6 +50,20 @@ class InvestigacaoDigitalTests(unittest.TestCase):
         self.assertFalse(resultado["aprovada"])
         self.assertIn("menos_de_duas_fontes_independentes", resultado["problemas"])
 
+    def test_monta_busca_secundaria_restrita_a_veiculos_independentes(self):
+        from agents.pesquisador import _consulta_secundaria_independente
+
+        consulta = _consulta_secundaria_independente('"osint" "penetration testing"')
+        self.assertIn("site:arstechnica.com", consulta)
+        self.assertIn("site:securityweek.com", consulta)
+        self.assertIn("site:reuters.com", consulta)
+        self.assertIn('"osint" "penetration testing"', consulta)
+
+    def test_busca_secundaria_vazia_nao_cria_consulta(self):
+        from agents.pesquisador import _consulta_secundaria_independente
+
+        self.assertEqual(_consulta_secundaria_independente(""), "")
+
     def test_exige_fonte_primaria_e_secundaria(self):
         fontes, _ = normalizar_evidencias([
             {"url": "https://www.nist.gov/a", "fonte_extraida": True, "conteudo_fonte": "Documento."},
