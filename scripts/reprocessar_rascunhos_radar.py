@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config.database import SessionLocal
 from pipeline.gerar_radar import _extrair_evidencias, _gerar_atualizacao
 from radar.analysis import avaliar_tendencia
-from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt
+from radar.evidence import avaliar_fontes_independentes, compactar_evidencias_para_prompt, enriquecer_classificacao_evidencias
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
 from radar.sources import RadarCollector
@@ -135,11 +135,21 @@ def _consulta_pesquisa_registro(registro: dict[str, Any]) -> str:
 
 
 def _verificacao_base_reprocessamento(registro: dict[str, Any]) -> dict[str, Any]:
-    """Remove o resultado visual antigo antes de uma nova avaliação."""
+    """Remove resultados antigos para que o novo ciclo registre somente a validação atual."""
     verificacao = dict(registro.get("verificacao_factual") or {})
-    verificacao.pop("estado_visual", None)
-    verificacao.pop("erro_visual", None)
-    verificacao.pop("imagens", None)
+    campos_transitorios = (
+        "estado", "aprovada", "erro", "erro_visual", "estado_visual",
+        "erro_editorial", "estado_editorial", "erro_reprocessamento",
+        "detalhe_reprocessamento", "imagens", "validacao_fontes",
+        "tentativas_pesquisa", "erros_pesquisa", "diagnosticos_imagens",
+        "publicacao_bloqueada", "qualidade_editorial", "afirmacoes", "claims", "fontes",
+        "fontes_validas", "fontes_independentes", "fontes_primarias",
+        "fontes_consultadas", "fontes_reprovadas", "evidencias",
+        "sources", "source_urls", "resumo_verificacao", "justificativa",
+        "validacao_factual",
+    )
+    for campo in campos_transitorios:
+        verificacao.pop(campo, None)
     return verificacao
 
 
@@ -152,13 +162,36 @@ def _remover_anexos_visuais_antigos(evidencias: list[dict]) -> list[dict]:
 
 
 
+def _reclassificar_evidencias_registradas(evidencias: list[dict]) -> list[dict]:
+    """Atualiza papéis antigos não classificados conforme a lista atual de fontes confiáveis."""
+    resultado = []
+    for item in evidencias or []:
+        if not isinstance(item, dict):
+            continue
+        atualizado = dict(item)
+        if atualizado.get("tipo") == "imagem_item_visual":
+            resultado.append(atualizado)
+            continue
+        papel_anterior = str(
+            atualizado.get("source_role") or atualizado.get("papel_fonte") or ""
+        ).strip().lower()
+        if papel_anterior in {"", "unclassified", "nao_verificada"}:
+            url = atualizado.get("url_canonica_fonte") or atualizado.get("url")
+            papel_atual = _papel_fonte_por_url(str(url or ""))
+            if papel_atual not in {"", "unclassified", "nao_verificada"}:
+                atualizado["source_role"] = papel_atual
+                atualizado["papel_fonte"] = papel_atual
+        resultado.append(atualizado)
+    return resultado
+
+
 def _pesquisar_fontes_com_retry(
     tema: str,
     evidencias_iniciais: list[dict],
     max_tentativas: int = 3,
 ) -> tuple[list[dict], dict[str, Any], list[str], int]:
     """Repete pesquisa e extração quando a evidência não cumpre o mínimo editorial."""
-    evidencias = list(evidencias_iniciais or [])
+    evidencias = enriquecer_classificacao_evidencias(_reclassificar_evidencias_registradas(evidencias_iniciais))
     fontes = avaliar_fontes_independentes(evidencias)
     erros = []
     tentativas = 0
@@ -169,7 +202,11 @@ def _pesquisar_fontes_com_retry(
                 tema, max_fontes=6
             )
             erros.extend(erros_tentativa or [])
-            evidencias = _mesclar_evidencias(evidencias, adicionais)
+            evidencias = enriquecer_classificacao_evidencias(
+                _reclassificar_evidencias_registradas(
+                    _mesclar_evidencias(evidencias, adicionais)
+                )
+            )
             fontes = avaliar_fontes_independentes(evidencias)
         except Exception as exc:
             erros.append(f"tentativa_{tentativas}:{type(exc).__name__}")
@@ -333,7 +370,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                 try:
                     if not itens_visuais:
                         raise RadarImageError("item_visual_obrigatorio_ausente")
-                    imagens = buscar_imagens_radar(itens_visuais)
+                    imagens = buscar_imagens_radar(itens_visuais, evidencias_fontes=evidencias)
                     if len(imagens) != len(itens_visuais):
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
@@ -342,8 +379,13 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         "estado": "erro",
                         "aprovada": False,
                         "estado_visual": "reprovado",
+                        "erro": "imagem_nao_aprovada",
                         "erro_visual": str(exc),
+                        "diagnosticos_imagens": list(getattr(exc, "diagnosticos", []) or []),
                         "itens_visuais_tentados": artigo.get("itens_visuais") or [],
+                        "validacao_fontes": fontes,
+                        "tentativas_pesquisa": tentativas_pesquisa,
+                        "erros_pesquisa": erros_pesquisa[:12],
                         "reprocessamento_em": agora.isoformat(),
                         "publicacao_bloqueada": True,
                     }
@@ -378,6 +420,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                     "imagem_altura": imagem.get("imagem_altura"),
                     "imagem_validacao_status": imagem.get("imagem_validacao_status", "aprovada"),
                     "imagem_validacao_motivo": imagem.get("imagem_validacao_motivo"),
+                    "imagem_diagnosticos_alternativas": imagem.get("imagem_diagnosticos_alternativas") or [],
                 } for imagem in imagens]
                 novas = _mesclar_evidencias(evidencias, anexos_visuais)
                 evidencias_para_falha = novas
@@ -449,6 +492,7 @@ def reprocessar_rascunhos(ids: list[int]) -> dict[str, Any]:
                         **verificacao,
                         "estado": "ok",
                         "aprovada": False,
+                        "erro": "qualidade_editorial_reprovada",
                         "estado_editorial": "reprovado",
                         "erro_editorial": motivo,
                         "validacao_fontes": fontes_finais,

@@ -15,6 +15,7 @@ import unicodedata
 
 from services.llm_service import gerar_texto, gerar_texto_com_metadados
 from agents.idioma import trechos_suspeitos_de_ingles
+from radar.evidence import compactar_evidencias_para_prompt
 
 
 # ---------------------------------------------------------------------------
@@ -192,11 +193,27 @@ def _montar_prompt_artigo(
     urls_permitidas: set[str],
 ) -> str:
 
-    angulo = briefing.get("angulo") or briefing.get("angle")
-    pergunta_principal = briefing.get("pergunta_principal")
+    angulo = str(briefing.get("angulo") or briefing.get("angle") or "")[:300]
+    pergunta_principal = str(briefing.get("pergunta_principal") or "")[:300]
     fatos = briefing.get("fatos_confirmados") or briefing.get("fatos")
-    contexto = briefing.get("contexto")
-    evidencias = [e for e in briefing.get("evidencias", []) if e.get("fonte_extraida") and e.get("conteudo_fonte")]
+    if isinstance(fatos, list):
+        fatos = [str(item)[:260] for item in fatos[:8]]
+    elif fatos:
+        fatos = str(fatos)[:1800]
+    contexto = str(briefing.get("contexto") or "")[:800]
+    evidencias_completas = [
+        e for e in briefing.get("evidencias", [])
+        if isinstance(e, dict) and e.get("fonte_extraida") and e.get("conteudo_fonte")
+    ]
+    referencia_evidencias = " ".join(
+        str(valor or "") for valor in (
+            tema, angulo, pergunta_principal, briefing.get("resumo"),
+            briefing.get("contexto"), fatos,
+        )
+    )
+    evidencias = compactar_evidencias_para_prompt(
+        evidencias_completas, referencia_evidencias
+    )
 
     partes_briefing = [
         f"Tema: {tema}",
@@ -217,7 +234,10 @@ def _montar_prompt_artigo(
     for evidencia in evidencias:
         partes_briefing.append(
             f"Fonte: {evidencia.get('titulo_fonte') or evidencia.get('site_fonte') or 'Fonte'} | "
-            f"URL: {evidencia.get('url')} | Texto: {evidencia.get('conteudo_fonte')}"
+            f"URL: {evidencia.get('url')} | "
+            f"Papel: {evidencia.get('source_role') or evidencia.get('papel_fonte') or 'não classificado'} | "
+            f"Tipo de evidência: {evidencia.get('evidence_kind') or 'evidencia_contextual'} | "
+            f"Texto: {evidencia.get('conteudo_fonte')}"
         )
 
     if urls_permitidas:
@@ -278,6 +298,11 @@ Regras editoriais obrigatorias:
 - O titulo deve ser claro, especifico e sem clickbait.
 - Nunca invente fatos.
 - Toda afirmação factual deve ser sustentada pelas evidências extraídas acima.
+- Respeite o papel e o tipo de evidência informados para cada fonte.
+- Documentação técnica comprova somente o que descreve; não comprova, por si só, adoção comercial ou uso em produção.
+- Demonstrações, protótipos, exemplos e playgrounds comprovam apenas que a demonstração existe; não os trate como implantação em produção.
+- Estudos de caso e declarações de clientes publicados pelo fornecedor são declarações comerciais, não confirmação independente.
+- Um número isolado de estrelas, downloads, instalações ou usuários é um retrato pontual, não crescimento. Crescimento exige valores comparáveis, períodos identificados e metodologia compatível.
 - Se uma informação não estiver nas evidências, omita-a ou indique que não foi verificada.
 - Nunca invente URLs.
 - So utilize URLs presentes na lista fornecida.
@@ -334,10 +359,16 @@ dejixe isso explicitamente claro no texto.
 
 
 def _montar_prompt_noticia(fonte: dict, categoria: str, evidencias: list[dict] | None = None) -> str:
-    evidencias = evidencias or []
+    evidencias = compactar_evidencias_para_prompt(
+        evidencias or [],
+        " ".join(str(fonte.get(chave) or "") for chave in ("titulo", "resumo", "fonte")),
+    )
     contexto_extraido = "\n\n".join(
         f"Fonte extraída: {e.get('titulo_fonte') or e.get('site_fonte') or fonte.get('fonte', 'não informada')}\n"
-        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\nConteúdo:\n{e.get('conteudo_fonte', '')}"
+        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\n"
+        f"Papel: {e.get('source_role') or e.get('papel_fonte') or 'não classificado'}\n"
+        f"Tipo de evidência: {e.get('evidence_kind') or 'evidencia_contextual'}\n"
+        f"Conteúdo:\n{e.get('conteudo_fonte', '')}"
         for e in evidencias
     ) or "Nenhum conteúdo completo da fonte foi extraído."
     return f"""Voce e o Editor/Redator do blog de tecnologia DigitalTech,
@@ -377,6 +408,11 @@ Regras editoriais obrigatorias:
 - Explique quem pode ser afetado.
 - Acrescente apenas contexto que possa ser sustentado pelo material.
 - Use prioritariamente o conteúdo extraído acima; o resumo RSS é apenas apoio.
+- Respeite o papel e o tipo de evidência informados para cada fonte.
+- Documentação técnica não comprova, por si só, adoção comercial ou uso em produção.
+- Demonstrações e protótipos não comprovam implantação em produção.
+- Declarações comerciais do próprio fornecedor não são confirmação independente.
+- Um número isolado de usuários, downloads ou estrelas não comprova crescimento; crescimento exige valores comparáveis e períodos identificados.
 - Se o conteúdo extraído não sustentar uma informação, não a apresente como fato.
 - NAO invente informacao.
 - Se o material for curto, o texto tambem deve ser curto.

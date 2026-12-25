@@ -38,7 +38,7 @@ class RadarRepositoryTests(unittest.TestCase):
             topic="generative ai",
             title="Rascunho reprocessado",
             resumo="Resumo factual com evidências independentes.",
-            descricao="Conteúdo permanece em revisão humana.",
+            descricao="Conteúdo ainda não publicado.",
             categoria="Radar Tech",
             classificacao="sinal_emergente",
             justificativa_editorial="Reprocessamento controlado.",

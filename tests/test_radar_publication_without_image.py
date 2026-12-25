@@ -84,6 +84,14 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável que contextualiza a alteração técnica observada.",
             },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "titulo": "Segunda fonte técnica independente",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda evidência independente com análise própria e contexto técnico verificável.",
+            },
         ]
         generated = {
             "titulo": "Atualização do Radar",
@@ -128,7 +136,12 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             repository.saved_update.verificacao_factual["estado_visual"],
             "reprovado",
         )
-        self.assertEqual(repository.saved_update.evidencias, source_evidence)
+        evidencias_salvas = repository.saved_update.evidencias
+        self.assertEqual(
+            [{k: v for k, v in item.items() if k != "evidence_kind"} for item in evidencias_salvas],
+            source_evidence,
+        )
+        self.assertTrue(all(item.get("evidence_kind") for item in evidencias_salvas))
         self.assertTrue(repository.saved_update.verificacao_factual["publicacao_bloqueada"])
 
 
@@ -155,6 +168,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Confirmação editorial independente extraída e verificada com contexto suficiente.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda confirmação editorial independente apresenta análise técnica própria, descreve os fatos observados e acrescenta contexto verificável.",
             },
         ]
         generated = {
@@ -271,7 +291,14 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_type": "rss",
                 "source_role": "independent",
                 "fonte_extraida": True,
-                "conteudo_fonte": "Evidência independente verificável sobre a alteração técnica observada no projeto.",
+                "conteudo_fonte": "Evidência independente verificável descreve a alteração técnica observada no projeto, contextualiza seus efeitos e apresenta elementos próprios para conferência.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda análise técnica independente descreve a implementação observada, apresenta contexto próprio e acrescenta elementos verificáveis sobre o projeto.",
             },
         ]
         pauta_inconsistente = {

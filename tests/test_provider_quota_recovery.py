@@ -5,6 +5,11 @@ from services import llm_service
 
 
 class ProviderQuotaRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        llm_service._PERSISTENCIA_COOLDOWNS_CARREGADA = False
+
     @patch.object(llm_service, "GEMINI_KEY", "test-key")
     @patch("google.genai.Client")
     def test_gemini_output_token_budget_is_explicit(self, client_class):
@@ -156,6 +161,288 @@ class ProviderQuotaRecoveryTests(unittest.TestCase):
             )
             self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["groq"], 523)
         llm_service._PROVEDOR_COOLDOWNS.clear()
+
+
+    def test_gemini_per_day_quota_sets_long_cooldown(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=700):
+            llm_service._registrar_falha_provedor(
+                "Gemini",
+                RuntimeError(
+                    "HTTP 429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+                ),
+            )
+            self.assertEqual(
+                llm_service._PROVEDOR_COOLDOWNS["gemini"],
+                700 + 24 * 60 * 60,
+            )
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_groq_token_reset_header_is_respected(self):
+        class Response:
+            status_code = 429
+            text = "TPM limit reached"
+            headers = {"x-ratelimit-reset-tokens": "2.5s"}
+
+        class ApiError(Exception):
+            response = Response()
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=800):
+            llm_service._registrar_falha_provedor("Groq", ApiError("HTTP 429"))
+            self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["groq"], 803)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_provider_usage_metrics_record_requests_and_prompt_size(self):
+        from unittest.mock import Mock
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        provider = Mock(return_value="resposta válida")
+        with patch.object(llm_service, "PROVEDORES", [("Groq", provider)]):
+            self.assertEqual(llm_service.gerar_texto("prompt curto"), "resposta válida")
+        estado = llm_service.obter_estado_provedores()["groq"]
+        self.assertEqual(estado["requisicoes"], 1)
+        self.assertEqual(estado["sucessos"], 1)
+        self.assertEqual(estado["falhas"], 0)
+        self.assertEqual(estado["caracteres_prompt"], len("prompt curto"))
+        llm_service._ESTADO_PROVEDORES.clear()
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+
+    def test_loads_persisted_gemini_cooldown_from_neon(self):
+        import json
+
+        class Result:
+            def fetchall(self):
+                return [
+                    (
+                        "ai_provider_status_gemini",
+                        json.dumps({
+                            "provider": "gemini",
+                            "estado": "cota_excedida",
+                            "ultimo_erro": "daily quota",
+                            "cooldown_until_epoch": 2000,
+                        }),
+                    ),
+                    (
+                        "ai_provider_status_ollama_local",
+                        json.dumps({
+                            "provider": "ollama local",
+                            "estado": "indisponivel",
+                            "cooldown_until_epoch": 3000,
+                        }),
+                    ),
+                ]
+
+        class Session:
+            def execute(self, *args, **kwargs):
+                return Result()
+            def close(self):
+                return None
+
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        with patch("config.database.SessionLocal", return_value=Session()), patch.object(
+            llm_service, "_PERSISTENCIA_COOLDOWNS_CARREGADA", False
+        ), patch.object(llm_service.time, "time", return_value=1000), patch.object(
+            llm_service.time, "monotonic", return_value=50
+        ):
+            self.assertTrue(llm_service._provedor_em_cooldown("Gemini"))
+            self.assertFalse(llm_service._provedor_em_cooldown("Ollama local"))
+            self.assertEqual(llm_service._ESTADO_PROVEDORES["gemini"]["estado"], "cota_excedida")
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        llm_service._ESTADO_PROVEDORES.clear()
+        llm_service._PERSISTENCIA_COOLDOWNS_CARREGADA = False
+
+    def test_persists_daily_quota_cooldown_to_neon(self):
+        import json
+
+        class Session:
+            def __init__(self):
+                self.sql = ""
+                self.params = {}
+                self.committed = False
+            def execute(self, statement, params):
+                self.sql = str(statement)
+                self.params = params
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                return None
+            def close(self):
+                return None
+
+        session = Session()
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch("config.database.SessionLocal", return_value=session), patch.object(
+            llm_service.time, "time", return_value=1000
+        ), patch.object(llm_service.time, "monotonic", return_value=50):
+            llm_service._registrar_falha_provedor(
+                "Gemini", RuntimeError("HTTP 429 daily quota exceeded?key=secretvalue Bearer token123")
+            )
+
+        payload = json.loads(session.params["valor"])
+        self.assertEqual(session.params["chave"], "ai_provider_status_gemini")
+        self.assertEqual(payload["provider"], "gemini")
+        self.assertEqual(payload["estado"], "cota_excedida")
+        self.assertEqual(payload["cooldown_until_epoch"], 1000 + 24 * 60 * 60)
+        self.assertNotIn("secretvalue", payload["ultimo_erro"])
+        self.assertNotIn("token123", payload["ultimo_erro"])
+        estado_memoria = llm_service._ESTADO_PROVEDORES["gemini"]["ultimo_erro"]
+        self.assertNotIn("secretvalue", estado_memoria)
+        self.assertNotIn("token123", estado_memoria)
+        self.assertIn("ON CONFLICT", session.sql)
+        self.assertTrue(session.committed)
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+
+    def test_openrouter_invalid_structured_output_moves_to_next_model_without_same_model_retry(self):
+        from unittest.mock import Mock
+        import httpx
+
+        response = httpx.Response(
+            200,
+            json={"choices": [{"message": {"tool_calls": []}}]},
+            request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+        )
+        post = Mock(return_value=response)
+        fallback_result = {
+            "dados": {"ok": True},
+            "provedor": "Ollama local",
+            "modelo": "qwen2.5:3b",
+            "tempo_ms": 12,
+        }
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        with patch.object(llm_service, "OPENROUTER_KEY", "test-key"), patch.object(
+            llm_service, "OPENROUTER_MODEL", "model-one:free"
+        ), patch.object(
+            llm_service, "OPENROUTER_FALLBACK_MODELS", ["model-two:free"]
+        ), patch("httpx.post", post), patch.object(
+            llm_service, "_gerar_json_com_provedores_gratuitos",
+            return_value=fallback_result,
+        ) as fallback:
+            resultado = llm_service.gerar_json_com_metadados(
+                "prompt", "validar", "descrição", schema, tentativas_por_modelo=2
+            )
+
+        self.assertEqual(resultado, fallback_result)
+        self.assertEqual(post.call_count, 2)
+        fallback.assert_called_once()
+
+    def test_openrouter_429_stops_other_models_and_uses_external_fallback(self):
+        from unittest.mock import Mock
+        import httpx
+
+        response = httpx.Response(
+            429,
+            text='{"error":{"message":"free-models-per-day quota exceeded"}}',
+            request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+        )
+        post = Mock(return_value=response)
+        fallback_result = {
+            "dados": {"ok": True},
+            "provedor": "Ollama local",
+            "modelo": "qwen2.5:3b",
+            "tempo_ms": 12,
+        }
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        with patch.object(llm_service, "OPENROUTER_KEY", "test-key"), patch.object(
+            llm_service, "OPENROUTER_MODEL", "model-one:free"
+        ), patch.object(
+            llm_service, "OPENROUTER_FALLBACK_MODELS", ["model-two:free"]
+        ), patch("httpx.post", post), patch.object(
+            llm_service, "_gerar_json_com_provedores_gratuitos",
+            return_value=fallback_result,
+        ) as fallback:
+            resultado = llm_service.gerar_json_com_metadados(
+                "prompt", "validar", "descrição", schema, tentativas_por_modelo=2
+            )
+
+        self.assertEqual(resultado, fallback_result)
+        self.assertEqual(post.call_count, 1)
+        fallback.assert_called_once()
+
+
+    def test_ollama_cooldown_is_local_to_ephemeral_workflow(self):
+        with patch.object(llm_service, "_persistir_cooldown_provedor") as persist, patch.object(
+            llm_service.time, "monotonic", return_value=50
+        ):
+            llm_service._registrar_falha_provedor(
+                "Ollama local", RuntimeError("connection refused")
+            )
+
+        self.assertEqual(llm_service._PROVEDOR_COOLDOWNS["ollama local"], 50 + 5 * 60)
+        persist.assert_not_called()
+
+
+    def test_invalid_json_moves_to_next_free_provider_without_retrying_same_one(self):
+        from unittest.mock import Mock
+
+        groq = Mock(return_value="resposta sem JSON")
+        ollama = Mock(return_value='{"ok": true}')
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+            "additionalProperties": False,
+        }
+        with patch.object(
+            llm_service, "PROVEDORES", [("Groq", groq), ("Ollama local", ollama)]
+        ), patch.object(llm_service, "GROQ_KEY", "test-key"), patch.object(
+            llm_service, "GEMINI_KEY", ""
+        ):
+            resultado = llm_service._gerar_json_com_provedores_gratuitos(
+                "prompt", "validar", "descrição", schema,
+                tentativas_por_modelo=2, erros_anteriores=[],
+            )
+
+        self.assertEqual(resultado["dados"], {"ok": True})
+        self.assertEqual(resultado["provedor"], "Ollama local")
+        groq.assert_called_once()
+        ollama.assert_called_once()
+
+
+    def test_malformed_article_output_moves_to_next_provider_without_retry(self):
+        from unittest.mock import Mock
+
+        groq = Mock(return_value="resposta sem título nem corpo")
+        ollama = Mock(return_value=(
+            "TITULO: Artigo de teste\n"
+            "RESUMO: Resumo factual.\n"
+            "TEMPO_LEITURA: 3 min\n"
+            "===CORPO===\n"
+            "Conteúdo técnico validado para o teste."
+        ))
+        with patch.object(
+            llm_service, "PROVEDORES", [("Groq", groq), ("Ollama local", ollama)]
+        ), patch.object(llm_service, "GROQ_KEY", "test-key"), patch.object(
+            llm_service, "GEMINI_KEY", ""
+        ), patch.object(
+            llm_service, "_registrar_sucesso_provedor"
+        ) as sucesso, patch.object(
+            llm_service, "_registrar_falha_provedor"
+        ) as falha:
+            artigo = llm_service.gerar_artigo(
+                "Tema de teste", "Tecnologia", tentativas_por_provedor=2
+            )
+
+        self.assertEqual(artigo["titulo"], "Artigo de teste")
+        self.assertEqual(artigo["provedor"], "Ollama local")
+        groq.assert_called_once()
+        ollama.assert_called_once()
+        falha.assert_called_once()
+        sucesso.assert_called_once_with("Ollama local")
 
 
 if __name__ == "__main__":

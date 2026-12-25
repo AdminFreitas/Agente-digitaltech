@@ -21,7 +21,7 @@ from radar.config import RADAR_MAX_UPDATES_PER_RUN
 from radar.images import RadarImageError, buscar_imagens_radar
 from radar.models import RadarSignal, RadarUpdate
 from radar.repository import RadarRepository
-from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa
+from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa, enriquecer_classificacao_evidencias
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 
@@ -97,7 +97,7 @@ def executar_radar(
             candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
-            evidencias = _extrair_evidencias(sinais)
+            evidencias = enriquecer_classificacao_evidencias(_extrair_evidencias(sinais))
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
@@ -132,6 +132,7 @@ def executar_radar(
                 })
 
             itens_visuais = artigo.get("itens_visuais") or []
+            diagnosticos_imagens: list[dict[str, Any]] = []
             if not itens_visuais:
                 imagens = []
                 resultado["atualizacoes_sem_imagem"] += 1
@@ -142,11 +143,12 @@ def executar_radar(
                     })
             else:
                 try:
-                    imagens = buscar_imagens_radar(itens_visuais)
+                    imagens = buscar_imagens_radar(itens_visuais, evidencias_fontes=evidencias)
                     if len(imagens) != len(itens_visuais):
                         raise RadarImageError("quantidade_de_imagens_incompleta")
                 except RadarImageError as exc:
                     imagens = []
+                    diagnosticos_imagens = list(getattr(exc, "diagnosticos", []) or [])
                     resultado["atualizacoes_sem_imagem"] += 1
                     resultado.setdefault("avisos_imagens", []).append({
                         "topico": topic,
@@ -174,6 +176,7 @@ def executar_radar(
                 "imagem_altura": imagem.get("imagem_altura"),
                 "imagem_validacao_status": imagem.get("imagem_validacao_status", "aprovada"),
                 "imagem_validacao_motivo": imagem.get("imagem_validacao_motivo"),
+                "imagem_diagnosticos_alternativas": imagem.get("imagem_diagnosticos_alternativas") or [],
             } for imagem in imagens)
             artigo["evidencias"] = evidencias
             artigo["briefing"] = {"evidencias": evidencias, "estado_pesquisa": "ok"}
@@ -193,6 +196,7 @@ def executar_radar(
                     "aprovada": False,
                     "estado_visual": "reprovado",
                     "erro_visual": motivo_visual,
+                    "diagnosticos_imagens": diagnosticos_imagens,
                     "itens_visuais_tentados": artigo.get("itens_visuais") or [],
                     "publicacao_bloqueada": True,
                 }
@@ -494,6 +498,14 @@ def _item_visual_valido(nome: str, consulta: str, corpo: str) -> bool:
         "image", "framework", "library", "biblioteca", "modelo", "model",
         "sensor", "tela", "screen", "robot", "robotica",
     }
+    descritores_foto = {"product", "produto", "photo", "foto", "photograph"}
+    contexto_fisico = {
+        "hardware", "device", "phone", "smartphone", "tablet", "computer",
+        "laptop", "monitor", "board", "chip", "sensor", "camera", "robot",
+        "robotics", "development", "placa", "dispositivo", "celular",
+    }
+    if tokens_consulta & descritores_foto and not tokens_consulta & contexto_fisico:
+        return False
     return bool(tokens_consulta & descritores_visuais)
 
 

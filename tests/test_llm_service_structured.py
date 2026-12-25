@@ -145,39 +145,6 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
         esperado = {"pergunta_principal": "Como verificar um domínio com fontes públicas?"}
         post.side_effect = [
             _resposta_tool("nvidia/nemotron-3.5-lightning:free", chamadas=False),
-            _resposta_tool("nvidia/nemotron-3.5-lightning:free", chamadas=False),
-            _resposta_tool("google/gemma-4-26b-a4b-it:free", esperado),
-        ]
-
-        resultado = llm_service.gerar_json_com_metadados(
-            prompt="Use as evidências fornecidas.",
-            nome_funcao="registrar_briefing_investigativo",
-            descricao_funcao="Retorne o briefing.",
-            schema=self.schema,
-        )
-
-        self.assertEqual(resultado["dados"], esperado)
-        self.assertEqual(post.call_count, 3)
-        self.assertEqual(post.call_args_list[2].kwargs["json"]["model"], "google/gemma-4-26b-a4b-it:free")
-
-    @patch.object(llm_service, "OPENROUTER_KEY", "test-key")
-    @patch.object(llm_service, "OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")
-    @patch.object(
-        llm_service, "OPENROUTER_FALLBACK_MODELS",
-        ["google/gemma-4-26b-a4b-it:free"],
-    )
-    @patch.object(llm_service, "_aguardar_retry")
-    @patch("httpx.post")
-    def test_upstream_429_skips_model_and_tries_next_free_model(self, post, aguardar_retry):
-        esperado = {"pergunta_principal": "Como validar uma fonte primária?"}
-        requisicao = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
-        resposta_429 = httpx.Response(
-            429,
-            request=requisicao,
-            text='{"error":{"message":"temporarily rate-limited upstream"}}',
-        )
-        post.side_effect = [
-            resposta_429,
             _resposta_tool("google/gemma-4-26b-a4b-it:free", esperado),
         ]
 
@@ -190,11 +157,50 @@ class OpenRouterStructuredOutputTests(unittest.TestCase):
 
         self.assertEqual(resultado["dados"], esperado)
         self.assertEqual(post.call_count, 2)
-        self.assertEqual(
-            post.call_args_list[1].kwargs["json"]["model"],
-            "google/gemma-4-26b-a4b-it:free",
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["model"], "google/gemma-4-26b-a4b-it:free")
+
+    @patch.object(llm_service, "OPENROUTER_KEY", "test-key")
+    @patch.object(llm_service, "OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")
+    @patch.object(
+        llm_service, "OPENROUTER_FALLBACK_MODELS",
+        ["google/gemma-4-26b-a4b-it:free"],
+    )
+    @patch.object(llm_service, "_aguardar_retry")
+    @patch("httpx.post")
+    def test_upstream_429_skips_openrouter_and_uses_external_fallback(self, post, aguardar_retry):
+        esperado = {"pergunta_principal": "Como validar uma fonte primária?"}
+        requisicao = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+        resposta_429 = httpx.Response(
+            429,
+            request=requisicao,
+            text='{"error":{"message":"temporarily rate-limited upstream"}}',
         )
-        aguardar_retry.assert_called_once()
+        post.side_effect = [
+            resposta_429,
+            _resposta_tool("google/gemma-4-26b-a4b-it:free", esperado),
+        ]
+
+        fallback_result = {
+            "dados": esperado,
+            "provedor": "Ollama local",
+            "modelo": "qwen2.5:3b",
+            "tempo_ms": 12,
+        }
+        with patch.object(
+            llm_service, "_gerar_json_com_provedores_gratuitos",
+            return_value=fallback_result,
+        ) as fallback:
+            resultado = llm_service.gerar_json_com_metadados(
+                prompt="Use as evidências fornecidas.",
+                nome_funcao="registrar_briefing_investigativo",
+                descricao_funcao="Retorne o briefing.",
+                schema=self.schema,
+            )
+
+        self.assertEqual(resultado, fallback_result)
+        self.assertEqual(post.call_count, 1)
+        fallback.assert_called_once()
+        aguardar_retry.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ import re
 import unicodedata
 import time
 from datetime import date
+from typing import Any
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -40,6 +41,7 @@ OLLAMA_TIMEOUT_SECONDS = max(30, min(int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "24
 
 # ── Modelos por provedor ───────────────────────────────────────────────────
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GROQ_MAX_OUTPUT_TOKENS", "1600")), 2048))
 GROK_MODEL         = os.getenv("GROK_MODEL", "grok-4.1-fast")
 GEMINI_MODEL       = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 GEMINI_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "1600")), 2048))
@@ -281,16 +283,24 @@ def _tentar_groq(prompt: str) -> str:
                 "model": GROQ_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.7,
-                # 2.048 tokens bastam para os formatos de conteúdo do agente
-                # e reduzem o pico de reserva contra o limite TPM da conta.
-                "max_completion_tokens": 2048,
+                # Limite configurável para reduzir picos de reserva contra o TPM.
+                "max_completion_tokens": GROQ_MAX_OUTPUT_TOKENS,
             },
             timeout=120,
         )
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]
     except httpx.HTTPStatusError as e:
-        raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:200]}")
+        headers = e.response.headers
+        reset = (
+            headers.get("Retry-After")
+            or headers.get("x-ratelimit-reset-tokens")
+            or headers.get("x-ratelimit-reset-requests")
+            or ""
+        )
+        raise RuntimeError(
+            f"HTTP {e.response.status_code}: {e.response.text[:200]} Retry-After: {reset}"
+        )
 
 
 def _tentar_grok(prompt: str) -> str:
@@ -548,8 +558,8 @@ def _tentar_openrouter(prompt: str) -> str:
             if e.response.status_code == 401:
                 raise RuntimeError(detalhe) from e
         except Exception as e:
-            erros.append(f"{modelo}: {e}")
-            print(f"[LLM] OpenRouter {modelo} falhou: {e}; tentando próximo modelo gratuito")
+            erros.append(f"{modelo}: {_sanitizar_erro_provedor(e)}")
+            print(f"[LLM] OpenRouter {modelo} falhou: {_sanitizar_erro_provedor(e)}; tentando próximo modelo gratuito")
 
     raise RuntimeError(
         "Todos os modelos gratuitos configurados na OpenRouter falharam: "
@@ -637,40 +647,247 @@ def _erro_transitorio(erro: Exception) -> bool:
 
 
 def _aguardar_retry(tentativa: int, erro: Exception | None = None) -> None:
-    """Backoff exponencial limitado; respeita Retry-After quando disponível."""
+    """Backoff exponencial limitado; respeita Retry-After e headers de reset."""
     espera = min(2 ** max(1, tentativa), 30)
-    resposta = getattr(erro, "response", None)
-    retry_after = getattr(resposta, "headers", {}).get("Retry-After") if resposta is not None else None
-    if not retry_after and erro is not None:
-        correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", str(erro), re.IGNORECASE)
-        retry_after = correspondencia.group(1) if correspondencia else None
-    if retry_after:
-        try:
-            espera = min(60, max(0, int(float(retry_after))))
-        except (TypeError, ValueError):
-            pass
+    if erro is not None:
+        retry = _segundos_retry_informados(str(erro), getattr(erro, "response", None))
+        if retry is not None:
+            espera = min(60, retry)
     print(f"[LLM] Aguardando {espera}s antes de repetir a chamada...")
     time.sleep(espera)
 
 
 _PROVEDOR_COOLDOWNS: dict[str, float] = {}
+_ESTADO_PROVEDORES: dict[str, dict[str, Any]] = {}
+_PERSISTENCIA_COOLDOWNS_CARREGADA = False
+
+
+def _slug_provedor(nome: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(nome or "").strip().lower()).strip("_")
+
+
+def _carregar_cooldowns_persistentes() -> None:
+    """Carrega bloqueios de cota do Neon para que sobrevivam entre workflows."""
+    global _PERSISTENCIA_COOLDOWNS_CARREGADA
+    if _PERSISTENCIA_COOLDOWNS_CARREGADA:
+        return
+    _PERSISTENCIA_COOLDOWNS_CARREGADA = True
+    db = None
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        if SessionLocal is None:
+            return
+        db = SessionLocal()
+        linhas = db.execute(
+            text("SELECT chave, valor FROM configuracoes WHERE chave LIKE :prefixo"),
+            {"prefixo": "ai_provider_status_%"},
+        ).fetchall()
+        agora_epoch = time.time()
+        agora_monotonic = time.monotonic()
+        for linha in linhas:
+            chave, valor = linha[0], linha[1]
+            try:
+                dados = json.loads(valor or "{}")
+            except (TypeError, ValueError):
+                continue
+            nome = str(
+                dados.get("provider")
+                or str(chave).removeprefix("ai_provider_status_").replace("_", " ")
+            ).strip().lower()
+            if nome in {"ollama", "ollama local"}:
+                continue
+            ate = float(dados.get("cooldown_until_epoch") or 0)
+            restante = ate - agora_epoch
+            if not nome or restante <= 0:
+                continue
+            _PROVEDOR_COOLDOWNS[nome] = max(
+                _PROVEDOR_COOLDOWNS.get(nome, 0.0),
+                agora_monotonic + restante,
+            )
+            estado = _estado_provedor(nome)
+            estado["estado"] = dados.get("estado") or "cota_excedida"
+            estado["ultimo_erro"] = dados.get("ultimo_erro")
+            print(
+                f"[LLM] Cooldown persistente carregado | provedor={nome} | "
+                f"restante={int(restante)}s",
+                flush=True,
+            )
+    except Exception as exc:
+        print(
+            f"[LLM] Não foi possível carregar cooldowns persistentes: {type(exc).__name__}",
+            flush=True,
+        )
+    finally:
+        if db is not None:
+            db.close()
+
+
+def _sanitizar_erro_provedor(erro: Exception | str) -> str:
+    mensagem = str(erro)[:240]
+    mensagem = re.sub(
+        r"(?i)(api[_ -]?key|token|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
+        r"\1\2[REDACTED]",
+        mensagem,
+    )
+    mensagem = re.sub(
+        r"(?i)([?&](?:key|api_key|token|secret)=)[^&\s]+",
+        r"\1[REDACTED]",
+        mensagem,
+    )
+    return re.sub(
+        r"(?i)(bearer\s+)[A-Za-z0-9._-]+",
+        r"\1[REDACTED]",
+        mensagem,
+    )
+
+
+def _persistir_cooldown_provedor(
+    nome: str, segundos: int, estado: dict[str, Any], erro: Exception
+) -> None:
+    """Persiste o cooldown no armazenamento chave/valor já existente do Neon."""
+    db = None
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        if SessionLocal is None:
+            return
+        chave = f"ai_provider_status_{_slug_provedor(nome)}"
+        cooldown_ate = int(time.time() + max(1, segundos))
+        mensagem = _sanitizar_erro_provedor(erro)
+        payload = json.dumps({
+            "provider": nome,
+            "estado": estado.get("estado") or "indisponivel",
+            "ultimo_erro": mensagem,
+            "cooldown_until_epoch": cooldown_ate,
+            "atualizado_em_epoch": int(time.time()),
+        }, ensure_ascii=False)
+        db = SessionLocal()
+        db.execute(
+            text("""
+                INSERT INTO configuracoes (chave, valor, descricao)
+                VALUES (:chave, :valor, :descricao)
+                ON CONFLICT (chave) DO UPDATE SET
+                    valor = jsonb_set(
+                        COALESCE(NULLIF(configuracoes.valor, '')::jsonb, '{}'::jsonb)
+                            || CAST(:valor AS jsonb),
+                        '{cooldown_until_epoch}',
+                        to_jsonb(GREATEST(
+                            COALESCE(
+                                (NULLIF(configuracoes.valor, '')::jsonb ->> 'cooldown_until_epoch')::double precision,
+                                0
+                            ),
+                            CAST(:cooldown_until_epoch AS double precision)
+                        )),
+                        true
+                    )::text,
+                    atualizado_em = NOW()
+            """),
+            {
+                "chave": chave,
+                "valor": payload,
+                "descricao": "Cooldown e estado operacional do provedor de IA",
+                "cooldown_until_epoch": cooldown_ate,
+            },
+        )
+        db.commit()
+    except Exception as exc:
+        if db is not None:
+            db.rollback()
+        print(
+            f"[LLM] Não foi possível persistir cooldown de {nome}: {type(exc).__name__}",
+            flush=True,
+        )
+    finally:
+        if db is not None:
+            db.close()
+
+
+def _estado_provedor(nome: str) -> dict[str, Any]:
+    chave = nome.strip().lower()
+    return _ESTADO_PROVEDORES.setdefault(chave, {
+        "requisicoes": 0,
+        "sucessos": 0,
+        "falhas": 0,
+        "caracteres_prompt": 0,
+        "estado": "disponivel",
+        "ultimo_erro": None,
+    })
+
+
+def _registrar_inicio_provedor(nome: str, prompt: str = "") -> None:
+    estado = _estado_provedor(nome)
+    estado["requisicoes"] += 1
+    estado["caracteres_prompt"] += len(str(prompt or ""))
+    print(
+        f"[LLM] Consumo {nome}: requisicao={estado['requisicoes']} "
+        f"prompt_chars={len(str(prompt or ''))} "
+        f"prompt_chars_total={estado['caracteres_prompt']}",
+        flush=True,
+    )
+
+
+def _registrar_sucesso_provedor(nome: str) -> None:
+    estado = _estado_provedor(nome)
+    estado["sucessos"] += 1
+    estado["estado"] = "disponivel"
+    estado["ultimo_erro"] = None
+
+
+def obter_estado_provedores() -> dict[str, dict[str, Any]]:
+    """Retorna métricas locais do workflow, sem estimar tokens ou custo."""
+    _carregar_cooldowns_persistentes()
+    agora = time.monotonic()
+    return {
+        nome: {
+            **estado,
+            "cooldown_restante_segundos": max(
+                0, int(_PROVEDOR_COOLDOWNS.get(nome, 0.0) - agora)
+            ),
+        }
+        for nome, estado in _ESTADO_PROVEDORES.items()
+    }
 
 
 def _provedor_em_cooldown(nome: str) -> bool:
+    _carregar_cooldowns_persistentes()
     return time.monotonic() < _PROVEDOR_COOLDOWNS.get(nome.strip().lower(), 0.0)
 
 
 def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
     headers = getattr(resposta, "headers", {}) if resposta is not None else {}
-    retry_after = headers.get("Retry-After") if headers else None
-    if retry_after:
-        try:
-            return max(1, min(24 * 60 * 60, int(float(retry_after))))
-        except (TypeError, ValueError):
-            pass
-    correspondencia = re.search(r"retry-after\s*[:=]\s*(\d+)", mensagem, re.IGNORECASE)
+    for nome_header in (
+        "Retry-After", "x-ratelimit-reset-tokens",
+        "x-ratelimit-reset-requests", "retry-after-ms",
+    ):
+        valor = headers.get(nome_header) if headers else None
+        if not valor:
+            continue
+        correspondencia_header = re.search(
+            r"(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hr|hours)?",
+            str(valor), re.IGNORECASE,
+        )
+        if not correspondencia_header:
+            continue
+        quantidade = float(correspondencia_header.group(1))
+        unidade = (correspondencia_header.group(2) or "s").lower()
+        fator = 0.001 if unidade == "ms" else (
+            3600 if unidade in {"h", "hr", "hours"} else
+            60 if unidade in {"m", "min", "minutes"} else 1
+        )
+        return max(1, min(24 * 60 * 60, int(quantidade * fator + 0.999)))
+    correspondencia = re.search(
+        r"retry-after\s*[:=]\s*(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hr|hours)?",
+        mensagem, re.IGNORECASE,
+    )
     if correspondencia:
-        return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
+        valor = float(correspondencia.group(1))
+        unidade = (correspondencia.group(2) or "s").lower()
+        fator = 0.001 if unidade == "ms" else (
+            3600 if unidade in {"h", "hr", "hours"} else
+            60 if unidade in {"m", "min", "minutes"} else 1
+        )
+        return max(1, min(24 * 60 * 60, int(valor * fator + 0.999)))
     correspondencia = re.search(r"retryDelay[^0-9]{0,20}(\d+)\s*s", mensagem, re.IGNORECASE)
     if correspondencia:
         return max(1, min(24 * 60 * 60, int(correspondencia.group(1))))
@@ -687,18 +904,23 @@ def _segundos_retry_informados(mensagem: str, resposta=None) -> int | None:
 
 
 def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
+    estado = _estado_provedor(nome)
+    estado["falhas"] += 1
+    estado["ultimo_erro"] = _sanitizar_erro_provedor(erro)
+    estado["estado"] = "cota_excedida" if _erro_limite_provedor(erro) else "indisponivel"
     mensagem = str(erro).lower()
     resposta = getattr(erro, "response", None)
     corpo_resposta = getattr(resposta, "text", "") if resposta is not None else ""
     mensagem = f"{mensagem} {str(corpo_resposta).lower()}"
     nome_normalizado = nome.strip().lower()
     segundos = 0
-    if "429" in mensagem:
+    if _erro_limite_provedor(erro):
         retry = _segundos_retry_informados(mensagem, resposta)
         cota_diaria = any(token in mensagem for token in (
-            "resource_exhausted", "quota exceeded", "quota_exceeded",
-            "daily quota", "free-models-per-day", "per day", "per-day",
-            "insufficient_quota", "limit: 0",
+            "daily quota", "free-models-per-day", "free-tier-per-day",
+            "per day", "per-day", "perday", "per_day",
+            "requests_per_day", "requestsperday", "free_tier_requests",
+            "daily_limit", "daily limit", "quota per day",
         ))
         segundos = retry or (24 * 60 * 60 if cota_diaria and (
             "gemini" in nome_normalizado or "openrouter" in nome_normalizado
@@ -707,8 +929,18 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         "http 401", "http 403", "unauthorized", "invalid api key", "permission denied",
     )):
         segundos = 60 * 60
+    elif any(token in mensagem for token in (
+        "http 500", "http 502", "http 503", "http 504",
+        "timeout", "timed out", "temporarily unavailable",
+        "connection reset", "connection refused", "server disconnected",
+    )):
+        segundos = 5 * 60
     if segundos:
         _PROVEDOR_COOLDOWNS[nome_normalizado] = time.monotonic() + segundos
+        # Ollama é efêmero no runner: cada workflow recria o serviço local.
+        # Seu cooldown vale apenas para a execução atual, não para a próxima.
+        if nome_normalizado not in {"ollama", "ollama local"}:
+            _persistir_cooldown_provedor(nome_normalizado, segundos, estado, erro)
         print(f"[LLM] Provedor {nome} em cooldown por {segundos}s após falha de cota/serviço.")
 
 
@@ -738,14 +970,15 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
             inicio = time.monotonic()
             try:
                 print(f"[LLM] Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
+                _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
                 tempo_total = time.monotonic() - inicio
                 print(f"[LLM] {nome} respondeu em {tempo_total:.1f}s")
             except Exception as e:
                 tempo_total = time.monotonic() - inicio
-                print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {e}")
+                print(f"[LLM] {nome} falhou apos {tempo_total:.1f}s: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {_sanitizar_erro_provedor(e)}")
                 if _erro_limite_provedor(e):
                     break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
@@ -758,11 +991,15 @@ def gerar_artigo(tema: str, categoria: str = "Tecnologia", tentativas_por_proved
 
             try:
                 dados = _parsear_resposta(texto)
+                _registrar_sucesso_provedor(nome)
                 print(f"[LLM] ✅ Sucesso com {nome} | Titulo: {dados['titulo'][:60]}...")
                 return _montar_artigo(dados, categoria, nome)
             except ValueError as e:
-                print(f"[LLM] {nome} retornou resposta malformada: {e}")
-                erros.append(f"{nome} (tentativa {tentativa}): malformada — {e}")
+                print(f"[LLM] {nome} retornou resposta malformada: {_sanitizar_erro_provedor(e)}")
+                _registrar_falha_provedor(nome, e)
+                erros.append(f"{nome} (tentativa {tentativa}): malformada — {_sanitizar_erro_provedor(e)}")
+                # Resposta inválida não é repetida no mesmo provedor.
+                break
 
     raise RuntimeError("Todos os provedores falharam:\n" + "\n".join(erros))
 
@@ -780,14 +1017,16 @@ def gerar_texto(prompt: str, tentativas_por_provedor: int = 2) -> str:
         for tentativa in range(1, tentativas_por_provedor + 1):
             try:
                 print(f"[LLM] (gerar_texto) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
+                _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
                 if texto and texto.strip():
+                    _registrar_sucesso_provedor(nome)
                     return texto.strip()
                 raise RuntimeError("resposta vazia")
             except Exception as e:
-                print(f"[LLM] (gerar_texto) {nome} falhou: {e}")
+                print(f"[LLM] (gerar_texto) {nome} falhou: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {_sanitizar_erro_provedor(e)}")
                 if _erro_limite_provedor(e):
                     break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:
@@ -914,9 +1153,11 @@ Solicitação:
         prompt_atual = prompt_json
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
+                _registrar_inicio_provedor(nome, prompt_atual)
                 texto = funcao(prompt_atual)
                 dados = _extrair_json_objeto(texto)
                 _validar_schema_json(dados, schema)
+                _registrar_sucesso_provedor(nome)
                 modelo_real = MODELO_POR_PROVEDOR.get(nome, "")
                 tempo_ms = int((time.monotonic() - inicio_total) * 1000)
                 print(f"[LLM] JSON estruturado validado com {nome} ({modelo_real or 'modelo configurado'})")
@@ -933,14 +1174,11 @@ Solicitação:
                 print(f"[LLM] Fallback JSON {detalhe}")
                 if _erro_limite_provedor(exc):
                     break
-                if tentativa < max(1, int(tentativas_por_modelo)):
-                    if _erro_transitorio(exc):
-                        _aguardar_retry(tentativa, exc)
-                    prompt_atual = (
-                        prompt_json
-                        + f"\n\nA resposta anterior falhou na validação: {str(exc)[:240]}. "
-                        + "Corrija a resposta e retorne somente o objeto JSON completo."
-                    )
+                if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
+                    _aguardar_retry(tentativa, exc)
+                    continue
+                # JSON inválido/schema reprovado: não repetir no mesmo provedor.
+                break
 
     raise RuntimeError(
         "Nenhum provedor gratuito conseguiu retornar JSON estruturado válido: "
@@ -1001,6 +1239,7 @@ def gerar_json_com_metadados(
         prompt_atual = prompt
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
+                _registrar_inicio_provedor("OpenRouter", prompt_atual)
                 resposta = httpx.post(
                     f"{base_url}/chat/completions",
                     headers={
@@ -1051,6 +1290,7 @@ def gerar_json_com_metadados(
                     raise ValueError("argumentos estruturados não formam um objeto JSON")
                 _validar_schema_json(dados, schema)
 
+                _registrar_sucesso_provedor("OpenRouter")
                 modelo_real = payload.get("model") or modelo
                 MODELO_POR_PROVEDOR["OpenRouter"] = modelo_real
                 tempo_ms = int((time.monotonic() - inicio_total) * 1000)
@@ -1063,37 +1303,30 @@ def gerar_json_com_metadados(
                 }
 
             except httpx.HTTPStatusError as exc:
+                _registrar_falha_provedor("OpenRouter", exc)
                 detalhe = f"HTTP {exc.response.status_code}: {exc.response.text[:240]}"
                 erros.append(f"{modelo} tentativa {tentativa}: {detalhe}")
                 print(f"[LLM] Briefing estruturado {modelo} falhou: {detalhe}")
                 if exc.response.status_code in {401, 429}:
-                    _registrar_falha_provedor("OpenRouter", exc)
-                    detalhe_limite = str(exc.response.text or "").lower()
-                    if exc.response.status_code == 401 or any(token in detalhe_limite for token in (
-                        "free-models-per-day", "daily quota", "quota exceeded",
-                        "quota_exceeded", "insufficient_quota", "per-day",
-                    )):
-                        quota_openrouter_esgotada = True
-                        print("[LLM] Cota/autorização do OpenRouter indisponível; interrompendo modelos do mesmo provedor.")
-                        break
-                    if "temporarily rate-limited upstream" in detalhe_limite:
-                        _aguardar_retry(tentativa, exc)
-                        print(f"[LLM] Modelo {modelo} limitado upstream; tentando o próximo modelo gratuito.")
-                        break
                     quota_openrouter_esgotada = True
-                    print("[LLM] Limite do OpenRouter atingido; interrompendo modelos do mesmo provedor.")
-                    break
-            except Exception as exc:
-                erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {exc}")
-                print(f"[LLM] Briefing estruturado {modelo} falhou: {type(exc).__name__}")
-                if tentativa < max(1, int(tentativas_por_modelo)):
-                    prompt_atual = (
-                        prompt
-                        + "\n\nA tentativa anterior não gerou uma chamada de ferramenta válida. "
-                        + f"Faça obrigatoriamente uma chamada à função {nome_funcao}, "
-                        + "preenchendo todos os campos do schema. Não responda com texto, "
-                        + "Markdown ou bloco de código."
+                    print(
+                        f"[LLM] OpenRouter HTTP {exc.response.status_code}; "
+                        "interrompendo chamadas ao provedor e acionando fallback externo."
                     )
+                    break
+                if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
+                    _aguardar_retry(tentativa, exc)
+                    continue
+                break
+            except Exception as exc:
+                _registrar_falha_provedor("OpenRouter", exc)
+                erros.append(f"{modelo} tentativa {tentativa}: {type(exc).__name__}: {_sanitizar_erro_provedor(exc)}")
+                print(f"[LLM] Briefing estruturado {modelo} falhou: {type(exc).__name__}")
+                if _erro_transitorio(exc) and tentativa < max(1, int(tentativas_por_modelo)):
+                    _aguardar_retry(tentativa, exc)
+                    continue
+                # Saída inválida não é repetida no mesmo modelo: segue para outro modelo/provedor.
+                break
 
     return _gerar_json_com_provedores_gratuitos(
         prompt=prompt,
@@ -1123,9 +1356,11 @@ def gerar_texto_com_metadados(
             try:
                 print(f"[LLM] (gerar_texto_com_metadados) Tentando {nome} (tentativa {tentativa}/{tentativas_por_provedor})...")
                 inicio = time.monotonic()
+                _registrar_inicio_provedor(nome, prompt)
                 texto = funcao(prompt)
                 tempo_ms = int((time.monotonic() - inicio) * 1000)
                 if texto and texto.strip():
+                    _registrar_sucesso_provedor(nome)
                     return {
                         "texto": texto.strip(),
                         "provedor": nome,
@@ -1134,9 +1369,9 @@ def gerar_texto_com_metadados(
                     }
                 raise RuntimeError("resposta vazia")
             except Exception as e:
-                print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {e}")
+                print(f"[LLM] (gerar_texto_com_metadados) {nome} falhou: {_sanitizar_erro_provedor(e)}")
                 _registrar_falha_provedor(nome, e)
-                erros.append(f"{nome} (tentativa {tentativa}): {e}")
+                erros.append(f"{nome} (tentativa {tentativa}): {_sanitizar_erro_provedor(e)}")
                 if _erro_limite_provedor(e):
                     break
                 if _erro_transitorio(e) and tentativa < tentativas_por_provedor:

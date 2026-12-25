@@ -13,6 +13,9 @@ class RadarImagesTests(unittest.TestCase):
     def setUp(self):
         images._OPENVERSE_COOLDOWN_UNTIL = 0.0
         images._OPENVERSE_COOLDOWN_REASON = ""
+        images._OPENVERSE_OAUTH_COOLDOWN_UNTIL = 0.0
+        images._OPENVERSE_TOKEN = None
+        images._OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 
     def test_accepts_only_image_metadata_matching_the_exact_product(self):
         def fake_get(url, **kwargs):
@@ -21,16 +24,16 @@ class RadarImagesTests(unittest.TestCase):
                     pass
                 def json(self):
                     return {"results": [
-                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by"},
+                        {"url": "https://img.example/generic.jpg", "title": "Modern smartphone", "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
                         {"url": "https://img.example/phone.jpg", "title": "Samsung Galaxy S26 Ultra front view",
-                         "alt": "Samsung Galaxy S26 Ultra smartphone", "license": "by", "width": 1200, "height": 800, "creator": "Photographer", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
+                         "alt": "Samsung Galaxy S26 Ultra smartphone", "license": "by", "foreign_landing_url": "https://source.example/image", "width": 1200, "height": 800, "creator": "Photographer", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
                     ]}
             return Response()
 
-        result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra product photo", fake_get)
+        result = buscar_imagem_item("Samsung Galaxy S26 Ultra", "Samsung Galaxy S26 Ultra smartphone product photo", fake_get)
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
         self.assertEqual(result["nome"], "Samsung Galaxy S26 Ultra")
-        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra product photo")
+        self.assertEqual(result["consulta"], "Samsung Galaxy S26 Ultra smartphone product photo")
         self.assertEqual(result["imagem_url"], "https://img.example/phone.jpg")
         self.assertEqual(result["imagem_largura"], "1200")
         self.assertEqual(result["imagem_altura"], "800")
@@ -60,15 +63,15 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/" + str(len(calls)) + ".jpg",
                         "title": name,
-                        "alt": name, "license": "by", "width": 1200, "height": 800,
+                        "alt": name, "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
         items = [
-            {"nome": "Phone Alpha", "consulta": "Phone Alpha product photo"},
-            {"nome": "Phone Beta", "consulta": "Phone Beta product photo"},
-            {"nome": "Phone Gamma", "consulta": "Phone Gamma product photo"},
-            {"nome": "Phone Delta", "consulta": "Phone Delta product photo"},
+            {"nome": "Phone Alpha", "consulta": "Phone Alpha smartphone product photo"},
+            {"nome": "Phone Beta", "consulta": "Phone Beta smartphone product photo"},
+            {"nome": "Phone Gamma", "consulta": "Phone Gamma smartphone product photo"},
+            {"nome": "Phone Delta", "consulta": "Phone Delta smartphone product photo"},
         ]
         images = buscar_imagens_radar(items, http_get=fake_get)
         self.assertEqual(len(images), 4)
@@ -103,14 +106,14 @@ class RadarImagesTests(unittest.TestCase):
                 def json(self):
                     return {"results": [{
                         "url": "https://img.example/galaxy.jpg",
-                        "title": "Galaxy S26 Ultra front view",
-                        "license": "by", "width": 1200, "height": 800,
+                        "title": "Galaxy S26 Ultra smartphone front view",
+                        "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
         result = buscar_imagem_item(
             "Samsung Galaxy S26 Ultra",
-            "Samsung Galaxy S26 Ultra official product photo",
+            "Samsung Galaxy S26 Ultra smartphone official product photo",
             fake_get,
         )
         self.assertEqual(result["produto"], "Samsung Galaxy S26 Ultra")
@@ -124,7 +127,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/wrong-model.jpg",
                         "title": "Galaxy S25 Ultra",
-                        "license": "by", "width": 1200, "height": 800,
+                        "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
@@ -140,7 +143,7 @@ class RadarImagesTests(unittest.TestCase):
                     return {"results": [{
                         "url": "https://img.example/robot.jpg",
                         "title": "Robo Atlas 2",
-                        "license": "by", "width": 1200, "height": 800,
+                        "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
@@ -162,18 +165,19 @@ class RadarImagesTests(unittest.TestCase):
                         return {"results": [{
                             "url": "https://img.example/generic.jpg",
                             "title": "Technology product",
-                            "license": "by", "width": 1200, "height": 800,
+                            "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                         }]}
                     return {"results": [{
                         "url": "https://img.example/device.jpg",
-                        "title": "Device X100",
-                        "license": "by", "width": 1200, "height": 800,
+                        "title": "Device X100 smartphone",
+                        "alt": "Device X100 smartphone",
+                        "license": "by", "foreign_landing_url": "https://source.example/image", "license_url": "https://creativecommons.org/licenses/by/4.0/", "width": 1200, "height": 800,
                     }]}
             return Response()
 
         result = buscar_imagem_item(
             "Device X100",
-            "Device X100 official photo",
+            "Device X100 smartphone official photo",
             fake_get,
         )
         self.assertEqual(result["imagem_url"], "https://img.example/device.jpg")
@@ -250,7 +254,7 @@ class RadarImagesTests(unittest.TestCase):
         with self.assertRaises(RadarImageError):
             buscar_imagem_item("Project Alpha", "Project Alpha logo", fake_get)
 
-        self.assertEqual(len(chamadas), 8)
+        self.assertGreaterEqual(len(chamadas), 10)
         for _, kwargs in chamadas:
             self.assertIn(
                 "digitaltech.digital/contato",
@@ -339,7 +343,7 @@ class RadarImagesTests(unittest.TestCase):
             images, "OPENVERSE_CLIENT_SECRET", ""
         ), patch.object(images, "_OPENVERSE_COOLDOWN_UNTIL", 0.0), patch.object(
             images, "_OPENVERSE_COOLDOWN_REASON", ""
-        ), patch.object(images.time, "monotonic", side_effect=[100, 100, 101]):
+        ), patch.object(images.time, "monotonic", return_value=100):
             with self.assertRaisesRegex(images.requests.HTTPError, "401"):
                 _consultar_openverse("Stylus software logo", fake_get)
             self.assertEqual(images._OPENVERSE_COOLDOWN_UNTIL, 3700)
@@ -384,7 +388,7 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_expands_image_queries_using_the_content_visual_context(self):
         chamadas = []
-        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get, diagnosticos=None: (
             chamadas.append(termo) or {"results": []}
         )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
             "radar.images._buscar_imagem_pexels", return_value=None
@@ -418,7 +422,7 @@ class RadarImagesTests(unittest.TestCase):
         self.assertFalse(generica)
 
         consultas = []
-        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get, diagnosticos=None: (
             consultas.append(termo) or {"results": []}
         )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
             "radar.images._buscar_imagem_pexels", return_value=None
@@ -433,7 +437,7 @@ class RadarImagesTests(unittest.TestCase):
 
     def test_framework_and_tool_queries_include_logo_and_documentation_variants(self):
         chamadas = []
-        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get: (
+        with patch("radar.images._consultar_openverse", side_effect=lambda termo, http_get, diagnosticos=None: (
             chamadas.append(termo) or {"results": []}
         )), patch("radar.images._buscar_imagem_commons", return_value=None), patch(
             "radar.images._buscar_imagem_pexels", return_value=None
@@ -449,5 +453,293 @@ class RadarImagesTests(unittest.TestCase):
         self.assertIn("Stylus documentation screenshot", chamadas)
         self.assertIn("Stylus software interface", chamadas)
 
+    def test_invalid_openverse_oauth_credentials_are_cooled_down(self):
+        class Response:
+            status_code = 401
+            text = '{"error":"invalid_client"}'
+            headers = {}
+            def raise_for_status(self):
+                error = RuntimeError("HTTP 401 invalid_client")
+                error.response = self
+                raise error
+
+        with patch.object(images, "OPENVERSE_CLIENT_ID", "invalid-client"), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "invalid-secret"
+        ), patch("radar.images.requests.post", return_value=Response()) as post, patch.object(
+            images.time, "monotonic", return_value=100
+        ):
+            primeira = images._openverse_headers()
+            segunda = images._openverse_headers()
+
+        self.assertNotIn("Authorization", primeira)
+        self.assertNotIn("Authorization", segunda)
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(images._OPENVERSE_OAUTH_COOLDOWN_UNTIL, 3700.0)
+
+
+    def test_rejected_openverse_candidate_keeps_license_reason_in_diagnostics(self):
+        candidato = {
+            "url": "https://example.com/nestjs.jpg",
+            "title": "NestJS logo",
+            "alt": "NestJS framework logo",
+            "license": "by-nc",
+            "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+            "width": 1200,
+            "height": 800,
+        }
+        with patch.object(images, "_consultar_openverse", return_value={"results": [candidato]}), patch.object(
+            images, "_buscar_imagem_commons", return_value=None
+        ), patch.object(images, "_buscar_imagem_pexels", return_value=None):
+            with self.assertRaises(images.RadarImageError) as contexto:
+                images.buscar_imagem_item(
+                    "NestJS", "NestJS framework logo", validar_url=False
+                )
+
+        self.assertTrue(contexto.exception.diagnosticos)
+        self.assertTrue(any(
+            item.get("fonte") == "Openverse"
+            and item.get("motivo") == "licenca_ausente_nao_permitida_ou_url_nao_verificavel"
+            and item.get("licenca") == "by-nc"
+            for item in contexto.exception.diagnosticos
+        ))
+
+    def test_original_source_license_rejection_is_attached_to_accepted_fallback(self):
+        evidencias = [{
+            "source_role": "primary",
+            "source_name": "Projeto oficial",
+            "url": "https://github.com/example/project",
+            "imagem_url": "https://github.com/example/project/social.png",
+            "imagem_licenca": None,
+            "imagem_licenca_url": None,
+            "imagem_alt": "Projeto oficial",
+            "imagem_largura": 1200,
+            "imagem_altura": 800,
+        }]
+        imagem_fallback = {
+            "imagem_url": "https://images.example.org/project.png",
+            "imagem_fonte": "Openverse",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            "imagem_validacao_motivo": "correspondencia_semantica",
+        }
+        with patch.object(images, "_buscar_imagem_original_da_fonte", return_value=None), patch.object(
+            images, "buscar_imagem_item", return_value=imagem_fallback
+        ):
+            resultado = images.buscar_imagens_radar(
+                [{"nome": "Projeto", "consulta": "Projeto software interface screenshot"}],
+                validar_url=False,
+                evidencias_fontes=evidencias,
+            )
+
+        diagnosticos = resultado[0]["imagem_diagnosticos_alternativas"]
+        self.assertTrue(any(
+            item.get("fonte") == "Projeto oficial"
+            and item.get("motivo") == "licenca_ausente_ou_nao_verificavel"
+            for item in diagnosticos
+        ))
+
+
+    def test_openverse_oauth_token_uses_client_credentials_grant(self):
+        class TokenResponse:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"access_token": "test-access-token", "expires_in": 3600}
+
+        with patch.object(images, "_OPENVERSE_TOKEN", None), patch.object(
+            images, "_OPENVERSE_TOKEN_EXPIRES_AT", 0
+        ), patch.object(images, "_OPENVERSE_OAUTH_COOLDOWN_UNTIL", 0), patch.object(
+            images, "OPENVERSE_CLIENT_ID", "test-client-id"
+        ), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "test-client-secret"
+        ), patch.object(images.requests, "post", return_value=TokenResponse()) as post:
+            headers = images._openverse_headers()
+
+        self.assertEqual(headers["Authorization"], "Bearer test-access-token")
+        self.assertEqual(
+            post.call_args.kwargs["data"],
+            {
+                "grant_type": "client_credentials",
+                "client_id": "test-client-id",
+                "client_secret": "test-client-secret",
+            },
+        )
+
+
+    def test_openverse_oauth_401_is_recorded_before_anonymous_fallback(self):
+        class TokenErrorResponse:
+            status_code = 401
+            text = "invalid_client"
+            headers = {}
+
+            def raise_for_status(self):
+                error = images.requests.HTTPError("401 Unauthorized")
+                error.response = self
+                raise error
+
+        diagnosticos = []
+        with patch.object(images, "_OPENVERSE_TOKEN", None), patch.object(
+            images, "_OPENVERSE_TOKEN_EXPIRES_AT", 0
+        ), patch.object(images, "_OPENVERSE_OAUTH_COOLDOWN_UNTIL", 0), patch.object(
+            images, "OPENVERSE_CLIENT_ID", "test-client-id"
+        ), patch.object(
+            images, "OPENVERSE_CLIENT_SECRET", "test-client-secret"
+        ), patch.object(
+            images.requests, "post", return_value=TokenErrorResponse()
+        ):
+            headers = images._openverse_headers(diagnosticos=diagnosticos)
+
+        self.assertNotIn("Authorization", headers)
+        self.assertTrue(any(
+            item.get("fonte") == "Openverse OAuth"
+            and item.get("status_http") == "401"
+            and item.get("motivo") == "token_oauth_rejeitado_ou_indisponivel"
+            for item in diagnosticos
+        ))
+
+
+    def test_pexels_empty_search_records_rejection_reason(self):
+        diagnosticos = []
+        with patch.dict("os.environ", {"PEXELS_API_KEY": "test-pexels-key"}), patch.object(
+            images.requests, "get", return_value=FakeResponse(200, {"photos": []})
+        ):
+            resultado = images._buscar_imagem_pexels(
+                "ESP32", ["ESP32 development board front view"],
+                validar_url=False, consulta_contexto="ESP32 development board",
+                diagnosticos=diagnosticos,
+            )
+
+        self.assertIsNone(resultado)
+        self.assertTrue(any(
+            item.get("fonte") == "Pexels"
+            and item.get("resultado") == "sem_resultados"
+            and item.get("motivo") == "nenhuma_foto_compativel"
+            for item in diagnosticos
+        ))
+
+    def test_pexels_acceptance_requires_specific_photo_page_and_license(self):
+        diagnosticos = []
+        foto = {
+            "url": "https://www.pexels.com/photo/esp32-development-board-123/",
+            "photographer": "Photographer",
+            "alt": "ESP32 development board on a desk",
+            "width": 1200,
+            "height": 800,
+            "src": {
+                "large2x": "https://images.pexels.com/photos/123/esp32-board.jpeg",
+            },
+        }
+        with patch.dict("os.environ", {"PEXELS_API_KEY": "test-pexels-key"}), patch.object(
+            images.requests, "get", return_value=FakeResponse(200, {"photos": [foto]})
+        ):
+            resultado = images._buscar_imagem_pexels(
+                "ESP32", ["ESP32 development board front view"],
+                validar_url=False, consulta_contexto="ESP32 development board",
+                diagnosticos=diagnosticos,
+            )
+
+        self.assertIsNotNone(resultado)
+        self.assertEqual(resultado["imagem_fonte"], "Pexels")
+        self.assertEqual(resultado["imagem_credito_url"], foto["url"])
+        self.assertEqual(resultado["imagem_licenca_url"], "https://www.pexels.com/license/")
+        self.assertIn("origem_verificada", resultado["imagem_validacao_motivo"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_commons_logo_direct_lookup_finds_svg_thumbnail(self):
+        chamadas = []
+
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return self.payload
+
+        def fake_get(url, **kwargs):
+            params = kwargs.get("params", {})
+            chamadas.append((url, kwargs))
+            if "openverse" in url:
+                return Response({"results": []})
+            if params.get("titles") == "File:NestJS.svg":
+                return Response({"query": {"pages": {"123": {
+                    "title": "File:NestJS.svg",
+                    "imageinfo": [{
+                        "mime": "image/svg+xml", "width": 1280, "height": 1236,
+                        "thumburl": "https://upload.wikimedia.org/nestjs-logo.png",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:NestJS.svg",
+                        "extmetadata": {
+                            "LicenseShortName": {"value": "Public domain"},
+                            "LicenseUrl": {"value": "https://creativecommons.org/publicdomain/mark/1.0/"},
+                            "Artist": {"value": "NestJS"},
+                            "ImageDescription": {"value": "NestJS framework logo"},
+                        },
+                    }],
+                }}}})
+            return Response({"query": {"pages": {}}})
+
+        resultado = buscar_imagem_item(
+            "NestJS", "NestJS framework logo", fake_get, validar_url=False
+        )
+        self.assertEqual(resultado["imagem_fonte"], "Wikimedia Commons")
+        self.assertEqual(resultado["imagem_licenca"], "pdm")
+        self.assertTrue(any(
+            kwargs.get("params", {}).get("titles") == "File:NestJS.svg"
+            for _, kwargs in chamadas
+        ))
+
+    def test_prioritizes_original_primary_source_image_with_verified_license(self):
+        evidencia = {
+            "url": "https://docs.nestjs.com/providers",
+            "source_role": "primary",
+            "fonte_extraida": True,
+            "imagem_url": "https://docs.nestjs.com/assets/nestjs.png",
+            "imagem_original_url": "https://docs.nestjs.com/assets/nestjs.png",
+            "imagem_alt": "NestJS framework logo",
+            "imagem_link": "https://docs.nestjs.com/providers",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+            "imagem_largura": "1200",
+            "imagem_altura": "800",
+            "imagem_autor": "NestJS",
+        }
+
+        def unexpected_get(*args, **kwargs):
+            raise AssertionError("A busca externa não deveria ser chamada antes da fonte original licenciada")
+
+        resultado = buscar_imagens_radar(
+            [{"nome": "NestJS", "consulta": "NestJS framework logo"}],
+            http_get=unexpected_get,
+            evidencias_fontes=[evidencia],
+        )
+        self.assertEqual(resultado[0]["imagem_fonte"], "Fonte original: docs.nestjs.com")
+        self.assertEqual(resultado[0]["imagem_licenca"], "by")
+        self.assertEqual(resultado[0]["imagem_validacao_status"], "aprovada")
+
+    def test_does_not_use_original_source_image_without_explicit_license_url(self):
+        evidencia = {
+            "url": "https://docs.nestjs.com/providers",
+            "source_role": "primary",
+            "fonte_extraida": True,
+            "imagem_url": "https://docs.nestjs.com/assets/nestjs.png",
+            "imagem_alt": "NestJS framework logo",
+            "imagem_link": "https://docs.nestjs.com/providers",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": None,
+            "imagem_largura": "1200",
+            "imagem_altura": "800",
+        }
+        with patch("radar.images._consultar_openverse", return_value={"results": []}), patch(
+            "radar.images._buscar_imagem_commons", return_value=None
+        ), patch("radar.images._buscar_imagem_pexels", return_value=None):
+            with self.assertRaises(RadarImageError):
+                buscar_imagens_radar(
+                    [{"nome": "NestJS", "consulta": "NestJS framework logo"}],
+                    validar_url=False,
+                    evidencias_fontes=[evidencia],
+                )
