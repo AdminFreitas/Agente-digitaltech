@@ -26,6 +26,10 @@ from repositories.artigo_repository import ArtigoRepository
 from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
+from services.automatic_publication import (
+    iniciar_execucao, marcar_publicada, marcar_pendente,
+    recuperar_publicacoes_pendentes,
+)
 
 
 SUBCATEGORIAS = {
@@ -136,6 +140,13 @@ def gerar_e_processar_investigacao(
     """Pesquisa, valida, persiste e opcionalmente publica uma investigação."""
     if not isinstance(tema, str) or len(tema.strip()) < 20:
         raise ValueError("tema_investigativo_insuficiente")
+    if publicar_imediatamente:
+        recuperacao = recuperar_publicacoes_pendentes("investigacao")
+        if recuperacao["falhas"]:
+            raise RuntimeError(
+                "publicacoes_automaticas_pendentes: "
+                + str(recuperacao["falhas"][:3])
+            )
     slug_categoria = subcategoria_slug or inferir_subcategoria(tema)
     if slug_categoria not in SUBCATEGORIAS:
         raise ValueError("subcategoria_investigativa_ausente_ou_ambigua")
@@ -213,6 +224,11 @@ def gerar_e_processar_investigacao(
     ):
         validar_texto_pt_br(artigo.get(campo, ""), campo=rotulo)
 
+    automatic_run_id = None
+    if publicar_imediatamente:
+        with _sessao_curta() as db:
+            automatic_run_id = iniciar_execucao(db, "investigacao", artigo["slug"])
+
     with _sessao_curta() as db:
         resultado = ArtigoRepository(db).salvar_investigacao(
             slug=artigo["slug"],
@@ -232,12 +248,21 @@ def gerar_e_processar_investigacao(
             imagem_query=imagem.get("imagem_query"),
             meta_title=artigo.get("titulo_seo"),
             meta_description=artigo.get("meta_description") or artigo.get("excerpt"),
+            automatic_run_id=automatic_run_id,
         )
 
-    if publicar_imediatamente and resultado["status"] != "publicado":
-        with _sessao_curta() as db:
-            publicacao = publisher.publicar(db, resultado["id"])
-        resultado.update(publicacao)
+    if publicar_imediatamente:
+        try:
+            if resultado["status"] != "publicado":
+                with _sessao_curta() as db:
+                    publicacao = publisher.publicar(db, resultado["id"])
+                resultado.update(publicacao)
+            with _sessao_curta() as db:
+                marcar_publicada(db, automatic_run_id)
+        except Exception as erro:
+            with _sessao_curta() as db:
+                marcar_pendente(db, automatic_run_id, erro)
+            raise
 
     return {
         "id": resultado["id"],
