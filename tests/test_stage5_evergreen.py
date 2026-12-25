@@ -90,4 +90,4 @@ def test_catalogo_de_links_consulta_somente_artigos_publicados():
     assert resultado == [{'slug': 'api-rest-segura', 'titulo': 'API REST segura', 'resumo': 'Guia técnico', 'categoria': 'Desenvolvimento Web'}]
     assert "a.status = 'publicado'" in sql
     assert 'ORDER BY a.id DESC' in sql
-    assert db.execute.call_args.kwargs['params']['limite'] == 150
+    assert db.execute.call_args.args[1]['limite'] == 150
