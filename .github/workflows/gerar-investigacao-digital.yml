@@ -15,6 +15,7 @@ on:
         description: "Tema específico opcional; vazio = sugestão do pesquisador"
         required: false
         type: string
+  # Testes isolados em PR; o job de publicação não é executado neste evento.
   pull_request:
     paths:
       - "pipeline/gerar_investigacoes.py"
