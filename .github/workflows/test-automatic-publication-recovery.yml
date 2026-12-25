@@ -138,6 +138,7 @@ jobs:
       DATABASE_URL: ${{ secrets.NEON_DEV_DATABASE_URL }}
       EXPECTED_NEON_HOST: ep-muddy-brook-ac6ctpx4.sa-east-1.aws.neon.tech
       INVESTIGACAO_HOMOLOGACAO: "1"
+      RADAR_HOMOLOGACAO: "1"
       FALLBACK_ORDER: "openrouter"
       OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
       OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
@@ -223,8 +224,8 @@ jobs:
           finally:
               engine.dispose()
           PY
-      - name: Executar integração Python com persistência temporária e limpeza
-        run: python -m pytest -q tests/integration/test_investigacao_pipeline_neon.py
+      - name: Executar integrações Python com persistência temporária e limpeza
+        run: python -m pytest -q tests/integration/test_investigacao_pipeline_neon.py tests/integration/test_radar_pipeline_neon.py
       - name: Informar limite de segurança
         if: always()
         run: echo "Apenas security-hardening-dev; registros temporários do teste são removidos; nenhuma publicação ou alteração em produção."
