@@ -320,10 +320,12 @@ class ArtigoRepository:
         )
         artigo_id = resultado.fetchone()[0]
         if automatic_run_id is not None:
-            self.db.execute(
+            vinculo = self.db.execute(
                 text("UPDATE automatic_publication_runs SET content_id=:content_id, updated_at=NOW() WHERE id=:run_id AND content_type='artigo'"),
                 {"content_id": artigo_id, "run_id": automatic_run_id},
             )
+            if vinculo.rowcount != 1:
+                raise RuntimeError("journal_artigo_nao_vinculado; persistência cancelada.")
         self.db.commit()
         return artigo_id
 
