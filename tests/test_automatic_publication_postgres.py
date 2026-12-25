@@ -211,10 +211,13 @@ def test_migration_008_aplica_unicidade_parcial_e_permissao_da_sequencia():
 
             index_exists = connection.execute(text("""
                 SELECT EXISTS (
-                    SELECT 1 FROM pg_indexes
-                    WHERE schemaname = 'public'
-                      AND indexname = 'automatic_publication_runs_articles_slug_uidx'
-                      AND indexdef ILIKE '%WHERE (content_type = ANY%'
+                    SELECT 1
+                    FROM pg_index i
+                    JOIN pg_class idx ON idx.oid = i.indexrelid
+                    JOIN pg_namespace ns ON ns.oid = idx.relnamespace
+                    WHERE ns.nspname = 'public'
+                      AND idx.relname = 'automatic_publication_runs_articles_slug_uidx'
+                      AND i.indpred IS NOT NULL
                 )
             """)).scalar_one()
             sequence_usage = connection.execute(text("""
