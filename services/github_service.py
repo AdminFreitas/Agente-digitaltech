@@ -293,3 +293,20 @@ def publicar_imagem_capa(slug: str, conteudo: bytes, extensao: str = "jpg") -> s
 
     return f"https://digitaltech.digital/images/covers/{slug}.{extensao}"
 
+
+
+def url_imagem_capa_github(slug: str, extensao: str = "jpg") -> str:
+    """Retorna a URL pública do arquivo no GitHub Raw como fallback do CDN do site."""
+    import re
+    from urllib.parse import quote
+
+    slug = str(slug or "").strip().lower()
+    extensao = str(extensao or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+        raise ValueError("Slug inválido para montar a URL pública da capa.")
+    if extensao not in {"jpg", "png", "gif", "webp"}:
+        raise ValueError("Formato de capa não suportado.")
+
+    caminho = f"public/images/covers/{slug}.{extensao}"
+    branch = quote(GITHUB_BRANCH, safe="/")
+    return f"https://raw.githubusercontent.com/{GITHUB_REPO}/{branch}/{caminho}"
