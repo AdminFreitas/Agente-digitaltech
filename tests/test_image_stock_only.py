@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from radar import images
 from services import capa_original_service
 from services import image_generation
+from services import imagem_service
 
 
 class StockImageOnlyTests(unittest.TestCase):
@@ -45,6 +46,27 @@ class StockImageOnlyTests(unittest.TestCase):
                 )
         arte_local.assert_not_called()
         geracao_ia.assert_not_called()
+
+    def test_rejects_cc_by_result_without_real_author_or_specific_credit(self):
+        candidato = {
+            "imagem_url": "https://images.example/photo.jpg",
+            "imagem_alt": "Prompt injection security",
+            "imagem_fonte": "Openverse",
+            "imagem_autor": "Autor não informado",
+            "imagem_credito_url": "https://openverse.org/",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Prompt injection",
+                tema="Prompt injection security",
+                categoria="Cibersegurança",
+            )
+        self.assertIsNone(resultado)
 
     def test_resolves_all_twenty_additional_openverse_sources(self):
         stats = [
