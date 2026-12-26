@@ -421,7 +421,23 @@ def buscar_imagem_capa(
             "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
             "imagem_link": credito,
         }
-    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'. Publicação seguirá sem imagem.")
+    # Pixabay é consultado depois do agregador Openverse/Wikimedia/Pexels.
+    # A URL é baixada e armazenada no repositório do DigitalTech, pois URLs
+    # webformat do Pixabay expiram e não podem ser usadas como hotlink permanente.
+    pixabay = _buscar_no_pixabay(nome)
+    if pixabay and pixabay.get("url"):
+        return {
+            "imagem_url": pixabay["url"],
+            "imagem_fonte": "Pixabay — Pixabay Content License",
+            "imagem_query": pixabay.get("query") or nome,
+            "imagem_alt": pixabay.get("alt") or titulo,
+            "imagem_autor": pixabay.get("autor") or "Pixabay contributor",
+            "imagem_link": pixabay.get("link") or "https://pixabay.com/",
+            "imagem_licenca": "Pixabay Content License",
+            "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
+        }
+
+    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'.")
     return None
 
 
