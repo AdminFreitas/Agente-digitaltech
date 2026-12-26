@@ -1034,6 +1034,24 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "Amazon Web Services",
         )
 
+    termos_slsa = ("sigstore", "slsa", "proveniencia de software", "software supply chain")
+    if any(_contem_termo_exato(texto, termo) for termo in termos_slsa):
+        adicionar(
+            "https://docs.sigstore.dev/",
+            "Sigstore — Official Documentation",
+            "Sigstore / OpenSSF",
+        )
+        adicionar(
+            "https://slsa.dev/spec/v1.2/about",
+            "SLSA — Specification and Framework",
+            "SLSA",
+        )
+        adicionar(
+            "https://openssf.org/projects/sigstore/",
+            "OpenSSF — Sigstore Project",
+            "Open Source Security Foundation",
+        )
+
     termos_osint = (
         "superfície de ataque", "superficie de ataque",
         "attack surface", "information gathering",
@@ -1408,6 +1426,26 @@ def _fontes_secundarias_diretas_por_tema(tema: str) -> list[dict]:
     """Adiciona fontes independentes conhecidas para pautas evergreen específicas."""
     texto = _normalizar_texto_relevancia(tema)
     fontes = []
+    if _contem_termo_exato(texto, "slsa") or _contem_termo_exato(texto, "sigstore"):
+        fontes.extend([
+            {
+                "url": "https://www.sonatype.com/blog/how-can-slsa-help-secure-your-software-supply-chain",
+                "titulo": "How SLSA Enhances Software Supply Chain Security — Sonatype",
+                "resumo": "Análise independente do framework SLSA e de segurança da cadeia de suprimentos de software.",
+                "fonte": "Sonatype",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+            {
+                "url": "https://www.sonarsource.com/resources/library/slsa/",
+                "titulo": "Supply Chain Levels for Software Artifacts — Sonar",
+                "resumo": "Visão independente sobre níveis SLSA e segurança de artefatos de software.",
+                "fonte": "Sonar",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+        ])
+
     if _contem_termo_exato(texto, "s3") or "amazon s3" in texto:
         fontes.extend([
             {
@@ -3011,6 +3049,6 @@ def _fallback_sugerir_tema(
             default=0.0,
         )
         pontuados.append((similaridade, candidato))
-        if similaridade < 0.45:
+        if similaridade < 0.30:
             return candidato
     return min(pontuados, key=lambda item: item[0])[1]
