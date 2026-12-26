@@ -105,6 +105,18 @@ env:
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
   PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
   PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+  FLICKR_API_KEY: ${{ secrets.FLICKR_API_KEY }}
+  FLICKR_COMMERCIAL_PERMISSION: ${{ vars.FLICKR_COMMERCIAL_PERMISSION || 'false' }}
+  SMITHSONIAN_API_KEY: ${{ secrets.SMITHSONIAN_API_KEY }}
+  EUROPEANA_API_KEY: ${{ secrets.EUROPEANA_API_KEY }}
+  DPLA_API_KEY: ${{ secrets.DPLA_API_KEY }}
+  BHL_API_KEY: ${{ secrets.BHL_API_KEY }}
+  TEPAPA_API_KEY: ${{ secrets.TEPAPA_API_KEY }}
+  MDS_API_TOKEN: ${{ secrets.MDS_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_FREE_PLAN_ENABLED: ${{ vars.CLOUDFLARE_FREE_PLAN_ENABLED || 'false' }}
+  AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
   NEWSAPI_KEY: ${{ secrets.NEWSAPI_KEY }}
   TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
   SUPERMEMORY_API_KEY: ${{ secrets.SUPERMEMORY_API_KEY }}
@@ -155,7 +167,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           SKIP_DOTENV: "1"
         run: |
-          python -m compileall -q agents editorial pipeline services repositories social
+          python -m compileall -q agents editorial pipeline services repositories social radar
           python - <<'PY'
           import social
           from pipeline.gerar_artigos import gerar_e_processar_artigo
