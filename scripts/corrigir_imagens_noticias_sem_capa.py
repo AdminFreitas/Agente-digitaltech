@@ -212,6 +212,11 @@ def main() -> int:
                               AND imagem_alt ILIKE '%truck%'
                               AND imagem_alt ILIKE '%pickup%'
                             )
+                            OR (
+                              slug LIKE 'rivian-%'
+                              AND imagem_alt ILIKE '%truck%'
+                              AND imagem_alt ILIKE '%pickup%'
+                            )
                           )
                     """),
                     {
