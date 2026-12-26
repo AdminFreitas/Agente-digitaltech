@@ -192,13 +192,29 @@ jobs:
           assert _pontuar_relevancia_tematica(tema_fingerprint, fonte_rfc_dns)[0] >= 2, "Referência DNS deve corresponder a DNS e metadados de registros"
           assert _pontuar_relevancia_tematica(tema_fingerprint, fonte_mdn_http)[0] >= 2, "Referência HTTP deve corresponder a HTTP e cabeçalhos"
           tema_iot = "Como um pesquisador de segurança pode identificar vulnerabilidades em dispositivos IoT de baixo custo usando apenas dados de rede abertos (OSINT)"
-          grupos_iot, _ = _grupos_busca_por_tema(tema_iot)
-          assert [grupo[0] for grupo in grupos_iot[:4]] == ["vulnerabilidades", "dispositivos", "iot", "osint"], "A busca IoT deve priorizar vulnerabilidades, dispositivos, IoT e OSINT"
+          prioritarios_iot, secundarios_iot = _grupos_busca_por_tema(tema_iot)
+          grupos_iot = prioritarios_iot + secundarios_iot
+          assert [grupo[0] for grupo in grupos_iot[:4]] == ["vulnerabilidades", "iot", "osint", "dispositivos"], "A busca IoT deve priorizar vulnerabilidades, IoT e OSINT antes do termo secundário dispositivos"
           fontes_primarias_iot = {item["url"] for item in _fontes_primarias_tematicas(tema_iot)}
           assert "https://owasp.org/www-project-internet-of-things/" in fontes_primarias_iot, "Tema IoT deve incluir referência primária OWASP"
           assert "https://www.nist.gov/programs-projects/nist-cybersecurity-iot-program" in fontes_primarias_iot, "Tema IoT deve incluir referência primária NIST"
           fonte_iot = {"titulo_fonte": "OWASP Internet of Things vulnerabilities", "conteudo_fonte": "Internet of Things (IoT) devices can contain vulnerabilities that expose device networks."}
           assert _pontuar_relevancia_tematica(tema_iot, fonte_iot)[0] >= 2, "Evidência IoT deve corresponder a IoT, dispositivos e vulnerabilidades"
+          tema_anonimato = "Como usar OSINT para mapear e identificar servidores expostos em redes de anonimato antes que sejam explorados"
+          prioritarios_anonimato, secundarios_anonimato = _grupos_busca_por_tema(tema_anonimato)
+          grupos_anonimato = prioritarios_anonimato + secundarios_anonimato
+          assert [grupo[0] for grupo in grupos_anonimato[:4]] == ["osint", "expostos", "anonimato", "servidores"], "A consulta deve priorizar OSINT, servidores expostos e anonimato antes de verbos genéricos"
+          fontes_primarias_anonimato = {item["url"] for item in _fontes_primarias_tematicas(tema_anonimato)}
+          assert "https://support.torproject.org/" in fontes_primarias_anonimato and "https://metrics.torproject.org/" in fontes_primarias_anonimato, "Tema de redes de anonimato deve incluir documentação oficial Tor"
+          assert classificar_confiabilidade("https://support.torproject.org/").get("nivel") == "alta", "Tor Project deve ser classificado como fonte primária"
+          fonte_tor = {"titulo_fonte": "Tor network relays and exposed servers", "conteudo_fonte": "The Tor anonymity network uses relays and servers that expose directory information; OSINT can identify exposed relay infrastructure."}
+          assert _pontuar_relevancia_tematica(tema_anonimato, fonte_tor)[0] >= 2, "Evidência Tor deve corresponder a anonimato, servidores expostos e OSINT"
+          tema_anonimato = "Como usar OSINT para mapear e identificar servidores expostos em redes de anonimato antes que sejam explorados"
+          fontes_primarias_anonimato = {item["url"] for item in _fontes_primarias_tematicas(tema_anonimato)}
+          assert "https://support.torproject.org/" in fontes_primarias_anonimato and "https://metrics.torproject.org/" in fontes_primarias_anonimato, "Tema de redes de anonimato deve incluir documentação oficial Tor"
+          assert classificar_confiabilidade("https://support.torproject.org/").get("nivel") == "alta", "Tor Project deve ser classificado como fonte primária"
+          fonte_tor = {"titulo_fonte": "Tor network relays and exposed servers", "conteudo_fonte": "The Tor anonymity network uses relays and servers that expose directory information; OSINT can identify exposed relay infrastructure."}
+          assert _pontuar_relevancia_tematica(tema_anonimato, fonte_tor)[0] >= 2, "Evidência Tor deve corresponder a anonimato, servidores expostos e OSINT"
           print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 

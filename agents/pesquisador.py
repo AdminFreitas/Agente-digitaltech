@@ -582,10 +582,10 @@ _STOPWORDS_RELEVANCIA = frozenset({
 })
 
 _TERMOS_GENERICOS_RELEVANCIA = frozenset({
-    "infraestrutura", "infrastructure", "servidor", "servidores", "server",
-    "servers", "seguranca", "security", "tecnologia", "technology",
+    "infraestrutura", "infrastructure", "seguranca", "security", "tecnologia", "technology",
     "digital", "publico", "public", "informacao", "information",
     "dados", "data", "sistema", "systems", "ferramenta", "tools",
+    "rede", "redes", "network", "networks", "mapear", "map", "mapping", "identificar", "identify",
     "pesquisador", "pesquisadores", "baixo", "custo", "rede", "aberto", "abertos",
 })
 
@@ -595,9 +595,15 @@ _SINONIMOS_RELEVANCIA = {
     "rastreamento": ("rastreamento", "rastrear", "tracking", "track", "trace"),
     "proxy": ("proxy", "proxies", "proxy server", "proxy servers", "anonymous proxy", "open proxy", "forward proxy", "reverse proxy"),
     "proxies": ("proxies", "proxy", "proxy server", "proxy servers", "anonymous proxy"),
-    "anonimo": ("anonimo", "anonimos", "anonymous", "anonymity"),
-    "anonimos": ("anonimo", "anonimos", "anonymous", "anonymity"),
-    "anonima": ("anonima", "anonymous", "anonymity"),
+    "anonimo": ("anonimo", "anonimos", "anonymous", "anonymity", "tor network"),
+    "anonimos": ("anonimo", "anonimos", "anonymous", "anonymity", "tor network"),
+    "anonima": ("anonima", "anonymous", "anonymity", "tor network"),
+    "anonimato": ("anonimato", "anonymity", "anonymity network", "tor network", "tor"),
+    "servidores": ("servidor", "servidores", "server", "servers", "relay", "relays"),
+    "expostos": ("exposto", "expostos", "exposed", "exposure", "exposed services"),
+    "exposto": ("exposto", "expostos", "exposed", "exposure"),
+    "explorados": ("explorado", "explorados", "exploited", "exploitation"),
+    "tor": ("tor", "tor project", "tor network"),
     "anônimos": ("anonimo", "anonimos", "anonymous", "anonymity"),
     "cibercrime": ("cibercrime", "cybercrime", "cyber crime"),
     "violar": ("violar", "violacao", "violate", "violating", "legal compliance"),
@@ -832,6 +838,19 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "NIST",
         )
 
+    termos_anonimato = ("anonimato", "anonymity", "rede de anonimato", "tor")
+    if any(termo in texto for termo in termos_anonimato):
+        adicionar(
+            "https://support.torproject.org/",
+            "Tor Project — Support Documentation",
+            "Tor Project",
+        )
+        adicionar(
+            "https://metrics.torproject.org/",
+            "Tor Metrics — Network Data",
+            "Tor Project",
+        )
+
     termos_dns = ("dns", "metadados dns", "registros dns")
     if any(termo in texto for termo in termos_dns):
         adicionar(
@@ -880,8 +899,8 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "localizacao", "física", "fisica", "antes", "bloqueado", "bloqueada",
     "domínio", "dominio", "mercado", "oculto", "oculta", "vale", "milhões",
     "milhoes", "onde", "sem", "pode", "podem", "investigador",
-    "investigadores", "pesquisador", "pesquisadores", "digital", "identificar", "identificacao",
-    "identificação", "perfilar", "infraestrutura", "servidores", "servidor",
+    "investigadores", "pesquisador", "pesquisadores", "redes", "mapear", "mapa", "mapas", "digital", "identificar", "identificacao",
+    "identificação", "perfilar", "infraestrutura",
     "ambientes", "ambiente", "nuvem", "pública", "publica", "usando",
     "segurança", "seguranca", "dados", "data", "baixo", "custo", "abertos", "aberto", "rede",
     "apenas", "ferramentas", "ferramenta", "de", "da", "do", "em", "no",
@@ -889,7 +908,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
-    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot",
+    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
     "ip", "url", "osint", "sql", "iam",
 })
 
@@ -916,12 +935,25 @@ _SINONIMOS_BUSCA_TEMA = {
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
+    "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
+    "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
     "dns": "domain name system", "cabeçalhos": "headers",
     "cabecalhos": "headers", "http": "hypertext transfer protocol",
     "varredura": "scanning", "varreduras": "scans",
     "ativa": "active", "passiva": "passive",
     "cibercrime": "cybercrime",
 }
+
+
+_TERMOS_PRIORITARIOS_BUSCA = frozenset({
+    "metadados", "metadado", "dns", "cabeçalhos", "cabecalhos", "http",
+    "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
+    "osint", "sql", "iam", "proxy", "proxies", "anonimato", "anônimo",
+    "anonimo", "anonima", "anonimos", "cibercrime", "ransomware",
+    "phishing", "vulnerabilidades", "vulnerabilidade", "expostos",
+    "exposto", "exposta", "expostas", "varredura", "zero-day", "zero_day",
+    "fingerprinting",
+})
 
 
 def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
@@ -945,7 +977,7 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
         if grupo not in grupos:
             grupos.append(grupo)
 
-    prioritarios = [grupo for grupo in grupos if len(grupo) > 1]
+    prioritarios = [grupo for grupo in grupos if grupo[0] in _TERMOS_PRIORITARIOS_BUSCA]
     secundarios = [grupo for grupo in grupos if grupo not in prioritarios]
     return prioritarios, secundarios
 
