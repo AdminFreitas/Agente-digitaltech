@@ -3,8 +3,11 @@ name: Gerar Artigos DigitalTech
 on:
   # Permite uma execução de produção quando o commit de recuperação é integrado.
   schedule:
-    # 09:41 BRT (12:41 UTC): uma pauta evergreen por dia.
+    # 09:41 BRT (12:41 UTC): tentativa principal de publicação diária.
     - cron: "41 12 * * *"
+    # 12:41 BRT (15:41 UTC): segunda tentativa no mesmo dia se a primeira falhar.
+    # A cota transacional impede duplicação quando o artigo já foi publicado.
+    - cron: "41 15 * * *"
   workflow_dispatch:
     inputs:
       tema:
@@ -172,7 +175,9 @@ jobs:
             tests/test_source_extractor_fallback.py \
             tests/test_revisor_evidence.py \
             tests/test_capa_original_service.py \
-            tests/test_editorial_quality_gate.py
+            tests/test_editorial_quality_gate.py \
+            tests/test_daily_article_publication.py \
+            tests/test_workflow_schedule_docs.py
 
       - name: Validar configuração obrigatória
         run: |
