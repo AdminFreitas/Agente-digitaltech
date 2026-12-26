@@ -80,7 +80,7 @@ env:
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
   GEMINI_MAX_OUTPUT_TOKENS: "3000"
-  FALLBACK_ORDER: "groq,openrouter,gemini,huggingface,mistral,deepseek,openai,claude,grok,perplexity,cohere,together,kimi"
+  FALLBACK_ORDER: "groq,gemini,openrouter"
 
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
