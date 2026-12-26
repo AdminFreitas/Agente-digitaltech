@@ -637,6 +637,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             candidatos.append((pontuacao, imagem))
 
     for _, candidato in sorted(candidatos, key=lambda item: item[0], reverse=True):
+        if validar_url and not _validar_url_imagem(candidato["imagem_url"]):
+            continue
         if validador is None or validador(candidato):
             return candidato
 
