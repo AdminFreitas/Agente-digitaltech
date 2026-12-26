@@ -285,12 +285,12 @@ def publicar_noticia(db, noticia_id: int) -> dict:
     }
 
 
-def publicar_no_github(artigo: dict, imagem: dict | None) -> dict:
+def publicar_no_github(artigo: dict, imagem: dict | None, preservar_conteudo_manual: bool = False) -> dict:
     """
     Monta o Markdown final e publica no GitHub via github_service.
     Retorna o dict de github_service.publicar_artigo().
     """
-    conteudo_markdown = _montar_markdown_para_github(artigo, imagem)
+    conteudo_markdown = _montar_markdown_para_github(artigo, imagem, preservar_conteudo_manual=preservar_conteudo_manual)
     return github_service.publicar_artigo(
         slug=artigo["slug"],
         conteudo_markdown=conteudo_markdown,
@@ -298,7 +298,7 @@ def publicar_no_github(artigo: dict, imagem: dict | None) -> dict:
     )
 
 
-def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
+def _montar_markdown_para_github(artigo: dict, imagem: dict | None, preservar_conteudo_manual: bool = False) -> str:
     """
     Monta o arquivo .md completo (front matter YAML + corpo) que vai
     pro GitHub.
@@ -312,7 +312,7 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
     # title usa o fallback de SEO (titulo_seo), igual ao publicar_no_github
     # e ao salvar_artigo — mantém consistência entre o título usado no
     # commit do GitHub e o título exibido no front matter do blog.
-    titulo_final = artigo["titulo"]
+    titulo_final = artigo["titulo"] if preservar_conteudo_manual else (artigo.get("titulo_seo") or artigo["titulo"])
     linhas.append(f'title: "{_escapar_yaml(titulo_final)}"')
     linhas.append(f'slug: "{_escapar_yaml(artigo["slug"])}"')
     linhas.append(f'category: "{_escapar_yaml(artigo["categoria"])}"')
@@ -373,5 +373,5 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
 
     linhas.append("---")
 
-    corpo = artigo["conteudo_markdown"]
+    corpo = artigo["conteudo_markdown"] if preservar_conteudo_manual else artigo["conteudo_markdown"].strip()
     return "\\n".join(linhas) + "\\n\\n" + corpo + ("" if corpo.endswith("\\n") else "\\n")
