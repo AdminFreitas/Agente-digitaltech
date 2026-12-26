@@ -518,7 +518,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
 
 
 def _termos_busca_artigo(tema: str) -> list[str]:
-    """Expande termos técnicos em português para variantes comuns em inglês."""
+    """Expande termos técnicos; preserva siglas curtas como S3, DNS, CI/CD e AWS."""
     stopwords = {
         "como", "para", "sobre", "qual", "quem", "com", "uma", "um",
         "das", "dos", "que", "por", "entre", "usar", "usando", "fazer",
