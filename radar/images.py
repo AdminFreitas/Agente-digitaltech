@@ -415,56 +415,89 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
 
 
 def _gerar_imagem_item_por_ia(nome: str, consulta: str) -> dict[str, str]:
-    """Gera e armazena imagem do item quando todos os bancos falham."""
+    """Gera por IA e, se as IAs estiverem indisponíveis, cria arte local de emergência."""
     from services.image_generation import gerar_imagem_por_ia
-    from services.capa_original_service import _normalizar_gerada, _verificar_capa_publicada
+    from services.capa_original_service import (
+        _gerar_capa_local,
+        _normalizar_gerada,
+        _publicar_capa_gerada,
+        _verificar_capa_publicada,
+    )
     from services.github_service import publicar_imagem_capa, url_imagem_capa_github
 
-    conteudo, fonte = gerar_imagem_por_ia(
-        titulo=nome,
-        contexto=consulta,
-        categoria="Radar Tech",
-    )
-    normalizada = _normalizar_gerada(conteudo)
     nome_slug = re.sub(r"[^a-z0-9]+", "-", _normalizar_texto(nome)).strip("-")[:48] or "item"
     slug = f"radar-{nome_slug}-{uuid.uuid4().hex[:10]}"
-    url = publicar_imagem_capa(slug, normalizada, "jpg")
-    url = _verificar_capa_publicada(
-        url,
-        fallback_url=url_imagem_capa_github(slug, "jpg"),
-    )
     try:
-        from services.image_audit import registrar_evento_imagem
-        registrar_evento_imagem("radar_imagem_ia_armazenada", slug, "sucesso", {
-            "fonte": fonte,
-            "item": nome,
-            "url": url,
-        })
-    except Exception as erro_auditoria:
+        conteudo, fonte = gerar_imagem_por_ia(
+            titulo=nome,
+            contexto=consulta,
+            categoria="Radar Tech",
+        )
+        normalizada = _normalizar_gerada(conteudo)
+        url = publicar_imagem_capa(slug, normalizada, "jpg")
+        url = _verificar_capa_publicada(
+            url,
+            fallback_url=url_imagem_capa_github(slug, "jpg"),
+        )
+        termos = "https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/"
+        if "AI Horde" in fonte:
+            termos = "https://aihorde.net/"
+        imagem_fonte = f"DigitalTech — {fonte}"
+        motivo = "geracao_ia; arquivo_validado; armazenado_no_portal; URL_publica_confirmada"
+        evento = "radar_imagem_ia_armazenada"
+    except Exception as erro_ia:
         print(
-            f"[Radar Images] Não foi possível registrar auditoria da IA | "
-            f"tipo={type(erro_auditoria).__name__}",
+            f"[Radar Images] IAs gratuitas indisponíveis; usando composição local | "
+            f"tipo={type(erro_ia).__name__}",
             flush=True,
         )
-    termos = "https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/"
-    if "AI Horde" in fonte:
-        termos = "https://aihorde.net/"
+        conteudo_local = _gerar_capa_local(nome, consulta, "Radar Tech")
+        dados = _publicar_capa_gerada(
+            slug,
+            nome,
+            consulta,
+            "Radar Tech",
+            conteudo_local,
+            "composição gráfica local do DigitalTech (Pillow)",
+            "radar_imagem_local_armazenada",
+        )
+        url = dados["imagem_url"]
+        termos = ""
+        imagem_fonte = dados["imagem_fonte"]
+        motivo = "composicao_local; arquivo_validado; armazenado_no_portal; URL_publica_confirmada"
+        evento = None
+
+    if evento:
+        try:
+            from services.image_audit import registrar_evento_imagem
+            registrar_evento_imagem(evento, slug, "sucesso", {
+                "fonte": imagem_fonte,
+                "item": nome,
+                "url": url,
+            })
+        except Exception as erro_auditoria:
+            print(
+                f"[Radar Images] Não foi possível registrar auditoria | "
+                f"tipo={type(erro_auditoria).__name__}",
+                flush=True,
+            )
     return {
         "produto": nome,
         "nome": nome,
         "consulta": consulta,
         "imagem_url": url,
-        "imagem_alt": f"Imagem gerada por IA sobre {nome}",
-        "imagem_fonte": f"DigitalTech — {fonte}",
+        "imagem_alt": f"Imagem editorial sobre {nome}",
+        "imagem_fonte": imagem_fonte,
         "imagem_autor": "DigitalTech",
-        "imagem_credito_url": termos,
-        "imagem_licenca": "Imagem gerada por IA; termos do provedor aplicáveis",
-        "imagem_licenca_url": termos,
+        "imagem_credito_url": termos or "https://digitaltech.digital/",
+        "imagem_licenca": "Imagem gerada/composição original DigitalTech",
+        "imagem_licenca_url": termos or "https://digitaltech.digital/",
         "imagem_largura": "1200",
         "imagem_altura": "630",
         "imagem_validacao_status": "aprovada",
-        "imagem_validacao_motivo": "geracao_ia; arquivo_validado; armazenado_no_portal; URL_publica_confirmada",
+        "imagem_validacao_motivo": motivo,
     }
+
 
 
 def buscar_imagem_item(
