@@ -832,6 +832,19 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "NIST",
         )
 
+    termos_anonimato = ("anonimato", "anonymity", "rede de anonimato", "tor")
+    if any(termo in texto for termo in termos_anonimato):
+        adicionar(
+            "https://support.torproject.org/",
+            "Tor Project — Support Documentation",
+            "Tor Project",
+        )
+        adicionar(
+            "https://metrics.torproject.org/",
+            "Tor Metrics — Network Data",
+            "Tor Project",
+        )
+
     termos_dns = ("dns", "metadados dns", "registros dns")
     if any(termo in texto for termo in termos_dns):
         adicionar(
@@ -889,7 +902,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
-    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot",
+    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
     "ip", "url", "osint", "sql", "iam",
 })
 
@@ -916,12 +929,25 @@ _SINONIMOS_BUSCA_TEMA = {
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
+    "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
+    "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
     "dns": "domain name system", "cabeçalhos": "headers",
     "cabecalhos": "headers", "http": "hypertext transfer protocol",
     "varredura": "scanning", "varreduras": "scans",
     "ativa": "active", "passiva": "passive",
     "cibercrime": "cybercrime",
 }
+
+
+_TERMOS_PRIORITARIOS_BUSCA = frozenset({
+    "metadados", "metadado", "dns", "cabeçalhos", "cabecalhos", "http",
+    "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
+    "osint", "sql", "iam", "proxy", "proxies", "anonimato", "anônimo",
+    "anonimo", "anonima", "anonimos", "cibercrime", "ransomware",
+    "phishing", "vulnerabilidades", "vulnerabilidade", "expostos",
+    "exposto", "exposta", "expostas", "varredura", "zero-day", "zero_day",
+    "fingerprinting", "explorados",
+})
 
 
 def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
@@ -945,7 +971,7 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
         if grupo not in grupos:
             grupos.append(grupo)
 
-    prioritarios = [grupo for grupo in grupos if len(grupo) > 1]
+    prioritarios = [grupo for grupo in grupos if grupo[0] in _TERMOS_PRIORITARIOS_BUSCA]
     secundarios = [grupo for grupo in grupos if grupo not in prioritarios]
     return prioritarios, secundarios
 
