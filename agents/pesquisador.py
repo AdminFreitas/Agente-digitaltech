@@ -38,7 +38,7 @@ from typing import Any
 
 import requests
 
-from radar.evidence import compactar_evidencias_para_prompt
+from radar.evidence import compactar_evidencias_para_prompt, _mapa_grupos_proprietarios
 from services.llm_service import gerar_texto, gerar_texto_com_metadados, gerar_json_com_metadados
 from services.source_extractor import extrair_conteudo_fonte
 from services.source_reliability import classificar_confiabilidade, dominio_registravel
@@ -604,6 +604,8 @@ def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5)
 def avaliar_corroboração_evergreen(evidencias: list[dict]) -> dict:
     """Exige uma referência primária e duas fontes secundárias independentes."""
     validas = []
+    # Reutiliza o mapa canônico de propriedade do Radar para agrupar marcas irmãs.
+    grupos_por_dominio = _mapa_grupos_proprietarios()
     for item in evidencias or []:
         if not isinstance(item, dict) or not item.get("fonte_extraida") or not item.get("conteudo_fonte"):
             continue
@@ -615,7 +617,12 @@ def avaliar_corroboração_evergreen(evidencias: list[dict]) -> dict:
         if not dominio:
             continue
         autor = re.sub(r"\s+", " ", str(item.get("autor_fonte") or "").strip().lower())
-        grupo = re.sub(r"\s+", " ", str(item.get("grupo_editorial") or item.get("publisher_group") or item.get("site_fonte") or "").strip().lower())
+        grupo_informado = item.get("grupo_editorial") or item.get("publisher_group")
+        grupo = re.sub(
+            r"\s+",
+            " ",
+            str(grupo_informado or grupos_por_dominio.get(dominio) or item.get("site_fonte") or "").strip().lower(),
+        )
         validas.append({"nivel": nivel, "dominio": dominio, "autor": autor, "grupo": grupo})
     primaria = next((x for x in validas if x["nivel"] == "alta"), None)
     independentes = []
