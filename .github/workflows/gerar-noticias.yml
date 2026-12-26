@@ -12,6 +12,8 @@ on:
       - "agents/revisor.py"
       - "pipeline/gerar_noticias.py"
       - "tests/test_news_editorial_guards.py"
+      - "tests/test_llm_service_fallback.py"
+      - "services/llm_service.py"
       - ".github/workflows/gerar-noticias.yml"
   # O push marcado permite comprovar a recuperação sem aguardar o próximo cron.
   schedule:
@@ -44,7 +46,7 @@ env:
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
   GEMINI_MAX_OUTPUT_TOKENS: "3000"
-  FALLBACK_ORDER: "groq,ollama,gemini,openrouter"
+  FALLBACK_ORDER: "groq,gemini,ollama,openrouter"
   OLLAMA_URL: "http://localhost:11434"
   OLLAMA_MODEL: "qwen2.5:3b"
   OLLAMA_MAX_OUTPUT_TOKENS: "3000"
@@ -118,6 +120,9 @@ jobs:
 
       - name: Executar testes de regressão do fluxo de Notícias (seleção integral e evidências)
         run: python -m unittest discover -s tests -p "test_news_editorial_guards.py" -v
+
+      - name: Testar fallback estruturado Gemini Flash
+        run: python -m unittest discover -s tests -p "test_llm_service_fallback.py" -v
 
   gerar:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[news-production-publish]')) }}
