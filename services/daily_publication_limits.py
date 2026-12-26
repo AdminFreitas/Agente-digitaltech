@@ -34,6 +34,13 @@ def data_local_referencia(agora: datetime | None = None):
     return instante.astimezone(FUSO_HORARIO).date()
 
 
+def _cotas_instaladas(db) -> bool:
+    """Cotas são um recurso complementar; ausência da migration não bloqueia publicação."""
+    return bool(db.execute(text(
+        "SELECT to_regclass('public.daily_publication_reservations') IS NOT NULL"
+    )).scalar_one())
+
+
 def _bloquear_categoria(db, categoria: str, dia) -> None:
     if categoria not in LIMITES_SITE:
         raise ValueError(f"categoria_de_cota_invalida:{categoria}")
@@ -71,6 +78,14 @@ def reservar_cota_diaria(
         raise ValueError("reservation_key_obrigatoria")
     if categoria not in LIMITES_SITE:
         raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+
+    if not _cotas_instaladas(db):
+        print(
+            "[Cota] daily_publication_reservations ausente; "
+            "publicação prossegue sem reserva transacional.",
+            flush=True,
+        )
+        return None
 
     dia = data_local_referencia(agora)
     _bloquear_categoria(db, categoria, dia)
@@ -135,7 +150,7 @@ def reservar_cota_diaria(
     return int(row)
 
 
-def atualizar_reserva_cota(db, reservation_id: int, status: str) -> None:
+def atualizar_reserva_cota(db, reservation_id: int | None, status: str) -> None:
     """Aplica somente transições válidas; estados confirmados nunca são liberados.
 
     Transições permitidas:
@@ -146,6 +161,8 @@ def atualizar_reserva_cota(db, reservation_id: int, status: str) -> None:
 
     A condição é verificada no próprio UPDATE para evitar corridas entre sessões.
     """
+    if reservation_id is None:
+        return
     if status not in {"published", "uncertain", "released"}:
         raise ValueError(f"status_de_reserva_invalido:{status}")
     resultado = db.execute(
@@ -180,6 +197,13 @@ def verificar_cota_diaria(
     """Consulta a disponibilidade antes de gerar conteúdo; não substitui a reserva."""
     if categoria not in LIMITES_SITE:
         raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+    if not _cotas_instaladas(db):
+        print(
+            "[Cota] daily_publication_reservations ausente; "
+            "checagem de cota ignorada sem bloquear a publicação.",
+            flush=True,
+        )
+        return LIMITES_SITE[categoria]
     dia = data_local_referencia(agora)
     _bloquear_categoria(db, categoria, dia)
     disponivel = LIMITES_SITE[categoria] - _contar_reservas(db, categoria, dia)
