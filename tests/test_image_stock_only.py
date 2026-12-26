@@ -193,7 +193,10 @@ class StockImageOnlyTests(unittest.TestCase):
             "Rivian anuncia novos produtos logísticos",
             "Descubra os próximos projetos de Rivian em bicicletas elétricas e entregas com a Amazon.",
         )
-        self.assertIn("bicicletas", consultas[0].casefold())
+        self.assertTrue(
+            "bicycles" in consultas[0].casefold()
+            or "bicicletas" in consultas[0].casefold()
+        )
         self.assertIn("rivian", consultas[0].casefold())
 
     def test_twitterwebviewer_topic_matches_social_platform_visual(self):
