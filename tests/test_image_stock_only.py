@@ -179,6 +179,22 @@ class StockImageOnlyTests(unittest.TestCase):
         )
         self.assertTrue(ok)
 
+    def test_twitterwebviewer_accepts_relevant_social_media_app_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Twitterwebviewer.com"),
+            images._tokens("social media app on smartphone"),
+            "social media app on smartphone",
+        )
+        self.assertTrue(ok)
+
+    def test_gpt5_accepts_relevant_ai_brain_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("OpenAI GPT-5 capacidades multimodais"),
+            images._tokens("AI brain neural network"),
+            "AI brain neural network",
+        )
+        self.assertTrue(ok)
+
     def test_gpt5_topic_matches_multimodal_ai_visual(self):
         ok, _ = images._corresponde_ao_item(
             images._tokens("OpenAI GPT-5 capacidades multimodais"),
