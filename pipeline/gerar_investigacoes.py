@@ -38,7 +38,6 @@ from services.automatic_publication import (
 SUBCATEGORIAS = {
     "submundo-digital": "Submundo Digital",
     "arquivos-ocultos": "Arquivos Ocultos",
-    "teorias-sob-investigacao": "Teorias sob Investigação",
     "laboratorio-hacker": "Laboratório Hacker",
     "fronteiras-da-tecnologia": "Fronteiras da Tecnologia",
 }
@@ -206,7 +205,6 @@ def inferir_subcategoria(tema: str) -> str | None:
     regras = {
         "submundo-digital": ("dark web", "darknet", "ransomware", "botnet", "malware", "mercado clandestino", "submundo digital"),
         "arquivos-ocultos": ("arquivo histórico", "documento oculto", "registro público", "documentos vazados", "arquivo digital", "acervo"),
-        "teorias-sob-investigacao": ("teoria", "alegação", "hipótese", "conspiração", "rumor", "sob investigação"),
         "laboratorio-hacker": ("pentest", "teste de invasão", "osint", "vulnerabilidade", "segurança ofensiva", "laboratório hacker"),
         "fronteiras-da-tecnologia": ("computação quântica", "robótica", "biotecnologia", "tecnologia emergente", "inteligência artificial", "fronteiras da tecnologia"),
     }
@@ -392,7 +390,7 @@ def gerar_e_processar_investigacao(
     }
 
 def selecionar_subcategoria_rotativa(dia_semana: int) -> str:
-    """Distribui as cinco editorias em rotação determinística de segunda a sexta."""
+    """Distribui as quatro editorias ativas em rotação determinística."""
     if not isinstance(dia_semana, int):
         raise TypeError("dia_semana_deve_ser_inteiro")
     slugs = tuple(SUBCATEGORIAS)

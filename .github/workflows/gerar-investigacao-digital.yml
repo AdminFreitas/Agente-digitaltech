@@ -268,7 +268,7 @@ jobs:
                         AND c.ativo = true
                         AND c.slug IN (
                           'submundo-digital', 'arquivos-ocultos',
-                          'teorias-sob-investigacao', 'laboratorio-hacker',
+                          'laboratorio-hacker',
                           'fronteiras-da-tecnologia'
                         )
                   """)).scalar_one()
