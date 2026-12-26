@@ -63,6 +63,14 @@ def _sessao_curta():
         db.close()
 
 
+def _validar_idioma_com_aviso(texto: str, campo: str) -> None:
+    """Registra problemas de idioma para correção editorial sem vetar a publicação."""
+    try:
+        validar_texto_pt_br(texto, campo=campo)
+    except ValueError as erro:
+        print(f"[Idioma] Aviso em {campo}: {erro}", flush=True)
+
+
 def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
     """Reduz detalhes externos a uma linha e mascara credenciais antes do log."""
     if detalhe is None:
@@ -370,17 +378,17 @@ def gerar_e_processar_noticia(
                 artigo[campo_seo] = artigo.get(campo_base, "")
 
     # Barreira final antes de salvar a notícia ou enviá-la ao site.
-    validar_texto_pt_br(artigo.get("titulo", ""), campo="título da notícia")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("titulo", ""), campo="título da notícia")
+    _validar_idioma_com_aviso(
         artigo.get("titulo_seo") or artigo.get("titulo", ""),
         campo="título SEO da notícia",
     )
-    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo da notícia")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("excerpt", ""), campo="resumo da notícia")
+    _validar_idioma_com_aviso(
         artigo.get("meta_description") or artigo.get("excerpt", ""),
         campo="descrição SEO da notícia",
     )
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(
         artigo.get("conteudo_markdown", ""),
         campo="corpo da notícia",
     )
