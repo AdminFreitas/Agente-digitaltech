@@ -67,7 +67,7 @@ jobs:
           python -m compileall -q agents/pesquisador.py agents/revisor.py agents/seo.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
           import json
-          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas
+          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes, _minimo_conceitos_relevancia
           from agents.revisor import _interpretar_resposta_verificacao, _montar_prompt_retentativa_verificacao, _normalizar_url_evidencia
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
@@ -163,7 +163,24 @@ jobs:
           titulo_valido = "Investigação Digital e análise de infraestrutura"
           resultado_seo_valido = _aplicar_fallbacks(_SeoGeoResult(titulo_seo=titulo_valido), artigo_seo_teste, None)
           assert resultado_seo_valido.titulo_seo == titulo_valido, "Título já válido deve ser preservado"
-          print("Validações de corroboração, capa e título SEO aprovadas.")
+          tema_relevancia = "Como usar OSINT para rastrear a infraestrutura de servidores proxy anônimos sem violar leis de cibercrime"
+          fonte_aws_irrelevante = {"url": "https://aws.amazon.com/blogs/security/time-bound-access/", "titulo_fonte": "Manage time-bound access with AWS IAM", "conteudo_fonte": "AWS IAM controls time-bound access to customer accounts and cloud security policies."}
+          fonte_owasp_generica = {"url": "https://owasp.org/www-project-web-security-testing-guide/", "titulo_fonte": "OWASP Attack Surface Identification", "conteudo_fonte": "The guide describes identifying non-standard ports and services on web servers."}
+          fonte_osint_proxy_1 = {"url": "https://owasp.org/example-osint-proxy", "titulo_fonte": "OSINT maps anonymous proxy infrastructure", "conteudo_fonte": "Open source intelligence (OSINT) can track anonymous proxy servers and cybercrime infrastructure."}
+          fonte_osint_proxy_2 = {"url": "https://www.bleepingcomputer.com/news/security/proxy-osint/", "titulo_fonte": "Tracking anonymous proxy networks in cybercrime investigations", "conteudo_fonte": "Investigators use OSINT to track proxy networks, anonymous relays and cybercrime infrastructure."}
+          score_aws, _ = _pontuar_relevancia_tematica(tema_relevancia, fonte_aws_irrelevante)
+          score_owasp, _ = _pontuar_relevancia_tematica(tema_relevancia, fonte_owasp_generica)
+          assert score_aws < 2 and score_owasp < 2, "Fontes confiáveis, mas fora do tema, não podem passar pelo filtro"
+          fontes_filtradas = _filtrar_evidencias_relevantes(tema_relevancia, [fonte_aws_irrelevante, fonte_owasp_generica, fonte_osint_proxy_1, fonte_osint_proxy_2])
+          assert len(fontes_filtradas) == 2, "Somente fontes com pelo menos dois conceitos específicos do tema devem ser mantidas"
+          assert all(item.get("relevancia_tematica", {}).get("pontuacao", 0) >= 2 for item in fontes_filtradas), "Toda evidência selecionada deve carregar pontuação temática mínima"
+          fontes_independentes = _selecionar_evidencias_diversas(fontes_filtradas)
+          niveis_independentes = {classificar_confiabilidade(item["url"]).get("nivel") for item in fontes_independentes}
+          assert len(fontes_independentes) >= 2 and {"alta", "media"}.issubset(niveis_independentes), "O conjunto relevante deve preservar fonte primária e secundária independentes"
+          assert _minimo_conceitos_relevancia("Ransomware") == 1, "Tema com um único conceito específico deve exigir um conceito, não dois"
+          fonte_ransomware = {"titulo_fonte": "Ransomware infrastructure overview", "conteudo_fonte": "This report documents ransomware operations and infrastructure."}
+          assert len(_filtrar_evidencias_relevantes("Ransomware", [fonte_ransomware])) == 1, "Tema de um único conceito deve continuar pesquisável"
+          print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 
   gerar-publicar:
