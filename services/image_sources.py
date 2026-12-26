@@ -25,11 +25,13 @@ _ALLOWED_MARKERS = (
     "creativecommons.org/publicdomain/zero", "us government work",
     "nasa media usage", "pexels license", "unsplash license",
     "cc-by", "cc by", "cc-by-sa", "cc by-sa",
+    "creative commons attribution", "creativecommons attribution",
+    "creative commons zero", "creativecommons zero",
     "no known restrictions", "no known copyright restrictions",
     "rightsstatements.org/vocab/noc-us", "open government licence",
     "open government license",
 )
-_DENIED_MARKERS = ("noncommercial", "non-commercial", "cc by-nc", "cc-by-nc", "nd 4.0", "no derivatives", "all rights reserved", "in copyright", "copyrighted", "restricted", "permission required")
+_DENIED_MARKERS = ("noncommercial", "non-commercial", "cc by-nc", "cc-by-nc", "creative commons attribution noncommercial", "nd 4.0", "no derivatives", "all rights reserved", "in copyright", "copyrighted", "restricted", "permission required")
 
 
 def _texto(valor: Any) -> str:
