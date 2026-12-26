@@ -32,7 +32,7 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
         SELECT COUNT(*)
         FROM radar_social_publications
         WHERE platform = 'linkedin'
-          AND (created_at AT TIME ZONE :fuso)::date =
+          AND (attempted_at AT TIME ZONE :fuso)::date =
               (NOW() AT TIME ZONE :fuso)::date
           AND status IN ('reserved', 'published')
     """), {"fuso": FUSO_HORARIO}).scalar_one())
