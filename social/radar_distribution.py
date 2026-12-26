@@ -9,8 +9,10 @@ from typing import Any, Callable
 from sqlalchemy import text
 
 from config.database import SessionLocal
+from social.linkedin.daily_limit import reservar_cota_diaria
 from social.radar_publishers import (
     FalhaPublicacaoTemporaria,
+    ResultadoPublicacaoIndeterminado,
     publicar_facebook,
     publicar_instagram,
     publicar_linkedin,
@@ -76,6 +78,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
     }
     resultado = {platform: [] for platform in PLATAFORMAS}
     resultado["ignorados_sem_imagem"] = []
+    linkedin_limite_atingido = False
     try:
         for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
             correlation_id = uuid.uuid4().hex
@@ -93,10 +96,26 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 continue
 
             for platform in plataformas:
+                if platform == "linkedin":
+                    if linkedin_limite_atingido:
+                        continue
+                    try:
+                        # A reserva da cota e a gravação na fila compartilham a mesma transação.
+                        reservar_cota_diaria(db, "radar")
+                    except RuntimeError as error:
+                        # Libera o advisory lock adquirido antes da verificação do limite.
+                        db.rollback()
+                        linkedin_limite_atingido = True
+                        resultado[platform].append({
+                            "update_id": row["id"], "ok": False,
+                            "error": str(error),
+                        })
+                        continue
+
                 reserved = db.execute(text("""
                     UPDATE radar_social_publications
                     SET status='reserved', attempts=attempts + 1, correlation_id=:correlation_id,
-                        updated_at=NOW(), error_message=NULL
+                        attempted_at=NOW(), updated_at=NOW(), error_message=NULL
                     WHERE radar_update_id=:update_id AND platform=:platform
                       AND status='temporary_error' AND attempts < 3
                     RETURNING id
@@ -105,12 +124,15 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 if reserved is None:
                     reserved = db.execute(text("""
                         INSERT INTO radar_social_publications
-                            (radar_update_id, platform, status, payload, attempts, correlation_id)
-                        VALUES (:update_id, :platform, 'reserved', '{}'::jsonb, 1, :correlation_id)
+                            (radar_update_id, platform, status, payload, attempts, correlation_id, attempted_at)
+                        VALUES (:update_id, :platform, 'reserved', '{}'::jsonb, 1, :correlation_id, NOW())
                         ON CONFLICT (radar_update_id, platform) DO NOTHING
                         RETURNING id
                     """), {"update_id": row["id"], "platform": platform, "correlation_id": correlation_id}).scalar()
                 if reserved is None:
+                    # A publicação já existe e não pode ser repetida; encerra
+                    # a transação para não reter o advisory lock no chamador.
+                    db.commit()
                     continue
                 db.commit()
 
@@ -120,8 +142,12 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                     resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
                     continue
 
+                publicacao_externa_confirmada = False
                 try:
                     published = publishers[platform](update)
+                    publicacao_externa_confirmada = True
+                    # O retorno do publisher confirma a aceitação externa.
+                    # A partir daqui, qualquer falha local deve preservar a reserva.
                     external_id = published.get("external_id")
                     external_url = published.get("external_url")
                     if not external_id or not external_url:
@@ -143,14 +169,41 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                         "external_id": external_id,
                         "external_url": external_url,
                     })
+                except ResultadoPublicacaoIndeterminado as error:
+                    mensagem = str(error)[:2000]
+                    # Mantém a reserva ativa: a API pode ter aceitado o post.
+                    # Assim a cota diária não é liberada e a publicação não é repetida.
+                    _atualizar_falha(db, reserved, "reserved", mensagem)
+                    resultado[platform].append({
+                        "update_id": row["id"], "ok": False,
+                        "indeterminado": True, "error": mensagem,
+                    })
                 except FalhaPublicacaoTemporaria as error:
                     mensagem = str(error)[:2000]
                     _atualizar_falha(db, reserved, "temporary_error", mensagem)
                     resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
                 except Exception as error:
                     mensagem = str(error)[:2000]
-                    _atualizar_falha(db, reserved, "permanent_error", mensagem)
-                    resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
+                    if publicacao_externa_confirmada:
+                        # A API já aceitou a publicação. Se a confirmação local
+                        # falhar, o estado reservado (gravado antes do envio)
+                        # continua consumindo a cota e bloqueando duplicidade.
+                        try:
+                            db.rollback()
+                        except Exception:
+                            pass
+                        resultado[platform].append({
+                            "update_id": row["id"], "ok": False,
+                            "indeterminado": True,
+                            "error": f"Publicação externa confirmada; persistência local pendente: {mensagem}",
+                        })
+                    else:
+                        try:
+                            db.rollback()
+                        except Exception:
+                            pass
+                        _atualizar_falha(db, reserved, "permanent_error", mensagem)
+                        resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
         return resultado
     finally:
         if owns_db:

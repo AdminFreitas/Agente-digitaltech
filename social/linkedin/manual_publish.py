@@ -41,6 +41,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
     db = SessionLocal()
     repo = SocialPublicationRepository(db)
     publicacao_id = None
+    publicacao_externa_confirmada = False
     try:
         artigo = repo.buscar_artigo(artigo_id)
         if not artigo:
@@ -96,6 +97,9 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             audit_slug=artigo["slug"],
             audit_article_id=artigo_id,
         )
+        # O retorno de publicar_post representa confirmação da API externa.
+        # Falhas locais posteriores devem manter a reserva consumida.
+        publicacao_externa_confirmada = True
         if not resultado.get("image_urn"):
             raise RuntimeError("LinkedIn não confirmou a imagem; publicação bloqueada.")
         post_url = (
@@ -121,7 +125,20 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         raise
     except Exception as erro:
         if publicacao_id is not None:
-            repo.marcar_erro(publicacao_id, str(erro))
+            if publicacao_externa_confirmada:
+                # Descarta eventual transação de persistência que falhou. Se a
+                # atualização seguinte também falhar, "enviando" permanece no
+                # banco e continua consumindo a cota global.
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                repo.marcar_requer_conferencia(
+                    publicacao_id,
+                    f"API externa confirmou; persistência local pendente: {erro}",
+                )
+            else:
+                repo.marcar_erro(publicacao_id, str(erro))
         raise
     finally:
         db.close()

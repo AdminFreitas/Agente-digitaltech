@@ -29,31 +29,69 @@ def _erro(response, plataforma: str) -> RuntimeError:
 
 
 def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
-    from social.linkedin.config import LINKEDIN_ACCESS_TOKEN, LINKEDIN_API_BASE_URL, LINKEDIN_API_VERSION, LINKEDIN_PERSON_URN
+    from social.linkedin.config import (
+        LINKEDIN_ACCESS_TOKEN, LINKEDIN_API_BASE_URL,
+        LINKEDIN_API_VERSION, LINKEDIN_PERSON_URN,
+    )
+    from social.linkedin.publisher import _fazer_upload_imagem, _headers
+
     if not LINKEDIN_ACCESS_TOKEN or not LINKEDIN_PERSON_URN:
         raise RuntimeError("LinkedIn não configurado para o Radar")
+    image_url = str(update.get("imagem_url") or "").strip()
+    if not image_url:
+        raise ValueError("Radar Tech sem imagem: publicação no LinkedIn bloqueada.")
+
+    # Upload e validação da imagem acontecem antes de criar o post.
+    image_urn = _fazer_upload_imagem(image_url)
+    if not isinstance(image_urn, str) or not image_urn.startswith("urn:li:image:"):
+        raise RuntimeError("LinkedIn não confirmou um Image URN válido para o Radar.")
+
+    alt_text = str(update.get("imagem_alt") or update.get("title") or "Imagem do Radar Tech").strip()
     payload = {
         "author": LINKEDIN_PERSON_URN,
         "commentary": adaptar_atualizacao(update, "linkedin")["texto"],
         "visibility": "PUBLIC",
-        "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
+        "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "targetEntities": [],
+            "thirdPartyDistributionChannels": [],
+        },
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": False,
+        "content": {"media": {"id": image_urn, "altText": alt_text}},
     }
     try:
         response = requests_module.post(
             f"{LINKEDIN_API_BASE_URL}/rest/posts",
-            headers={"Authorization": f"Bearer {LINKEDIN_ACCESS_TOKEN}", "Content-Type": "application/json", "X-Restli-Protocol-Version": "2.0.0", "LinkedIn-Version": LINKEDIN_API_VERSION},
-            json=payload, timeout=30,
+            headers=_headers(),
+            json=payload,
+            timeout=30,
         )
     except requests.RequestException as exc:
-        raise ResultadoPublicacaoIndeterminado("LinkedIn: conexão interrompida após envio da publicação; verificar antes de repetir") from exc
+        raise ResultadoPublicacaoIndeterminado(
+            "LinkedIn: conexão interrompida após envio da publicação com imagem; "
+            "verificar antes de repetir."
+        ) from exc
     if response.status_code not in (200, 201):
         raise _erro(response, "LinkedIn")
-    post_id = response.headers.get("x-restli-id") or response.json().get("id")
+    try:
+        dados_resposta = response.json()
+    except ValueError as exc:
+        raise ResultadoPublicacaoIndeterminado(
+            "LinkedIn respondeu sucesso ao envio do Radar, mas a resposta não pôde ser interpretada; verificar antes de repetir."
+        ) from exc
+    post_id = response.headers.get("x-restli-id") or (
+        dados_resposta.get("id") if isinstance(dados_resposta, dict) else None
+    )
     if not post_id:
-        raise ResultadoPublicacaoIndeterminado("LinkedIn não confirmou o identificador da publicação")
-    return {"external_id": post_id, "external_url": f"https://www.linkedin.com/feed/update/{post_id}"}
+        raise ResultadoPublicacaoIndeterminado(
+            "LinkedIn não confirmou o identificador da publicação com imagem."
+        )
+    return {
+        "external_id": post_id,
+        "external_url": f"https://www.linkedin.com/feed/update/{post_id}",
+        "image_urn": image_urn,
+    }
 
 
 def publicar_facebook(update: dict, *, requests_module=requests) -> dict:
