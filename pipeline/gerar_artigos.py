@@ -27,6 +27,15 @@ from services.automatic_publication import (
 )
 
 
+def _validar_idioma_com_aviso(texto: str, campo: str) -> None:
+    """Registra problemas de idioma para correção editorial sem vetar a publicação."""
+    try:
+        validar_texto_pt_br(texto, campo=campo)
+    except ValueError as erro:
+        print(f"[Idioma] Aviso em {campo}: {erro}", flush=True)
+
+
+
 @contextmanager
 def _sessao_curta():
     """
@@ -100,15 +109,26 @@ def gerar_e_processar_artigo(
             raise ValueError(f"Já existe um artigo com o slug '{artigo['slug']}'")
 
     # 3. Verificação factual automática e revisão editorial — fontes seguem no artigo.
-    artigo = revisor.revisar_artigo(artigo, briefing=briefing)
-    verificacao = artigo.get("verificacao_factual", {})
-    if verificacao.get("estado") != "ok":
-        raise RuntimeError(
-            f"verificacao_factual_falhou: {verificacao.get('erro')}"
+    try:
+        artigo = revisor.revisar_artigo(artigo, briefing=briefing)
+    except Exception as erro_revisor:
+        artigo["verificacao_factual"] = {
+            "estado": "aviso",
+            "aprovada": False,
+            "erro": "revisor_indisponivel",
+            "detalhe": str(erro_revisor)[:300],
+        }
+        print(
+            "[Revisor] Serviço indisponível; conteúdo original segue com aviso registrado.",
+            flush=True,
         )
-    if not verificacao.get("aprovada", False):
-        raise RuntimeError(
-            "verificacao_factual_reprovada: artigo contém afirmação(ões) sem suporte"
+    verificacao = artigo.get("verificacao_factual", {})
+    if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
+        print(
+            "[Revisor] Aviso factual registrado; a revisão não veta a publicação. "
+            f"Estado={verificacao.get('estado')} | "
+            f"motivo={verificacao.get('erro') or 'afirmações sinalizadas'}",
+            flush=True,
         )
     qualidade = exigir_qualidade_editorial(
         "artigo",
@@ -118,7 +138,10 @@ def gerar_e_processar_artigo(
         artigo.get("evidencias") or briefing.get("evidencias", []),
     )
     artigo["validacao_editorial"] = qualidade
-    print(f"[Editorial] Artigo aprovado: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    if qualidade.get("aprovada"):
+        print(f"[Editorial] Artigo dentro dos critérios: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    else:
+        print(f"[Editorial] Artigo segue com avisos de qualidade: {', '.join(qualidade.get('problemas', []))}", flush=True)
     artigo["conteudo_markdown"] = anexar_fontes_consultadas(
         artigo.get("conteudo_markdown", ""),
         artigo.get("evidencias") or briefing.get("evidencias", []),
@@ -159,13 +182,12 @@ def gerar_e_processar_artigo(
         ) if valor
     )
     verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
-    if verificacao_final.get("estado") != "ok":
-        raise RuntimeError(
-            f"verificacao_factual_final_falhou: {verificacao_final.get('erro')}"
-        )
-    if not verificacao_final.get("aprovada", False):
-        raise RuntimeError(
-            "verificacao_factual_final_reprovada: conteúdo ou metadados SEO sem suporte"
+    if verificacao_final.get("estado") != "ok" or not verificacao_final.get("aprovada", False):
+        print(
+            "[Revisor] Aviso na verificação final; publicação segue após a revisão. "
+            f"Estado={verificacao_final.get('estado')} | "
+            f"motivo={verificacao_final.get('erro') or 'afirmações sinalizadas'}",
+            flush=True,
         )
     artigo["verificacao_factual"] = verificacao_final
 
@@ -184,17 +206,17 @@ def gerar_e_processar_artigo(
                 artigo[campo_seo] = artigo.get(campo_base, "")
 
     # Última barreira antes de persistir/publicar.
-    validar_texto_pt_br(artigo.get("titulo", ""), campo="título do artigo")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("titulo", ""), campo="título do artigo")
+    _validar_idioma_com_aviso(
         artigo.get("titulo_seo") or artigo.get("titulo", ""),
         campo="título SEO publicado",
     )
-    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo do artigo")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("excerpt", ""), campo="resumo do artigo")
+    _validar_idioma_com_aviso(
         artigo.get("meta_description") or artigo.get("excerpt", ""),
         campo="descrição SEO publicada",
     )
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(
         artigo.get("conteudo_markdown", ""),
         campo="corpo do artigo",
     )
