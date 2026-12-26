@@ -485,7 +485,7 @@ class StockImageOnlyTests(unittest.TestCase):
         response = MagicMock()
         response.status_code = 200
         response.headers = {"Content-Type": "application/octet-stream"}
-        response.iter_content.return_value = [b"\\xff\\xd8\\xff" + b"0" * 32]
+        response.iter_content.return_value = [b"\xff\xd8\xff" + b"0" * 32]
         with (
             patch("services.source_extractor._validar_url_publica"),
             patch("radar.images.requests.get", return_value=response) as get,
