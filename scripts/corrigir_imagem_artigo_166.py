@@ -17,7 +17,7 @@ ARTICLE_SLUG = "proteger-agentes-ia-contra-prompt-injection"
 SITE_ORIGIN = "https://digitaltech.digital"
 
 
-def _url_publica_digitaltech(url: str) -> str:
+def _url_publica_digitaltech(url: str, slug: str = ARTICLE_SLUG) -> str:
     """Converte o fallback GitHub Raw para o caminho público correto no Vercel."""
     parsed = urlparse(str(url or "").strip())
     if parsed.scheme != "https" or not parsed.hostname:
@@ -25,14 +25,14 @@ def _url_publica_digitaltech(url: str) -> str:
 
     if parsed.hostname == "raw.githubusercontent.com":
         nome_arquivo = parsed.path.rsplit("/", 1)[-1]
-        prefixo = f"{ARTICLE_SLUG}."
+        prefixo = f"{slug}."
         extensao = nome_arquivo.rsplit(".", 1)[-1].lower()
         if not nome_arquivo.startswith(prefixo) or extensao not in {"jpg", "png", "gif", "webp"}:
             raise RuntimeError("O arquivo GitHub Raw não corresponde ao slug/formato do artigo 166.")
         return f"{SITE_ORIGIN}/images/covers/{nome_arquivo}"
 
     if parsed.hostname in {"digitaltech.digital", "www.digitaltech.digital"}:
-        caminho_esperado = f"/images/covers/{ARTICLE_SLUG}."
+        caminho_esperado = f"/images/covers/{slug}."
         extensao = parsed.path.rsplit(".", 1)[-1].lower()
         if not parsed.path.startswith(caminho_esperado) or extensao not in {"jpg", "png", "gif", "webp"}:
             raise RuntimeError("A URL do domínio DigitalTech não aponta para a capa esperada.")
