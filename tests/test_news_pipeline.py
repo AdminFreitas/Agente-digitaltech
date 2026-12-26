@@ -207,5 +207,30 @@ class NewsPipelineTests(unittest.TestCase):
         self.repo.validar_imagem_para_publicacao.assert_called_once_with(42)
         self.repo.publicar.assert_called_once_with(42)
 
+
+    def test_news_topic_filter_matches_dictionary_fields(self):
+        from pipeline.gerar_noticias import _candidato_corresponde_a_pauta
+
+        candidato = {"titulo": "Nova ferramenta de segurança", "resumo": "Proteção de redes", "link": "https://example.com/noticia", "fonte": "Fonte Tech"}
+        self.assertTrue(_candidato_corresponde_a_pauta(candidato, "ferramenta segurança"))
+
+    def test_news_topic_filter_matches_url_in_dictionary(self):
+        from pipeline.gerar_noticias import _candidato_corresponde_a_pauta
+
+        candidato = {"titulo": "Nova ferramenta", "resumo": "Atualização técnica", "link": "https://example.com/noticia", "fonte": "Fonte Tech"}
+        self.assertTrue(_candidato_corresponde_a_pauta(candidato, "https://example.com/noticia"))
+
+    def test_news_topic_filter_rejects_unrelated_dictionary(self):
+        from pipeline.gerar_noticias import _candidato_corresponde_a_pauta
+
+        candidato = {"titulo": "Nova ferramenta de segurança", "resumo": "Proteção de redes", "link": "https://example.com/noticia", "fonte": "Fonte Tech"}
+        self.assertFalse(_candidato_corresponde_a_pauta(candidato, "mercado imobiliário"))
+
+    def test_news_topic_filter_supports_legacy_objects(self):
+        from pipeline.gerar_noticias import _candidato_corresponde_a_pauta
+
+        candidato = SimpleNamespace(titulo="Nova ferramenta de segurança", resumo="Proteção de redes", link="https://example.com/noticia", fonte="Fonte Tech")
+        self.assertTrue(_candidato_corresponde_a_pauta(candidato, "ferramenta segurança"))
+
 if __name__ == "__main__":
     unittest.main()
