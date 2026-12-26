@@ -47,6 +47,72 @@ class StockImageOnlyTests(unittest.TestCase):
         arte_local.assert_not_called()
         geracao_ia.assert_not_called()
 
+    def test_openverse_result_records_the_actual_source_bank(self):
+        payload = {
+            "results": [{
+                "url": "https://images.example/cybersecurity-agent.jpg",
+                "thumbnail": "https://images.example/cybersecurity-agent-thumb.jpg",
+                "title": "Cybersecurity agent shield",
+                "alt": "Cybersecurity agent shield",
+                "description": "Cybersecurity agent shield",
+                "creator": "Photo Author",
+                "license": "cc0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "foreign_landing_url": "https://stocksnap.io/photo/example",
+                "width": 1200,
+                "height": 800,
+                "source": "stocksnap",
+                "provider": "flickr",
+            }]
+        }
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value="stocksnap"),
+            patch.object(images, "_consultar_openverse", return_value=payload),
+        ):
+            imagem = images.buscar_imagem_item(
+                nome="cybersecurity agent",
+                consulta="cybersecurity agent shield",
+                http_get=MagicMock(),
+                validar_url=False,
+            )
+        self.assertEqual(imagem["imagem_fonte"], "Openverse — acervo stocksnap (provedor flickr)")
+
+    def test_prompt_injection_accepts_relevant_ai_security_visual(self):
+        ok, score = images._corresponde_ao_item(
+            images._tokens("Prompt injection agents IA"),
+            images._tokens("AI cybersecurity shield protecting computer systems"),
+            "Prompt injection AI agent security",
+        )
+        self.assertTrue(ok)
+        self.assertGreaterEqual(score, 2)
+
+    def test_prompt_injection_rejects_unrelated_generic_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Prompt injection agents IA"),
+            images._tokens("sunset beach ocean landscape"),
+            "Prompt injection AI agent security",
+        )
+        self.assertFalse(ok)
+
+    def test_prompt_injection_search_uses_semantic_synonyms(self):
+        consulta = MagicMock(return_value={"results": []})
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value=""),
+            patch.object(images, "_consultar_openverse", consulta),
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            with self.assertRaises(images.RadarImageError):
+                images.buscar_imagem_item(
+                    nome="Prompt injection agents IA",
+                    consulta="Prompt injection agentes de IA",
+                    http_get=MagicMock(),
+                    validar_url=False,
+                )
+        termos = {call.args[0] for call in consulta.call_args_list}
+        self.assertIn("AI agent cybersecurity", termos)
+        self.assertIn("artificial intelligence security protection", termos)
+
     def test_rejects_cc_by_result_without_real_author_or_specific_credit(self):
         candidato = {
             "imagem_url": "https://images.example/photo.jpg",
