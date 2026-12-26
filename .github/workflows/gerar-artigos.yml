@@ -76,10 +76,10 @@ env:
   # IA: Groq como primeiro fallback; Ollama local não é usado no runner hospedado
   GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
   GROQ_MODEL: "openai/gpt-oss-120b"
-      GROQ_MAX_COMPLETION_TOKENS: "3000"
+  GROQ_MAX_COMPLETION_TOKENS: "3000"
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
-      GEMINI_MAX_OUTPUT_TOKENS: "3000"
+  GEMINI_MAX_OUTPUT_TOKENS: "3000"
   FALLBACK_ORDER: "groq,openrouter,gemini,huggingface,mistral,deepseek,openai,claude,grok,perplexity,cohere,together,kimi"
 
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
