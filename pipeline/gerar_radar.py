@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 import requests
 
 from config.database import SessionLocal
-from agents import revisor
+from agents import pesquisador, revisor
 from services.llm_service import gerar_texto_com_metadados
 from services.source_extractor import extrair_conteudo_fonte, extrair_og_image_segura
 from services.source_reliability import classificar_confiabilidade
@@ -28,6 +28,95 @@ from services.daily_publication_limits import (
     LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
     verificar_cota_diaria,
 )
+
+
+
+def _reclassificar_evidencias_radar(evidencias: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Reclassifica somente fontes antigas sem papel explícito."""
+    resultado = []
+    for evidencia in evidencias or []:
+        if not isinstance(evidencia, dict):
+            continue
+        item = dict(evidencia)
+        if item.get("tipo") == "imagem_item_visual":
+            resultado.append(item)
+            continue
+        papel = str(item.get("source_role") or item.get("papel_fonte") or "").strip().lower()
+        if papel in {"", "unclassified", "nao_verificada"}:
+            url = str(item.get("url_canonica_fonte") or item.get("url") or "")
+            papel_atual = pesquisador._papel_fonte_por_url(url)
+            if papel_atual not in {"", "unclassified", "nao_verificada"}:
+                item["source_role"] = papel_atual
+                item["papel_fonte"] = papel_atual
+        resultado.append(item)
+    return resultado
+
+
+def _mesclar_evidencias_radar(
+    existentes: list[dict[str, Any]],
+    adicionais: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Une evidências por URL canônica e preserva a extração mais completa."""
+    por_url: dict[str, dict[str, Any]] = {}
+    for evidencia in [*(existentes or []), *(adicionais or [])]:
+        if not isinstance(evidencia, dict) or evidencia.get("tipo") == "imagem_item_visual":
+            continue
+        url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "").strip()
+        partes = urlsplit(url)
+        if partes.scheme not in {"http", "https"} or not partes.netloc:
+            continue
+        chave = f"{partes.scheme.lower()}://{partes.netloc.lower()}{partes.path.rstrip('/')}"
+        atual = por_url.get(chave)
+        item = dict(evidencia)
+        if atual is None:
+            por_url[chave] = item
+            continue
+        if len(str(item.get("conteudo_fonte") or "")) > len(str(atual.get("conteudo_fonte") or "")):
+            papel_atual = atual.get("source_role") or atual.get("papel_fonte")
+            por_url[chave] = {**atual, **item}
+            if papel_atual and not por_url[chave].get("source_role"):
+                por_url[chave]["source_role"] = papel_atual
+    return list(por_url.values())
+
+
+def _pesquisar_fontes_com_retry(
+    tema: str,
+    sinais: list[RadarSignal],
+    evidencias_iniciais: list[dict[str, Any]],
+    max_tentativas: int = 2,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str], int]:
+    """Busca confirmações adicionais quando a coleta inicial não atende ao gate factual."""
+    evidencias = _reclassificar_evidencias_radar(evidencias_iniciais)
+    validacao = avaliar_fontes_independentes(evidencias)
+    erros: list[str] = []
+    tentativas = 0
+    titulos = [
+        str(getattr(sinal, "title", "") or "").strip()
+        for sinal in sinais or []
+        if str(getattr(sinal, "title", "") or "").strip()
+    ]
+    consulta = " ".join([str(tema or "").strip(), *titulos[:3]]).strip()
+
+    while not validacao["aprovada"] and tentativas < max(1, int(max_tentativas)):
+        tentativas += 1
+        try:
+            adicionais, erros_tentativa = pesquisador._descobrir_e_extrair_fontes(
+                consulta, max_fontes=6
+            )
+            erros.extend(erros_tentativa or [])
+            evidencias = _reclassificar_evidencias_radar(
+                _mesclar_evidencias_radar(evidencias, adicionais)
+            )
+            validacao = avaliar_fontes_independentes(evidencias)
+        except Exception as exc:
+            erros.append(f"tentativa_{tentativas}:{type(exc).__name__}")
+        print(
+            "[Radar] Pesquisa complementar de evidências "
+            f"tentativa={tentativas}/{max_tentativas}; "
+            f"aprovada={validacao['aprovada']}; "
+            f"grupos_independentes={validacao.get('total_grupos_independentes', 0)}"
+        )
+    return evidencias, validacao, erros[:12], tentativas
 
 
 def executar_radar(
@@ -121,13 +210,17 @@ def executar_radar(
             if not evidencias:
                 resultado["topicos_sem_evidencia"] += 1
                 continue
-            validacao_fontes = avaliar_fontes_independentes(evidencias)
+            evidencias, validacao_fontes, erros_pesquisa, tentativas_pesquisa = (
+                _pesquisar_fontes_com_retry(topic, sinais, evidencias)
+            )
             if not validacao_fontes["aprovada"]:
                 resultado["topicos_sem_evidencia"] += 1
                 resultado.setdefault("avisos_fontes", []).append({
                     "topico": topic,
                     "motivos": validacao_fontes["problemas"],
                     "dominios": validacao_fontes["dominios"],
+                    "tentativas_pesquisa": tentativas_pesquisa,
+                    "erros_pesquisa": erros_pesquisa,
                 })
                 continue
             try:
