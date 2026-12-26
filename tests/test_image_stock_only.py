@@ -153,6 +153,51 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertIn("AI agent cybersecurity", termos)
         self.assertIn("artificial intelligence security protection", termos)
 
+    def test_pexels_source_label_fits_article_varchar_50_and_keeps_full_audit_detail(self):
+        candidato = {
+            "imagem_url": "https://images.example/cybersecurity.jpg",
+            "imagem_alt": "Cybersecurity on a laptop",
+            "imagem_fonte": "Pexels",
+            "imagem_autor": "cottonbro studio",
+            "imagem_credito_url": "https://www.pexels.com/photo/example/",
+            "imagem_licenca": "Pexels License",
+            "imagem_licenca_url": "https://www.pexels.com/license/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Cybersecurity",
+                tema="Cybersecurity",
+                categoria="Tecnologia",
+            )
+        self.assertEqual(resultado["imagem_fonte"], "Pexels — Pexels License")
+        self.assertLessEqual(len(resultado["imagem_fonte"]), 50)
+        self.assertIn("https://www.pexels.com/license/", resultado["imagem_fonte_detalhe"])
+
+    def test_openverse_source_label_fits_article_varchar_50(self):
+        candidato = {
+            "imagem_url": "https://images.example/cybersecurity.jpg",
+            "imagem_alt": "Cybersecurity agent shield",
+            "imagem_fonte": "Openverse — acervo stocksnap (provedor flickr)",
+            "imagem_autor": "Photo Author",
+            "imagem_credito_url": "https://stocksnap.io/photo/example",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Cybersecurity agent",
+                tema="Cybersecurity agent",
+                categoria="Tecnologia",
+            )
+        self.assertEqual(resultado["imagem_fonte"], "Openverse: stocksnap — CC BY")
+        self.assertLessEqual(len(resultado["imagem_fonte"]), 50)
+
     def test_rejects_cc_by_result_without_real_author_or_specific_credit(self):
         candidato = {
             "imagem_url": "https://images.example/photo.jpg",
