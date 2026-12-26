@@ -16,6 +16,35 @@ from urllib.parse import urljoin, urlsplit
 import requests
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
+OPENVERSE_STATS_API = "https://api.openverse.org/v1/images/stats/"
+# Vinte e um acervos/provedores adicionais indexados pelo Openverse.
+# A API de estatísticas resolve os identificadores reais de cada fonte;
+# não presumimos slugs nem contornamos os metadados de licença.
+FONTES_IMAGEM_ADICIONAIS = (
+    ("Animal Diversity Web", "animaldiversity.org"),
+    ("Biodiversity Heritage Library", "biodiversitylibrary.org"),
+    ("Brooklyn Museum", "brooklynmuseum.org"),
+    ("Cleveland Museum of Art", "clevelandart.org"),
+    ("Digitalt Museum", "digitaltmuseum.no"),
+    ("Europeana", "europeana.eu"),
+    ("Smithsonian National Portrait Gallery", "npg.si.edu"),
+    ("Smithsonian National Postal Museum", "postalmuseum.si.edu"),
+    ("Smithsonian National Zoo", "nationalzoo.si.edu"),
+    ("Smithsonian American Art Museum", "americanart.si.edu"),
+    ("Smithsonian Gardens", "gardens.si.edu"),
+    ("Smithsonian Libraries", "library.si.edu"),
+    ("SpaceX", "spacex.com"),
+    ("StockSnap", "stocksnap.io"),
+    ("SVG Silh", "svgsilh.com"),
+    ("Thingiverse", "thingiverse.com"),
+    ("Wellcome Collection", "wellcomecollection.org"),
+    ("Wikimedia Commons", "commons.wikimedia.org"),
+    ("WOCinTech Chat", "wocintechchat.com"),
+    ("World Register of Marine Species", "marinespecies.org"),
+    ("WP Photo Directory", "wordpress.org"),
+)
+_OPENVERSE_SOURCES_CACHE: str | None = None
+_OPENVERSE_SOURCES_EXPIRES_AT = 0.0
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
 USER_AGENT = "DigitalTechRadar/1.3 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
@@ -349,7 +378,53 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 
 
 
-def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
+def _fontes_openverse_adicionais(http_get=requests.get) -> str:
+    """Resolve dinamicamente os 21 provedores adicionais pelo catálogo oficial."""
+    global _OPENVERSE_SOURCES_CACHE, _OPENVERSE_SOURCES_EXPIRES_AT
+    if _OPENVERSE_SOURCES_CACHE and time.time() < _OPENVERSE_SOURCES_EXPIRES_AT:
+        return _OPENVERSE_SOURCES_CACHE
+    try:
+        response = http_get(
+            OPENVERSE_STATS_API,
+            headers=_openverse_headers(),
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, list):
+            raise ValueError("openverse_stats_formato_invalido")
+        fontes = []
+        for nome, dominio_alvo in FONTES_IMAGEM_ADICIONAIS:
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                url_fonte = str(item.get("source_url") or "").lower()
+                source_name = str(item.get("source_name") or "").strip()
+                if source_name and dominio_alvo in url_fonte:
+                    fontes.append(source_name)
+                    break
+        fontes = list(dict.fromkeys(fontes))
+        if len(fontes) < 20:
+            raise RuntimeError(
+                f"catalogo_openverse_com_menos_de_20_fontes:{len(fontes)}"
+            )
+        _OPENVERSE_SOURCES_CACHE = ",".join(fontes)
+        _OPENVERSE_SOURCES_EXPIRES_AT = time.time() + 24 * 60 * 60
+        print(
+            f"[Imagem] Catálogo Openverse habilitado: {len(fontes)} fontes adicionais.",
+            flush=True,
+        )
+        return _OPENVERSE_SOURCES_CACHE
+    except Exception as erro:
+        print(
+            f"[Imagem] Catálogo de fontes adicionais indisponível; "
+            f"busca geral mantida | tipo={type(erro).__name__}",
+            flush=True,
+        )
+        return ""
+
+
+def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
@@ -362,7 +437,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             response = http_get(
                 OPENVERSE_API,
                 # 20 é compatível com a paginação anônima documentada pelo Openverse.
-                params={"q": termo, "page_size": 20, "mature": "false"},
+                params={**{"q": termo, "page_size": 20, "mature": "false"}, **({"source": fontes} if fontes else {})},
                 headers=headers,
                 timeout=TIMEOUT,
             )
@@ -463,10 +538,13 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
+    fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
     for termo in consultas:
         try:
-            payload = _consultar_openverse(termo, http_get)
+            payload = _consultar_openverse(termo, http_get, fontes=fontes_adicionais)
+            if not (payload.get("results") or []) and fontes_adicionais:
+                payload = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
