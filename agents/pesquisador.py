@@ -815,6 +815,19 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "MDN Web Docs",
         )
 
+    termos_iot = ("iot", "internet of things", "dispositivo iot", "dispositivos iot")
+    if any(termo in texto for termo in termos_iot):
+        adicionar(
+            "https://owasp.org/www-project-internet-of-things/",
+            "OWASP — Internet of Things Project",
+            "OWASP",
+        )
+        adicionar(
+            "https://www.nist.gov/programs-projects/nist-cybersecurity-iot-program",
+            "NIST — Cybersecurity for IoT",
+            "NIST",
+        )
+
     termos_dns = ("dns", "metadados dns", "registros dns")
     if any(termo in texto for termo in termos_dns):
         adicionar(
@@ -863,15 +876,16 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "localizacao", "física", "fisica", "antes", "bloqueado", "bloqueada",
     "domínio", "dominio", "mercado", "oculto", "oculta", "vale", "milhões",
     "milhoes", "onde", "sem", "pode", "podem", "investigador",
-    "investigadores", "digital", "identificar", "identificacao",
+    "investigadores", "pesquisador", "pesquisadores", "digital", "identificar", "identificacao",
     "identificação", "perfilar", "infraestrutura", "servidores", "servidor",
     "ambientes", "ambiente", "nuvem", "pública", "publica", "usando",
+    "segurança", "seguranca", "dados", "data", "baixo", "custo", "abertos", "aberto", "rede",
     "apenas", "ferramentas", "ferramenta", "de", "da", "do", "em", "no",
     "na", "nos", "nas", "e", "ou", "a", "o", "os", "as",
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
-    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp",
+    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot",
     "ip", "url", "osint", "sql", "iam",
 })
 
@@ -897,6 +911,7 @@ _SINONIMOS_BUSCA_TEMA = {
     "proxy": "proxy server", "proxies": "proxy servers",
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
+    "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
     "dns": "domain name system", "cabeçalhos": "headers",
     "cabecalhos": "headers", "http": "hypertext transfer protocol",
     "varredura": "scanning", "varreduras": "scans",
