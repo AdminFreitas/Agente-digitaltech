@@ -81,7 +81,7 @@ jobs:
             fi
           done
           if (( ${#missing[@]} > 0 )); then
-            printf 'Secrets obrigatórios ausentes: %s\\n' "${missing[*]}"
+            printf 'Secrets obrigatórios ausentes: %s\n' "${missing[*]}"
             exit 1
           fi
           echo "Credenciais obrigatórias presentes para LinkedIn, Facebook e Instagram."
