@@ -88,6 +88,25 @@ def _corresponde_ao_item(
     if not tokens:
         return False, 0
     contexto = _tokens(consulta_contexto)
+    # Prompt injection é um conceito de segurança de agentes de IA; bancos de
+    # imagens raramente usam essa expressão literal nos metadados. Aceita sinais
+    # visuais equivalentes, mas exige contexto de segurança + IA/tecnologia.
+    if {"prompt", "injection"}.issubset(tokens):
+        sinais_ia = {"ai", "ia", "artificial", "intelligence", "agent", "agents", "robot", "machine"}
+        sinais_seguranca = {
+            "security", "cybersecurity", "cyber", "secure", "protection",
+            "shield", "lock", "privacy", "hacker", "attack", "malware", "firewall",
+        }
+        sinais_tecnicos = {
+            "computer", "laptop", "screen", "code", "software", "browser",
+            "network", "digital", "server", "technology", "data",
+        }
+        ia_encontrada = sinais_ia.intersection(encontrados)
+        seguranca_encontrada = sinais_seguranca.intersection(encontrados)
+        tecnologia_encontrada = sinais_tecnicos.intersection(encontrados)
+        if seguranca_encontrada and (ia_encontrada or tecnologia_encontrada):
+            correspondencias = ia_encontrada | seguranca_encontrada | tecnologia_encontrada
+            return True, len(correspondencias)
     # Nome de ferramenta pouco conhecido pode não aparecer no catálogo de imagens.
     # Para pesquisa de canal lateral de GPU, exige ao menos dois sinais técnicos
     # coincidentes; uma foto genérica de placa de vídeo não é suficiente.
@@ -550,6 +569,16 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             consulta, f"{nome} GPU side-channel diagram",
             "GPU side-channel attack visualization",
             "browser GPU side-channel attack diagram", nome,
+        ]
+    elif {"prompt", "injection"}.issubset(tokens):
+        alternativas = [
+            consulta,
+            "AI agent cybersecurity",
+            "artificial intelligence security protection",
+            "prompt injection AI security",
+            "cybersecurity digital lock code",
+            "AI security shield computer",
+            nome,
         ]
     elif any(t in contexto for t in (
         "cybersecurity", "security", "ciberseguranca", "vulnerabilidade",
