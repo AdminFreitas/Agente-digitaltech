@@ -619,6 +619,9 @@ _SINONIMOS_RELEVANCIA = {
     "registros": ("registro", "registros", "record", "records"),
     "ransomware": ("ransomware",),
     "phishing": ("phishing",),
+    "botnet": ("botnet", "botnets", "botnet network", "botnet infrastructure"),
+    "botnets": ("botnet", "botnets", "botnet network", "botnet infrastructure"),
+    "c2": ("c2", "command and control", "c2 server", "c2 infrastructure"),
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
@@ -711,6 +714,21 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("resumo") or ""),
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
+
+    if any(
+        _contem_termo_exato(texto_tema, termo)
+        for termo in ("botnet", "botnets", "c2", "command and control")
+    ):
+        return (
+            _contem_termo_exato(texto_fonte, "botnet")
+            or _contem_termo_exato(texto_fonte, "botnets")
+        ) and any(
+            _contem_termo_exato(texto_fonte, termo)
+            for termo in (
+                "command and control", "c2 server", "c2 infrastructure",
+                "botnet command and control", "botnet c2",
+            )
+        )
 
     if any(
         termo in texto_tema
@@ -1151,7 +1169,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
-    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
+    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor", "c2",
     "ip", "url", "osint", "sql", "iam",
 })
 
@@ -1300,6 +1318,27 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if any(
+        _contem_termo_exato(texto_tema_normalizado, termo)
+        for termo in ("botnet", "botnets", "c2", "command and control")
+    ):
+        consulta_c2_secundaria = (
+            '("botnet command and control" OR "botnet C2 servers" '
+            'OR "botnet C2 infrastructure") '
+            '(site:bleepingcomputer.com OR site:therecord.media '
+            'OR site:securityweek.com OR site:darkreading.com '
+            'OR site:thehackernews.com OR site:arstechnica.com)'
+        )
+        consulta_c2_primaria = (
+            '("command and control" botnet OR "C2 infrastructure" malware) '
+            '(site:attack.mitre.org OR site:cisa.gov OR site:fbi.gov '
+            'OR site:europol.europa.eu OR site:cloudflare.com)'
+        )
+        if consulta_c2_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_c2_secundaria)
+        if consulta_c2_primaria not in consultas_google:
+            consultas_google.append(consulta_c2_primaria)
+
     if any(
         termo in texto_tema_normalizado
         for termo in ("criptomoeda", "criptomoedas", "cryptocurrency", "crypto", "bitcoin", "blockchain")
