@@ -29,7 +29,8 @@ env:
   OPENVERSE_CLIENT_SECRET: ${{ secrets.OPENVERSE_CLIENT_SECRET }}
   PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-  FALLBACK_ORDER: "groq,ollama,openrouter,gemini"
+  HUGGINGFACE_API_KEY: ${{ secrets.HUGGINGFACE_API_KEY }}
+  FALLBACK_ORDER: "groq,ollama,gemini,huggingface,openrouter"
   OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
   OPENROUTER_FALLBACK_MODELS: "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
   OPENROUTER_MAX_TOKENS: "1600"
