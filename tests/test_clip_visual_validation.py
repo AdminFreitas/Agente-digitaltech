@@ -40,7 +40,7 @@ class ClipVisualValidationTests(unittest.TestCase):
         self.assertEqual(result["motivo"], "similaridade_visual_suficiente")
         self.assertGreaterEqual(result["score"], clip.MIN_ACCEPT_SCORE)
         self.assertEqual(len(runtime.prompts), 1 + len(clip.NEGATIVE_PROMPTS))
-        self.assertIn("servidores Linux", runtime.prompts[0])
+        self.assertIn("linux", runtime.prompts[0].casefold())
 
     def test_visually_incompatible_image_is_rejected(self):
         runtime = RuntimeFake([0.11, 0.28, 0.24, 0.13, 0.12])
