@@ -30,7 +30,7 @@ class StructuredLlmFallbackTests(unittest.TestCase):
         }
         chamadas = {"ollama": 0, "gemini": 0}
 
-        def ollama_invalido(_prompt):
+        def ollama_invalido(_prompt, _schema):
             chamadas["ollama"] += 1
             return '{"afirmacoes": []}'
 
@@ -44,8 +44,9 @@ class StructuredLlmFallbackTests(unittest.TestCase):
         with (
             patch.object(
                 llm_service, "PROVEDORES",
-                [("Ollama local", ollama_invalido), ("Gemini Flash", gemini_valido)],
+                [("Ollama local", lambda _prompt: "não usado"), ("Gemini Flash", gemini_valido)],
             ),
+            patch.object(llm_service, "_tentar_ollama_json", side_effect=ollama_invalido),
             patch.object(llm_service, "GEMINI_KEY", "test-key"),
             patch.object(llm_service, "GROQ_KEY", None),
             patch.object(llm_service, "_provedor_em_cooldown", return_value=False),
