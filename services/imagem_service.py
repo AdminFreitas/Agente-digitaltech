@@ -335,19 +335,29 @@ def _buscar_no_pixabay(query: str, validador=None) -> dict | None:
         )
         resp.raise_for_status()
         fotos = resp.json().get("hits", [])
-        from radar.images import _corresponde_ao_item, _tokens
+        from radar.images import _corresponde_ao_item, _tokens, _versao_explicita_conflitante
         termos = _tokens(query)
         candidatos = []
         for foto in fotos:
             if not isinstance(foto, dict):
                 continue
             tags_texto = str(foto.get("tags") or "")
+            encontrados = _tokens(tags_texto)
             corresponde, pontuacao = _corresponde_ao_item(
-                termos, _tokens(tags_texto), query
+                termos, encontrados, query
             )
-            if corresponde and foto.get("largeImageURL"):
-                candidatos.append((pontuacao, foto))
-        for _, melhor in sorted(candidatos, key=lambda item: item[0], reverse=True):
+            conflito_versao = _versao_explicita_conflitante(termos, encontrados)
+            if (
+                (corresponde or (validador is not None and not conflito_versao))
+                and foto.get("largeImageURL")
+            ):
+                candidatos.append((pontuacao if corresponde else 0, foto))
+        candidatos_ordenados = sorted(
+            candidatos, key=lambda item: item[0], reverse=True
+        )
+        if validador is not None:
+            candidatos_ordenados = candidatos_ordenados[:8]
+        for _, melhor in candidatos_ordenados:
             candidato = {
                 "url": melhor["largeImageURL"],
                 "autor": melhor.get("user") or "Pixabay contributor",
