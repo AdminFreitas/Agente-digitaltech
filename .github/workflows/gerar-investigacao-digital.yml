@@ -65,7 +65,6 @@ jobs:
         EUROPEANA_API_KEY: ${{ secrets.EUROPEANA_API_KEY }}
         DPLA_API_KEY: ${{ secrets.DPLA_API_KEY }}
         BHL_API_KEY: ${{ secrets.BHL_API_KEY }}
-        RIJKSMUSEUM_API_KEY: ${{ secrets.RIJKSMUSEUM_API_KEY }}
         TEPAPA_API_KEY: ${{ secrets.TEPAPA_API_KEY }}
         MDS_API_TOKEN: ${{ secrets.MDS_API_TOKEN }}
         # Geradores gratuitos de imagem: Cloudflare tem cota gratuita; AI Horde é comunitário.
