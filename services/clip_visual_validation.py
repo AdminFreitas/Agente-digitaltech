@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import os
 import tempfile
 import threading
@@ -16,7 +17,6 @@ from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
-import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 MODEL_REPO = "Xenova/clip-vit-base-patch32"
@@ -41,8 +41,8 @@ MODEL_CACHE_DIR = Path(
         str(Path.home() / ".cache" / "digitaltech" / "clip-vit-base-patch32"),
     )
 )
-IMAGE_MEAN = np.asarray([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
-IMAGE_STD = np.asarray([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
+IMAGE_MEAN = (0.48145466, 0.4578275, 0.40821073)
+IMAGE_STD = (0.26862954, 0.26130258, 0.27577711)
 IMAGE_SIZE = 224
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_TEXT_LENGTH = 77
@@ -118,6 +118,7 @@ class ClipRuntime:
 
     def __init__(self) -> None:
         try:
+            import numpy as np
             import onnxruntime as ort
             from tokenizers import Tokenizer
         except Exception as exc:
@@ -140,6 +141,7 @@ class ClipRuntime:
         )
         options.inter_op_num_threads = 1
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        self.np = np
         self.vision = ort.InferenceSession(
             str(vision_path), sess_options=options, providers=["CPUExecutionProvider"]
         )
@@ -158,7 +160,7 @@ class ClipRuntime:
     def _text_embedding(self, prompt: str) -> np.ndarray:
         encoded = self.tokenizer.encode(prompt)
         input_name = self.text.get_inputs()[0].name
-        ids = np.asarray([encoded.ids], dtype=np.int64)
+        ids = self.np.asarray([encoded.ids], dtype=self.np.int64)
         output = self.text.run(None, {input_name: ids})[0]
         return _normalizar_vetor(output)
 
@@ -176,9 +178,9 @@ class ClipRuntime:
             cropped = resized.crop(
                 (left, top, left + IMAGE_SIZE, top + IMAGE_SIZE)
             )
-            pixels = np.asarray(cropped, dtype=np.float32) / 255.0
-        pixels = (pixels - IMAGE_MEAN) / IMAGE_STD
-        tensor = np.transpose(pixels, (2, 0, 1))[None, ...].astype(np.float32)
+            pixels = self.np.asarray(cropped, dtype=self.np.float32) / 255.0
+        pixels = (pixels - self.np.asarray(IMAGE_MEAN, dtype=self.np.float32)) / self.np.asarray(IMAGE_STD, dtype=self.np.float32)
+        tensor = self.np.transpose(pixels, (2, 0, 1))[None, ...].astype(self.np.float32)
         input_name = self.vision.get_inputs()[0].name
         output = self.vision.run(None, {input_name: tensor})[0]
         return _normalizar_vetor(output)
@@ -193,6 +195,10 @@ class ClipRuntime:
 
 
 def _normalizar_vetor(value: Any) -> np.ndarray:
+    try:
+        import numpy as np
+    except Exception as exc:
+        raise ClipUnavailable(f"NumPy indisponível: {type(exc).__name__}") from exc
     vetor = np.asarray(value, dtype=np.float32).reshape(-1)
     norma = float(np.linalg.norm(vetor))
     if not norma or not np.isfinite(norma):
