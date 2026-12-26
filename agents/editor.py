@@ -195,8 +195,15 @@ def _montar_prompt_artigo(
     angulo = briefing.get("angulo") or briefing.get("angle")
     pergunta_principal = briefing.get("pergunta_principal")
     fatos = briefing.get("fatos_confirmados") or briefing.get("fatos")
-    contexto = briefing.get("contexto")
-    evidencias = [e for e in briefing.get("evidencias", []) if e.get("fonte_extraida") and e.get("conteudo_fonte")]
+    if isinstance(fatos, (list, tuple, set)):
+        fatos = [str(item)[:350] for item in list(fatos)[:8]]
+    elif isinstance(fatos, str):
+        fatos = fatos[:2200]
+    contexto = str(briefing.get("contexto") or "")[:1800]
+    evidencias = [
+        e for e in briefing.get("evidencias", [])
+        if e.get("fonte_extraida") and e.get("conteudo_fonte")
+    ][:5]
 
     partes_briefing = [
         f"Tema: {tema}",
@@ -215,9 +222,12 @@ def _montar_prompt_artigo(
         partes_briefing.append(f"Contexto adicional: {contexto}")
     partes_briefing.append("EVIDÊNCIAS EXTRAÍDAS (única base permitida para fatos):")
     for evidencia in evidencias:
+        trecho_fonte = str(evidencia.get("conteudo_fonte") or "").strip()
+        if len(trecho_fonte) > 2500:
+            trecho_fonte = trecho_fonte[:2500].rsplit(" ", 1)[0] + " [trecho limitado para caber no contexto do modelo]"
         partes_briefing.append(
             f"Fonte: {evidencia.get('titulo_fonte') or evidencia.get('site_fonte') or 'Fonte'} | "
-            f"URL: {evidencia.get('url')} | Texto: {evidencia.get('conteudo_fonte')}"
+            f"URL: {evidencia.get('url')} | Texto: {trecho_fonte}"
         )
 
     if urls_permitidas:
@@ -340,8 +350,9 @@ def _montar_prompt_noticia(fonte: dict, categoria: str, evidencias: list[dict] |
     evidencias = evidencias or []
     contexto_extraido = "\n\n".join(
         f"Fonte extraída: {e.get('titulo_fonte') or e.get('site_fonte') or fonte.get('fonte', 'não informada')}\n"
-        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\nConteúdo:\n{e.get('conteudo_fonte', '')}"
-        for e in evidencias
+        f"URL: {e.get('url') or e.get('url_canonica_fonte')}\nConteúdo:\n"
+        f"{str(e.get('conteudo_fonte') or '')[:3000]}"
+        for e in evidencias[:4]
     ) or "Nenhum conteúdo completo da fonte foi extraído."
     return f"""Voce e o Editor/Redator do blog de tecnologia DigitalTech,
 escrevendo a secao de NOTICIAS.
