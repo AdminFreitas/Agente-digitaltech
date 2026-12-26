@@ -2471,12 +2471,14 @@ def _buscar_candidatos_hacker_news(max_itens: int = 25) -> list[CandidatoNoticia
     return candidatos
 
 
-def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
+def pesquisar_noticias(max_itens: int | None = 8) -> list[dict]:
     """
     Busca itens recentes nos feeds RSS configurados.
 
     Retorna lista de dicts qualificados, deduplicados e filtrados.
     Cada item contém metadados enriquecidos para o editor_chefe.py.
+    Quando max_itens=None, retorna todo o conjunto para que o EditorChefe
+    aplique o score editorial antes de qualquer limitação de tentativas.
     """
     try:
         import feedparser
@@ -2520,14 +2522,19 @@ def pesquisar_noticias(max_itens: int = 8) -> list[dict]:
 
     # 4. Agrupar múltiplas fontes para mesma história
     todos_candidatos = _agrupar_fontes(todos_candidatos)
+    candidatos_para_pauta = (
+        todos_candidatos
+        if max_itens is None
+        else todos_candidatos[:max(0, int(max_itens))]
+    )
     print(
         f"[Noticias] candidatos coletados={coletados} "
         f"deduplicados={apos_deduplicacao} filtrados={apos_filtragem} "
-        f"pauta={len(todos_candidatos[:max_itens])}"
+        f"pauta={len(candidatos_para_pauta)}"
     )
 
-    # 5. Limitar resultado
-    return [c.to_dict() for c in todos_candidatos[:max_itens]]
+    # 5. Limitar somente quando o consumidor solicitar explicitamente.
+    return [c.to_dict() for c in candidatos_para_pauta]
 
 
 def _buscar_candidatos_gdelt(max_itens: int = 25) -> list[CandidatoNoticia]:
@@ -3092,11 +3099,9 @@ def _agrupar_fontes(candidatos: list[CandidatoNoticia]) -> list[CandidatoNoticia
 
         if fontes_adicionais:
             principal.fontes_adicionais = fontes_adicionais
-            # Se múltiplas fontes independentes cobrem a mesma história,
-            # isso é um sinal (não uma prova) de maior confiabilidade —
-            # nunca eleva "especulacao"/"hipotese" para "fato_reportado".
-            if principal.classificacao_veracidade == "nao_verificado":
-                principal.classificacao_veracidade = "fato_reportado"
+            # Cobertura independente aumenta a corroboração disponível,
+            # mas não transforma automaticamente uma alegação não verificada
+            # em fato reportado. A classificação original é preservada.
 
         principal.total_fontes = 1 + len(fontes_adicionais)
 
