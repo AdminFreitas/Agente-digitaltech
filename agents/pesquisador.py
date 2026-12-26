@@ -620,6 +620,10 @@ _SINONIMOS_RELEVANCIA = {
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
+    "mercados": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
+    "escuros": ("escuro", "escuros", "dark web", "darknet", "dark market", "darknet market", "dark web marketplace"),
+    "remocao": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
+    "remoção": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
     "dns": ("dns", "domain name system"),
     "mysql": ("mysql",),
     "python": ("python",),
@@ -897,7 +901,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "prática", "estrategias", "estratégias", "executar", "planejar",
     "implementar", "entender", "melhor", "descobrir", "localização",
     "localizacao", "física", "fisica", "antes", "bloqueado", "bloqueada",
-    "domínio", "dominio", "mercado", "oculto", "oculta", "vale", "milhões",
+    "domínio", "dominio", "avançado", "avancado", "operação", "operacao", "oculto", "oculta", "vale", "milhões",
     "milhoes", "onde", "sem", "pode", "podem", "investigador",
     "investigadores", "pesquisador", "pesquisadores", "redes", "mapear", "mapa", "mapas", "digital", "identificar", "identificacao",
     "identificação", "perfilar", "infraestrutura",
@@ -934,6 +938,8 @@ _SINONIMOS_BUSCA_TEMA = {
     "proxy": "proxy server", "proxies": "proxy servers",
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
+    "mercados": "markets", "mercado": "marketplace", "escuros": "dark web", "escuro": "dark web",
+    "remoção": "takedown", "remocao": "takedown", "apreensão": "seizure", "apreensao": "seizure",
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
     "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
     "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
@@ -946,7 +952,7 @@ _SINONIMOS_BUSCA_TEMA = {
 
 
 _TERMOS_PRIORITARIOS_BUSCA = frozenset({
-    "metadados", "metadado", "dns", "cabeçalhos", "cabecalhos", "http",
+    "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "dns", "cabeçalhos", "cabecalhos", "http",
     "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
     "osint", "sql", "iam", "proxy", "proxies", "anonimato", "anônimo",
     "anonimo", "anonima", "anonimos", "cibercrime", "ransomware",
@@ -980,6 +986,22 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
     prioritarios = [grupo for grupo in grupos if grupo[0] in _TERMOS_PRIORITARIOS_BUSCA]
     secundarios = [grupo for grupo in grupos if grupo not in prioritarios]
     return prioritarios, secundarios
+
+
+def _consulta_oficial_darknet(tema: str) -> str:
+    """Busca cobertura oficial de operações contra mercados darknet."""
+    texto = _normalizar_texto_relevancia(tema)
+    termos = (
+        "mercado escuro", "mercados escuros", "darknet", "dark web",
+        "dark market", "darknet market", "marketplace", "mercado negro",
+    )
+    if not any(termo in texto for termo in termos):
+        return ""
+    return (
+        '("darknet market" OR "dark web marketplace" OR "dark market" '
+        'OR "market takedown" OR "darknet seizure") '
+        '(site:europol.europa.eu OR site:justice.gov OR site:interpol.int)'
+    )
 
 
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
@@ -1023,6 +1045,10 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     if consulta_fallback and consulta_fallback not in consultas_google:
         consultas_google.append(consulta_fallback)
 
+    consulta_oficial_darknet = _consulta_oficial_darknet(tema)
+    if consulta_oficial_darknet and consulta_oficial_darknet not in consultas_google:
+        consultas_google.append(consulta_oficial_darknet)
+
     # Recuperação complementar: busca fontes secundárias reconhecidas fora
     # do conjunto de resultados genéricos do Google News. A classificação
     # continua determinística e a corroboração permanece obrigatória.
@@ -1048,7 +1074,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
         f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}; "
-        f"consulta_secundaria={consulta_secundaria[:220]!r}"
+        f"consulta_secundaria={consulta_secundaria[:220]!r}; "
+        f"consulta_oficial={consulta_oficial_darknet[:180]!r}"
     )
 
     # Consulta precisa e fallback são coletados em conjunto para ampliar a

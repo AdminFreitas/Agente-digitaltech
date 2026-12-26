@@ -67,7 +67,7 @@ jobs:
           python -m compileall -q agents/pesquisador.py agents/revisor.py agents/seo.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
           import json
-          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes, _minimo_conceitos_relevancia, _grupos_busca_por_tema, _fontes_primarias_tematicas
+          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes, _minimo_conceitos_relevancia, _grupos_busca_por_tema, _fontes_primarias_tematicas, _consulta_oficial_darknet
           from agents.revisor import _interpretar_resposta_verificacao, _montar_prompt_retentativa_verificacao, _normalizar_url_evidencia
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
@@ -215,6 +215,15 @@ jobs:
           assert classificar_confiabilidade("https://support.torproject.org/").get("nivel") == "alta", "Tor Project deve ser classificado como fonte primária"
           fonte_tor = {"titulo_fonte": "Tor network relays and exposed servers", "conteudo_fonte": "The Tor anonymity network uses relays and servers that expose directory information; OSINT can identify exposed relay infrastructure."}
           assert _pontuar_relevancia_tematica(tema_anonimato, fonte_tor)[0] >= 2, "Evidência Tor deve corresponder a anonimato, servidores expostos e OSINT"
+          tema_dark = "Como usar OSINT avançado para mapear a infraestrutura oculta de mercados escuros antes da operação de remoção"
+          prioritarios_dark, secundarios_dark = _grupos_busca_por_tema(tema_dark)
+          grupos_dark = prioritarios_dark + secundarios_dark
+          assert [grupo[0] for grupo in grupos_dark[:4]] == ["osint", "mercados", "escuros", "remoção"], "A busca de mercados escuros deve priorizar OSINT, mercados, dark web e remoção"
+          consulta_oficial_dark = _consulta_oficial_darknet(tema_dark)
+          assert all(site in consulta_oficial_dark for site in ("site:europol.europa.eu", "site:justice.gov", "site:interpol.int")), "Pautas darknet devem buscar fontes oficiais de operações"
+          assert classificar_confiabilidade("https://www.europol.europa.eu/media-press/newsroom").get("nivel") == "alta", "Europol deve ser classificada como fonte primária"
+          fonte_dark = {"titulo_fonte": "Europol operation dismantles dark web marketplace", "conteudo_fonte": "Law enforcement seized a darknet market in a coordinated takedown operation."}
+          assert _pontuar_relevancia_tematica(tema_dark, fonte_dark)[0] >= 2, "Evidência de mercado darknet deve corresponder a mercado escuro e operação de remoção"
           print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 
