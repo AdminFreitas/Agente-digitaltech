@@ -223,6 +223,27 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertIn("AI agent cybersecurity", termos)
         self.assertIn("artificial intelligence security protection", termos)
 
+    def test_cc0_image_with_unknown_author_is_labeled_as_no_attribution_required(self):
+        candidato = {
+            "imagem_url": "https://images.example/public-domain.jpg",
+            "imagem_alt": "Public domain technology image",
+            "imagem_fonte": "Wikimedia Commons",
+            "imagem_autor": "not stated",
+            "imagem_credito_url": "https://commons.wikimedia.org/wiki/File:Public_domain_example.jpg",
+            "imagem_licenca": "cc0",
+            "imagem_licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Public domain technology",
+                tema="Public domain technology",
+                categoria="Tecnologia",
+            )
+        self.assertEqual(resultado["imagem_autor"], "Sem atribuição exigida (CC0/PDM)")
+
     def test_pexels_source_label_fits_article_varchar_50_and_keeps_full_audit_detail(self):
         candidato = {
             "imagem_url": "https://images.example/cybersecurity.jpg",
@@ -273,11 +294,11 @@ class StockImageOnlyTests(unittest.TestCase):
         candidato = {
             "imagem_url": "https://images.example/photo.jpg",
             "imagem_alt": "Prompt injection security",
-            "imagem_fonte": "Openverse",
-            "imagem_autor": "Autor não informado",
-            "imagem_credito_url": "https://openverse.org/",
+            "imagem_fonte": "Wikimedia Commons",
+            "imagem_autor": "not stated",
+            "imagem_credito_url": "https://commons.wikimedia.org/wiki/File:Cybersecurity_example.jpg",
             "imagem_licenca": "by",
-            "imagem_licenca_url": "https://creativecommons.org/licenses/",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
         }
         with (
             patch("radar.images.buscar_imagem_item", return_value=candidato),
