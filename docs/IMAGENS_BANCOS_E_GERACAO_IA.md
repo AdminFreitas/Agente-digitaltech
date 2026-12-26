@@ -31,7 +31,7 @@ Openverse, Wikimedia Commons, Pexels, Unsplash e Pixabay permanecem no projeto. 
 | 11 | Library of Congress | Público, sem chave |
 | 12 | Internet Archive | Público, sem chave |
 | 13 | Biodiversity Heritage Library | BHL_API_KEY |
-| 14 | Rijksmuseum | RIJKSMUSEUM_API_KEY |
+| 14 | Rijksmuseum | Público, sem chave |
 | 15 | Nationaal Archief Open Data (coleção CC0 espelhada no Commons) | Público, sem chave |
 | 16 | Museum of New Zealand Te Papa | TEPAPA_API_KEY |
 | 17 | Science Museum Group | Público, sem chave; somente imagens com licença comercialmente compatível |
