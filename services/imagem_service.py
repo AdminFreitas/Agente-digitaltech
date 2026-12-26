@@ -412,7 +412,7 @@ def _fonte_imagem_para_coluna(fonte: str, licenca: str) -> str:
         base = "Wikimedia Commons"
         licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
     elif "openverse" in normalizada:
-        match = re.search(r"acervo\\s+([^\\s)]+)", fonte_texto, flags=re.IGNORECASE)
+        match = re.search(r"acervo\s+([^\s)]+)", fonte_texto, flags=re.IGNORECASE)
         base = f"Openverse: {match.group(1)}" if match else "Openverse"
         licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
     else:
