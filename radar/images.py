@@ -375,7 +375,51 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 
 
 
-def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
+def _fontes_openverse_adicionais(http_get=requests.get) -> str:
+    """Resolve dinamicamente os 20 provedores adicionais pelo catálogo oficial."""
+    global _OPENVERSE_SOURCES_CACHE, _OPENVERSE_SOURCES_EXPIRES_AT
+    if _OPENVERSE_SOURCES_CACHE and time.time() < _OPENVERSE_SOURCES_EXPIRES_AT:
+        return _OPENVERSE_SOURCES_CACHE
+    try:
+        response = http_get(
+            OPENVERSE_STATS_API,
+            headers=_openverse_headers(),
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, list):
+            raise ValueError("openverse_stats_formato_invalido")
+        fontes = []
+        for nome, dominio_alvo in FONTES_IMAGEM_ADICIONAIS:
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                url_fonte = str(item.get("source_url") or "").lower()
+                source_name = str(item.get("source_name") or "").strip()
+                if source_name and dominio_alvo in url_fonte:
+                    fontes.append(source_name)
+                    break
+        fontes = list(dict.fromkeys(fontes))
+        if not fontes:
+            raise RuntimeError("catalogo_openverse_sem_fontes_adicionais")
+        _OPENVERSE_SOURCES_CACHE = ",".join(fontes)
+        _OPENVERSE_SOURCES_EXPIRES_AT = time.time() + 24 * 60 * 60
+        print(
+            f"[Imagem] Catálogo Openverse habilitado: {len(fontes)}/20 fontes adicionais disponíveis.",
+            flush=True,
+        )
+        return _OPENVERSE_SOURCES_CACHE
+    except Exception as erro:
+        print(
+            f"[Imagem] Catálogo de fontes adicionais indisponível; "
+            f"busca geral mantida | tipo={type(erro).__name__}",
+            flush=True,
+        )
+        return ""
+
+
+def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
@@ -388,7 +432,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             response = http_get(
                 OPENVERSE_API,
                 # 20 é compatível com a paginação anônima documentada pelo Openverse.
-                params={"q": termo, "page_size": 20, "mature": "false"},
+                params={**{"q": termo, "page_size": 20, "mature": "false"}, **({"source": fontes} if fontes else {})},
                 headers=headers,
                 timeout=TIMEOUT,
             )
