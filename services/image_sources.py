@@ -6,6 +6,7 @@ compatível com uso editorial/comercial; provedores sem credencial são ignorado
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -499,13 +500,14 @@ def _vam(q: str) -> dict | None:
 
 def _getty(q: str) -> dict | None:
     # Getty publica um endpoint SPARQL e links IIIF. Só imagens explicitamente CC0 entram.
+    termo_sparql = json.dumps(q, ensure_ascii=False)
     sparql = f'''
     PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
     SELECT DISTINCT ?object ?label WHERE {{
       ?object a crm:E22_Human-Made_Object ;
               rdfs:label ?label .
-      FILTER(CONTAINS(LCASE(STR(?label)), LCASE("{q.replace(chr(34), "")}")))
+      FILTER(CONTAINS(LCASE(STR(?label)), LCASE({termo_sparql})))
     }} LIMIT 8
     '''
     response = httpx.get(
