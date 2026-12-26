@@ -159,6 +159,7 @@ def _buscar_imagem_commons(
     consultas: list[str],
     http_get=requests.get,
     consulta_contexto: str = "",
+    validador=None,
 ) -> dict[str, str] | None:
     """Fallback gratuito do Wikimedia Commons, com licença e crédito explícitos."""
     tokens = _tokens(nome)
@@ -230,7 +231,7 @@ def _buscar_imagem_commons(
             credito_url = _https_publica(info.get("descriptionurl"))
             licenca_url = _https_publica((metadata.get("LicenseUrl") or {}).get("value"))
             autor = _texto_metadata((metadata.get("Artist") or {}).get("value")) or "Autor não informado"
-            return {
+            candidato = {
                 "produto": nome,
                 "nome": nome,
                 "consulta": consulta_contexto,
@@ -246,6 +247,8 @@ def _buscar_imagem_commons(
                 "imagem_validacao_status": "aprovada",
                 "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
             }
+            if validador is None or validador(candidato):
+                return candidato
     return None
 
 
@@ -328,7 +331,7 @@ def _validar_url_imagem(url: str) -> bool:
         return False
 
 
-def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
+def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "", validador=None) -> dict[str, str] | None:
     """Fallback Pexels gratuito e opcional, ativado somente com chave configurada."""
     api_key = os.getenv("PEXELS_API_KEY", "").strip()
     if not api_key:
@@ -359,7 +362,7 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
                 continue
             if validar_url and not _validar_url_imagem(url):
                 continue
-            return {
+            candidato = {
                 "produto": nome, "nome": nome, "consulta": consulta_contexto, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
                 "imagem_fonte": "Pexels",
                 "imagem_autor": str(photo.get("photographer") or "Autor não informado")[:180],
@@ -370,6 +373,8 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
                 "imagem_validacao_status": "aprovada",
                 "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
             }
+            if validador is None or validador(candidato):
+                return candidato
     return None
 
 
@@ -511,7 +516,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, An
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
 
-def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
+def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None, validador=None) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
@@ -561,7 +566,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     else:
         alternativas = [consulta, nome]
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
-    melhor: tuple[tuple[int, int], dict[str, str]] | None = None
+    candidatos: list[tuple[tuple[int, int], dict[str, str]]] = []
     erro_servico: Exception | None = None
     fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
@@ -626,25 +631,25 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             }
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
-            if cobertura == len(tokens):
-                if validar_url and not _validar_url_imagem(url):
-                    print("[Radar Images] URL Openverse inacessível ou formato inválido.", flush=True)
-                    continue
-                return imagem
-            if melhor is None or pontuacao > melhor[0]:
-                melhor = (pontuacao, imagem)
+            if cobertura == len(tokens) and validar_url and not _validar_url_imagem(url):
+                print("[Radar Images] URL Openverse inacessível ou formato inválido.", flush=True)
+                continue
+            candidatos.append((pontuacao, imagem))
 
-    if melhor is not None:
-        if not validar_url or _validar_url_imagem(melhor[1]["imagem_url"]):
-            return melhor[1]
-        print("[Radar Images] Melhor resultado Openverse reprovado na validação HTTP/formato.", flush=True)
+    for _, candidato in sorted(candidatos, key=lambda item: item[0], reverse=True):
+        if validador is None or validador(candidato):
+            return candidato
 
-    commons = _buscar_imagem_commons(nome, consultas, http_get=http_get, consulta_contexto=consulta)
+    commons = _buscar_imagem_commons(
+        nome, consultas, http_get=http_get, consulta_contexto=consulta, validador=validador
+    )
     if commons is not None:
         if not validar_url or _validar_url_imagem(commons["imagem_url"]):
             return commons
         print("[Radar Images] Imagem Commons reprovada na validação HTTP/formato.", flush=True)
-    pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
+    pexels = _buscar_imagem_pexels(
+        nome, consultas, validar_url=validar_url, consulta_contexto=consulta, validador=validador
+    )
     if pexels is not None:
         return pexels
     if erro_servico is not None:
@@ -652,61 +657,17 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
-def _gerar_imagem_radar(nome: str, consulta: str) -> dict[str, str]:
-    """Gera e armazena uma ilustração quando os bancos não têm imagem adequada."""
-    from services.image_generation import gerar_imagem_ia
-    from services.github_service import publicar_imagem_capa, url_imagem_capa_github
-    from services.capa_original_service import (
-        _gerar_capa_local,
-        _normalizar_gerada,
-        _verificar_capa_publicada,
-    )
-
-    contexto = " ".join((consulta or nome).split())
-    prompt = (
-        "Create an editorial technology illustration, landscape 16:9, "
-        f"visual subject: {nome}. Context: {contexto}. "
-        "No text, no letters, no logos, no watermark, no fake product branding. "
-        "Professional, realistic, technically plausible, suitable for a technology news card."
-    )
-    gerado_por_ia = True
-    try:
-        dados, provedor = gerar_imagem_ia(prompt)
-        fonte = f"Imagem gerada por IA — {provedor}"
-    except Exception:
-        gerado_por_ia = False
-        dados = _gerar_capa_local(nome, contexto, "Radar Tech")
-        fonte = "DigitalTech — arte editorial local emergencial"
-
-    bytes_validos = _normalizar_gerada(dados)
-    slug_base = re.sub(r"[^a-z0-9]+", "-", _normalizar_texto(nome)).strip("-")[:42] or "item"
-    sufixo = hashlib.sha256(f"{nome}|{contexto}".encode("utf-8")).hexdigest()[:10]
-    slug = f"radar-{slug_base}-{sufixo}"
-    url = publicar_imagem_capa(slug, bytes_validos, "jpg")
-    fallback = url_imagem_capa_github(slug, "jpg")
-    url = _verificar_capa_publicada(url, fallback_url=fallback)
-    return {
-        "produto": nome,
-        "nome": nome,
-        "consulta": consulta,
-        "imagem_url": url,
-        "imagem_alt": f"Ilustração editorial sobre {nome}"[:300],
-        "imagem_fonte": fonte,
-        "imagem_autor": "DigitalTech / IA" if gerado_por_ia else "DigitalTech",
-        "imagem_credito_url": "https://digitaltech.digital/",
-        "imagem_licenca": "AI-generated" if gerado_por_ia else "DigitalTech original artwork",
-        "imagem_licenca_url": "",
-        "imagem_largura": "1200",
-        "imagem_altura": "630",
-        "imagem_validacao_status": "aprovada",
-        "imagem_validacao_motivo": "busca_em_bancos_sem_correspondencia; imagem_gerada; imagem_validada; armazenamento_publico",
-    }
-
-
-def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
-    """Exige uma imagem correspondente para cada item visual declarado."""
+def buscar_imagens_radar(
+    itens: list[dict[str, Any]],
+    http_get=requests.get,
+    validar_url: bool | None = None,
+) -> list[dict[str, str]]:
+    """Adapter do Radar para a cadeia central de imagens do projeto."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
         raise RadarImageError("lista_de_itens_visuais_invalida")
+
+    from services.capa_original_service import criar_capa_artigo
+
     imagens = []
     nomes = set()
     for item in itens:
@@ -718,36 +679,43 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, val
         if not nome or chave in nomes:
             raise RadarImageError("item_visual_vazio_ou_duplicado")
         nomes.add(chave)
-        erro_final = None
-        imagem = None
-        for tentativa in range(1, 3):
-            consulta_tentativa = consulta if tentativa == 1 else f"{consulta} fotografia tecnologia"
-            try:
-                imagem = buscar_imagem_item(
-                    nome, consulta_tentativa, http_get=http_get, validar_url=validar_url
-                )
-                break
-            except RadarImageError as exc:
-                erro_final = exc
-                print(
-                    f"[Radar Images] Tentativa {tentativa}/2 reprovada | item={nome[:100]} | motivo={str(exc)[:180]}",
-                    flush=True,
-                )
-                if tentativa < 2:
-                    time.sleep(2 ** tentativa)
-        if imagem is None:
-            try:
-                imagem = _gerar_imagem_radar(nome, consulta)
-                print(
-                    f"[Radar Images] Imagem gerada após busca sem correspondência | item={nome[:100]}",
-                    flush=True,
-                )
-            except Exception as erro_geracao:
-                raise RadarImageError(
-                    f"imagem_nao_encontrada_nem_gerada:{nome}:"
-                    f"busca={erro_final}:geracao={str(erro_geracao)[:300]}"
-                ) from erro_geracao
-        imagens.append(imagem)
+
+        slug_base = re.sub(r"[^a-z0-9]+", "-", chave).strip("-")[:42] or "item"
+        sufixo = hashlib.sha256(f"{nome}|{consulta}".encode("utf-8")).hexdigest()[:10]
+        slug = f"radar-{slug_base}-{sufixo}"
+        try:
+            capa = criar_capa_artigo(
+                slug=slug,
+                titulo=nome,
+                tema=consulta,
+                categoria="Radar Tech",
+            )
+        except Exception as erro:
+            raise RadarImageError(
+                f"cadeia_central_de_imagens_falhou:{nome}:{str(erro)[:300]}"
+            ) from erro
+
+        if not capa.get("imagem_url"):
+            raise RadarImageError(f"cadeia_central_sem_url_publica:{nome}")
+        imagens.append({
+            "produto": nome,
+            "nome": nome,
+            "consulta": consulta,
+            "imagem_url": capa["imagem_url"],
+            "imagem_alt": capa.get("imagem_alt") or f"Imagem editorial sobre {nome}",
+            "imagem_fonte": capa.get("imagem_fonte") or "DigitalTech",
+            "imagem_autor": capa.get("imagem_autor") or "DigitalTech",
+            "imagem_credito_url": capa.get("imagem_link") or "https://digitaltech.digital/",
+            "imagem_licenca": capa.get("imagem_licenca") or (
+                "AI-generated" if "IA" in str(capa.get("imagem_fonte") or "") else "Licença informada pelo serviço central"
+            ),
+            "imagem_licenca_url": capa.get("imagem_licenca_url") or "",
+            "imagem_largura": str(capa.get("imagem_largura") or 1200),
+            "imagem_altura": str(capa.get("imagem_altura") or 630),
+            "imagem_validacao_status": "aprovada",
+            "imagem_validacao_motivo": "cadeia_central; imagem_validada; armazenamento_publico_confirmado",
+        })
+
     if len(imagens) != len(itens):
         raise RadarImageError("quantidade_de_imagens_incompleta")
     return imagens
