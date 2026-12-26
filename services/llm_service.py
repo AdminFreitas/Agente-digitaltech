@@ -949,6 +949,7 @@ Solicitação:
         if nome_normalizado.startswith(("groq", "gemini")) and not _provedor_em_cooldown(nome):
             provedores_gratuitos.append((nome, funcao))
     for nome, funcao in provedores_gratuitos:
+        nome_normalizado = nome.strip().lower()
         prompt_atual = prompt_json
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
