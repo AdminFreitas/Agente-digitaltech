@@ -513,3 +513,5 @@ jobs:
           git add .github/automation-activity.txt
           git commit -m "chore: manter atividade dos workflows agendados"
           git push
+
+# Execução controlada de produção autorizada em 2026-12-26 após a correção do verificador factual (PR #174).
