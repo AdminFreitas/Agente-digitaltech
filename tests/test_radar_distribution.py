@@ -19,6 +19,9 @@ class FakeResult:
     def scalar(self):
         return self.scalar_value
 
+    def scalar_one(self):
+        return self.scalar_value if self.scalar_value is not None else 0
+
 
 class FakeDB:
     def __init__(self, imagem_url="https://cdn.example.test/radar.png"):
@@ -31,6 +34,8 @@ class FakeDB:
         query = str(statement)
         params = params or {}
         self.calls.append((query, dict(params)))
+        if "FROM social_publicacoes sp" in query or "FROM radar_social_publications" in query:
+            return FakeResult(scalar=0)
         if "SELECT ru.id" in query:
             return FakeResult(rows=[{
                 "id": 7,
