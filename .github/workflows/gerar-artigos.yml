@@ -522,3 +522,5 @@ jobs:
 # Terceira tentativa controlada autorizada em 2026-12-26 após correção da descoberta OAuth/PKCE e do retry de pautas duplicadas.
 
 # Quarta tentativa controlada autorizada em 2026-12-26 após reforço de fontes técnicas e dependência de validação.
+
+# Quinta tentativa controlada autorizada em 2026-12-26 após cobertura de fontes para Programação e testes do filtro de Notícias.
