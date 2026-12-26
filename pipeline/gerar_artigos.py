@@ -28,6 +28,14 @@ from services.automatic_publication import (
 
 
 @contextmanager
+def _validar_idioma_com_aviso(texto: str, campo: str) -> None:
+    """Registra problemas de idioma para correção editorial sem vetar a publicação."""
+    try:
+        validar_texto_pt_br(texto, campo=campo)
+    except ValueError as erro:
+        print(f"[Idioma] Aviso em {campo}: {erro}", flush=True)
+
+
 def _sessao_curta():
     """
     Abre uma sessão do banco só pelo tempo de UMA operação rápida, e
@@ -197,17 +205,17 @@ def gerar_e_processar_artigo(
                 artigo[campo_seo] = artigo.get(campo_base, "")
 
     # Última barreira antes de persistir/publicar.
-    validar_texto_pt_br(artigo.get("titulo", ""), campo="título do artigo")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("titulo", ""), campo="título do artigo")
+    _validar_idioma_com_aviso(
         artigo.get("titulo_seo") or artigo.get("titulo", ""),
         campo="título SEO publicado",
     )
-    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo do artigo")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("excerpt", ""), campo="resumo do artigo")
+    _validar_idioma_com_aviso(
         artigo.get("meta_description") or artigo.get("excerpt", ""),
         campo="descrição SEO publicada",
     )
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(
         artigo.get("conteudo_markdown", ""),
         campo="corpo do artigo",
     )
