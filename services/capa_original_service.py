@@ -395,6 +395,9 @@ def criar_capa_artigo(
         if not url_candidato:
             return False
         try:
+            from radar.images import _validar_url_imagem
+            if not _validar_url_imagem(url_candidato):
+                return False
             conteudo_candidato, tipo_candidato = _baixar_original(url_candidato)
             original_candidato = _validar_original_licenciada(conteudo_candidato, tipo_candidato)
             candidatos_validados[url_candidato] = (original_candidato, tipo_candidato)
