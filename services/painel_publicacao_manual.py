@@ -109,7 +109,7 @@ def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | Non
                 if tamanho and int(tamanho) > 12 * 1024 * 1024:
                     raise ValueError("A imagem vinculada excede o limite de 12 MB.")
                 content_range = resposta.headers.get("content-range", "")
-                total = re.search(r"/(\\d+)$", content_range)
+                total = re.search(r"/(\d+)$", content_range)
                 if total and int(total.group(1)) > 12 * 1024 * 1024:
                     raise ValueError("A imagem vinculada excede o limite de 12 MB.")
 
