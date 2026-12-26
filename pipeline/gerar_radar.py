@@ -799,3 +799,27 @@ Evidências: {evidencias_prompt}
         "periodo_analisado": {
             "inicio": min(e.period_start for e in sinais).isoformat(),
             "fim": max(e.period_end for e in sinais).isoformat(),
+        },
+        "indicadores": avaliacao.dimensions,
+        "limitacoes": avaliacao.limitations,
+    }
+
+
+def _montar_modelo_update(artigo, topic, avaliacao, agora) -> RadarUpdate:
+    return RadarUpdate(
+        topic=topic,
+        title=artigo.get("titulo", ""),
+        resumo=artigo.get("resumo", ""),
+        descricao=artigo.get("conteudo_markdown", artigo.get("descricao", "")),
+        categoria=artigo.get("categoria", "Radar Tech"),
+        classificacao=artigo.get("classificacao", avaliacao.classification),
+        justificativa_editorial=artigo.get("justificativa_editorial", avaliacao.rationale),
+        evidencias=artigo.get("evidencias", []),
+        fontes=artigo.get("fontes", []),
+        data_atualizacao=agora,
+        periodo_analisado=artigo.get("periodo_analisado", {}),
+        indicadores=artigo.get("indicadores", avaliacao.dimensions),
+        limitacoes=artigo.get("limitacoes", avaliacao.limitations),
+        verificacao_factual=artigo.get("verificacao_factual", {}),
+        status=artigo.get("status", "rascunho"),
+    )
