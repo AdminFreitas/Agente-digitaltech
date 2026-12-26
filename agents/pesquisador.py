@@ -625,6 +625,7 @@ _SINONIMOS_RELEVANCIA = {
     "ilegais": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "oculta": ("oculta", "oculto", "hidden", "underground", "covert"),
     "oculto": ("oculto", "oculta", "hidden", "underground", "covert"),
+    "deep": ("deep", "deep web", "dark web", "darknet"),
     "escuros": ("escuro", "escuros", "dark web", "darknet", "dark market", "darknet market", "dark web marketplace"),
     "remocao": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
     "remoção": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
@@ -998,17 +999,19 @@ def _consulta_oficial_darknet(tema: str) -> str:
     termos_darknet = (
         "mercado escuro", "mercados escuros", "darknet", "dark web",
         "dark market", "darknet market", "marketplace", "mercado negro",
+        "deep web", "mercado ilegal", "mercados ilegais", "illegal marketplace",
     )
     termos_dados_ilegais = (
         "mercado de dados", "mercados de dados", "mercado de credenciais",
         "mercados de credenciais", "dados roubados", "credenciais roubadas",
         "illegal data market", "stolen data marketplace",
+        "mercado ilegal", "mercados ilegais", "illegal marketplace", "deep web",
     )
     if any(termo in texto for termo in termos_dados_ilegais):
         return (
-            '("illegal data marketplace" OR "stolen data marketplace" '
+            '("illegal marketplace" OR "illegal data marketplace" OR "stolen data marketplace" '
             'OR "data leak marketplace" OR "stolen credentials market" '
-            'OR "darknet market" OR "dark web marketplace") '
+            'OR "darknet market" OR "dark web marketplace" OR "deep web marketplace") '
             '(site:europol.europa.eu OR site:justice.gov OR site:fbi.gov '
             'OR site:interpol.int)'
         )
@@ -1068,12 +1071,13 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         for termo in (
             "mercado de dados", "mercados de dados", "mercado de credenciais",
             "mercados de credenciais", "dados roubados", "credenciais roubadas",
+            "mercado ilegal", "mercados ilegais", "deep web",
         )
     ):
         consulta_secundaria_dados = (
             '("illegal data marketplace" OR "stolen data marketplace" '
             'OR "data leak marketplace" OR "stolen credentials market" '
-            'OR "darknet market") '
+            'OR "darknet market" OR "deep web marketplace") '
             '(site:bleepingcomputer.com OR site:therecord.media '
             'OR site:securityweek.com OR site:darkreading.com '
             'OR site:krebsonsecurity.com OR site:arstechnica.com)'
