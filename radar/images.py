@@ -467,7 +467,14 @@ def _gerar_imagem_item_por_ia(nome: str, consulta: str) -> dict[str, str]:
     }
 
 
-def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
+def buscar_imagem_item(
+    nome: str,
+    consulta: str,
+    http_get=requests.get,
+    validar_url: bool | None = None,
+    incluir_bancos_adicionais: bool = True,
+    gerar_ia: bool = True,
+) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
@@ -606,7 +613,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     # 20 bancos adicionais entram depois das fontes já existentes. Para Radar,
     # cada candidato ainda precisa corresponder ao nome do item, ser HTTPS,
     # responder como imagem raster e ter pelo menos 320 px.
-    try:
+    if incluir_bancos_adicionais:
+      try:
         from services.image_sources import buscar_imagem_em_bancos_adicionais
 
         def _validar_adicional(candidato: dict) -> bool:
@@ -664,7 +672,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         )
         if adicional is not None:
             return adicional
-    except Exception as exc:
+      except Exception as exc:
         print(
             f"[Radar Images] Bancos adicionais falharam | tipo={type(exc).__name__}: {str(exc)[:160]}",
             flush=True,
@@ -672,9 +680,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
 
     # Última etapa da cadeia: gerar a imagem por IA gratuita, nunca encerrar
     # a busca apenas porque os bancos não retornaram uma correspondência.
-    try:
+    if gerar_ia:
+      try:
         return _gerar_imagem_item_por_ia(nome, consulta)
-    except Exception as erro_ia:
+      except Exception as erro_ia:
         print(
             f"[Radar Images] Geração por IA falhou | item={nome[:100]} | "
             f"tipo={type(erro_ia).__name__}: {str(erro_ia)[:180]}",
@@ -687,6 +696,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         raise RadarImageError(
             f"imagem_nao_encontrada_ou_gerada:{nome}:{type(erro_ia).__name__}"
         ) from erro_ia
+
+    if erro_servico is not None:
+        raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
+    raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
 def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
