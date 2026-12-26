@@ -421,15 +421,18 @@ def criar_capa_artigo(
                 licenciada["imagem_url"]
             ) or _baixar_original(licenciada["imagem_url"])
             original = _validar_original_licenciada(conteudo, content_type)
-            formato = Image.open(io.BytesIO(original)).format
+            with Image.open(io.BytesIO(original)) as imagem_original:
+                formato = imagem_original.format
+                largura_original = imagem_original.width
+                altura_original = imagem_original.height
             extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
             url = publicar_imagem_capa(slug, original, extensao)
             fallback = url_imagem_capa_github(slug, extensao)
             url = _verificar_capa_publicada(url, fallback_url=fallback)
             resultado = dict(licenciada)
             resultado["imagem_url"] = url
-            resultado["imagem_largura"] = str(COVER_SIZE[0])
-            resultado["imagem_altura"] = str(COVER_SIZE[1])
+            resultado["imagem_largura"] = str(largura_original)
+            resultado["imagem_altura"] = str(altura_original)
             registrar_evento_imagem("capa_banco_licenciado_publicada", slug, "sucesso", {
                 "url": url,
                 "fonte": licenciada.get("imagem_fonte"),
