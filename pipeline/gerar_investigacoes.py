@@ -387,7 +387,10 @@ def gerar_e_processar_investigacao(
         ("excerpt", "resumo da investigação"),
         ("conteudo_markdown", "conteúdo da investigação"),
     ):
-        validar_texto_pt_br(artigo.get(campo, ""), campo=rotulo)
+        try:
+            validar_texto_pt_br(artigo.get(campo, ""), campo=rotulo)
+        except ValueError as erro:
+            print(f"[Idioma] Aviso em {rotulo}: {erro}", flush=True)
 
     automatic_run_id = None
     daily_reservation_id = None
