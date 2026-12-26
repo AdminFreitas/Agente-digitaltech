@@ -1,0 +1,178 @@
+"""Busca e vincula uma capa de banco ao artigo 166 sem gerar/publicar conteúdo."""
+from __future__ import annotations
+
+import io
+import os
+import sys
+import time
+from urllib.parse import urlparse
+
+import httpx
+from PIL import Image
+from sqlalchemy import create_engine, text
+
+ARTICLE_ID = 166
+ARTICLE_SLUG = "proteger-agentes-ia-contra-prompt-injection"
+SITE_ORIGIN = "https://digitaltech.digital"
+
+
+def _validar_imagem_publica(url: str) -> bool:
+    """Exige que a URL final do site entregue uma imagem raster válida."""
+    try:
+        response = httpx.get(
+            url,
+            timeout=20,
+            follow_redirects=True,
+            headers={"User-Agent": "DigitalTechBot/1.0", "Cache-Control": "no-cache"},
+        )
+        response.raise_for_status()
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+        if not content_type.startswith("image/") or not response.content:
+            return False
+        with Image.open(io.BytesIO(response.content)) as imagem:
+            imagem.verify()
+        return True
+    except Exception as erro:
+        print(f"[Imagem 166] URL ainda não validada: {type(erro).__name__}: {str(erro)[:180]}")
+        return False
+
+
+def main() -> int:
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        raise RuntimeError("DATABASE_URL não configurada.")
+    if not os.getenv("DIGITALTECH_GITHUB_TOKEN"):
+        raise RuntimeError("DIGITALTECH_GITHUB_TOKEN não configurado.")
+    if os.getenv("GITHUB_OWNER") != "AdminFreitas":
+        raise RuntimeError("GITHUB_OWNER não aponta para AdminFreitas.")
+    if os.getenv("DIGITALTECH_GITHUB_REPOSITORY") != "digitaltech":
+        raise RuntimeError("O destino de hospedagem não é o repositório AdminFreitas/digitaltech.")
+
+    engine = create_engine(
+        database_url,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 15},
+    )
+    try:
+        with engine.connect() as connection:
+            artigo = connection.execute(
+                text("""
+                    SELECT a.id, a.titulo, a.slug, a.resumo, a.status,
+                           a.imagem_url, c.nome AS categoria
+                    FROM public.artigos AS a
+                    JOIN public.categorias AS c ON c.id = a.categoria_id
+                    WHERE a.id = :id AND a.slug = :slug
+                """),
+                {"id": ARTICLE_ID, "slug": ARTICLE_SLUG},
+            ).mappings().one_or_none()
+
+        if not artigo:
+            raise RuntimeError("O artigo 166/slug esperado não foi encontrado.")
+        if artigo["status"] != "publicado":
+            raise RuntimeError("O artigo 166 não está publicado; nenhuma alteração foi feita.")
+        if artigo["imagem_url"]:
+            if _validar_imagem_publica(str(artigo["imagem_url"])):
+                print("[Imagem 166] O artigo já possui uma imagem pública válida; nenhuma alteração necessária.")
+                return 0
+            raise RuntimeError("O artigo já possui imagem, mas ela não passou na validação; intervenção manual necessária.")
+
+        from services.capa_original_service import criar_capa_artigo
+
+        imagem = criar_capa_artigo(
+            slug=ARTICLE_SLUG,
+            titulo=str(artigo["titulo"]),
+            tema=str(artigo["resumo"] or artigo["titulo"]),
+            categoria=str(artigo["categoria"]),
+        )
+        obrigatorios = (
+            "imagem_url",
+            "imagem_fonte",
+            "imagem_autor",
+            "imagem_link",
+            "imagem_query",
+            "imagem_alt",
+        )
+        ausentes = [campo for campo in obrigatorios if not str(imagem.get(campo) or "").strip()]
+        if ausentes:
+            raise RuntimeError("Metadados obrigatórios da imagem ausentes: " + ", ".join(ausentes))
+
+        url = str(imagem["imagem_url"]).strip()
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise RuntimeError("A URL retornada pela cadeia de imagens não é HTTPS.")
+        if parsed.hostname == "raw.githubusercontent.com":
+            # O asset foi commitado no repositório do site; aguarda a distribuição
+            # pelo domínio de produção, sem gravar a URL de fallback no Neon.
+            url = SITE_ORIGIN + parsed.path
+        elif parsed.hostname not in {"digitaltech.digital", "www.digitaltech.digital"}:
+            raise RuntimeError("A imagem não foi hospedada no domínio de produção DigitalTech.")
+
+        validada = False
+        for tentativa in range(1, 37):
+            if _validar_imagem_publica(url):
+                validada = True
+                print(f"[Imagem 166] URL de produção validada na tentativa {tentativa}: {url}")
+                break
+            if tentativa < 36:
+                time.sleep(10)
+        if not validada:
+            raise RuntimeError("A URL não ficou acessível no domínio DigitalTech; Neon não foi alterado.")
+
+        with engine.begin() as connection:
+            resultado = connection.execute(
+                text("""
+                    UPDATE public.artigos
+                    SET imagem_url = :imagem_url,
+                        imagem_autor = :imagem_autor,
+                        imagem_link = :imagem_link,
+                        imagem_fonte = :imagem_fonte,
+                        imagem_query = :imagem_query,
+                        imagem_alt = :imagem_alt,
+                        atualizado_em = NOW()
+                    WHERE id = :id
+                      AND slug = :slug
+                      AND status = 'publicado'
+                      AND imagem_url IS NULL
+                """),
+                {
+                    "id": ARTICLE_ID,
+                    "slug": ARTICLE_SLUG,
+                    "imagem_url": url,
+                    "imagem_autor": imagem["imagem_autor"],
+                    "imagem_link": imagem["imagem_link"],
+                    "imagem_fonte": imagem["imagem_fonte"],
+                    "imagem_query": imagem["imagem_query"],
+                    "imagem_alt": imagem["imagem_alt"],
+                },
+            )
+            if resultado.rowcount != 1:
+                raise RuntimeError("O artigo mudou durante a operação; atualização cancelada.")
+            conferido = connection.execute(
+                text("""
+                    SELECT id, slug, imagem_url, imagem_autor, imagem_link,
+                           imagem_fonte, imagem_query, imagem_alt
+                    FROM public.artigos
+                    WHERE id = :id AND slug = :slug
+                """),
+                {"id": ARTICLE_ID, "slug": ARTICLE_SLUG},
+            ).mappings().one()
+            if conferido["imagem_url"] != url:
+                raise RuntimeError("A leitura de conferência não corresponde à URL gravada.")
+
+        print("[Imagem 166] Correção concluída.")
+        print(f"URL: {url}")
+        print(f"Fonte/licença: {imagem['imagem_fonte']}")
+        print(f"Autor: {imagem['imagem_autor']}")
+        print(f"Crédito: {imagem['imagem_link']}")
+        print(f"Consulta: {imagem['imagem_query']}")
+        return 0
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as erro:
+        print(f"[Imagem 166] ERRO: {type(erro).__name__}: {erro}", file=sys.stderr)
+        raise SystemExit(1)

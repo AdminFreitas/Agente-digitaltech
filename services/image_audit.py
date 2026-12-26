@@ -11,16 +11,24 @@ def registrar_evento_imagem(
     detalhes: dict | None = None,
     artigo_id: int | None = None,
 ) -> None:
+    """Registra auditoria quando possível, sem bloquear o pipeline de imagens."""
     if not SessionLocal:
-        raise RuntimeError("DATABASE_URL não configurado; auditoria de imagem indisponível.")
+        print(
+            "[ImagemAudit] DATABASE_URL indisponível; auditoria ignorada. "
+            "O fluxo de imagens continua.",
+            flush=True,
+        )
+        return
+
     payload = {
         "pipeline": "imagem_artigo",
         "slug": str(slug or "")[:160],
         "estado": str(estado or "")[:40],
         "detalhes": detalhes or {},
     }
-    db = SessionLocal()
+    db = None
     try:
+        db = SessionLocal()
         db.execute(
             text("""
                 INSERT INTO public.imagem_auditoria (artigo_id, etapa, slug, estado, detalhes)
@@ -35,8 +43,20 @@ def registrar_evento_imagem(
             },
         )
         db.commit()
-    except Exception:
-        db.rollback()
-        raise
+    except Exception as erro:
+        if db is not None:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+        print(
+            f"[ImagemAudit] Registro indisponível; publicação não será bloqueada | "
+            f"evento={str(evento)[:60]} | tipo={type(erro).__name__}",
+            flush=True,
+        )
     finally:
-        db.close()
+        if db is not None:
+            try:
+                db.close()
+            except Exception:
+                pass

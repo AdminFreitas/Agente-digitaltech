@@ -5,10 +5,10 @@
 1. Pesquisar primeiro nos bancos de imagens.
 2. Consultar os provedores adicionais do Openverse e os bancos já configurados.
 3. Validar correspondência temática, URL HTTPS, resposta HTTP, formato raster, dimensões e licença.
-4. Se nenhum resultado adequado passar pela validação, tentar geração por IA gratuita.
-5. Se os provedores de IA estiverem indisponíveis, produzir arte editorial local de emergência.
-6. Armazenar a imagem no repositório do site e confirmar a URL pública antes de persistir/publicar.
-7. Registrar origem, autor, link de crédito, licença ou indicação de geração por IA.
+4. Descartar candidatos sem correspondência temática, licença comercial compatível, atribuição ou arquivo acessível.
+5. Se nenhum banco retornar imagem aprovada, interromper o fluxo e bloquear a publicação; não gerar imagem por IA nem arte local.
+6. Armazenar imagens licenciadas no repositório do site e confirmar a URL pública antes de persistir/publicar.
+7. Registrar origem, autor, link de crédito e licença.
 
 A imagem fornecida pelo proprietário no painel manual é preservada sem substituição ou processamento pela cadeia automática. Ela não é enviada à revisão editorial de imagens.
 
@@ -47,13 +47,13 @@ Os identificadores são resolvidos dinamicamente pelo endpoint oficial de estat�
 
 Nem todo acervo terá imagem pertinente para cada pauta. A classificação semântica impede que uma imagem de outro assunto seja aceita apenas para preencher a capa. SVG e arquivos não raster são descartados pelo validador atual.
 
-## Geração por IA gratuita
+## Política sem fallback artificial
 
-- **AI Horde:** primeira opção, rede distribuída de workers voluntários, sem chave paga. A fila depende da disponibilidade dos workers. O serviço informa que as gerações anônimas podem ser compartilhadas com a LAION; os prompts devem conter apenas contexto editorial público.
-- **Pollinations:** segunda opção opcional. Exige chave, modelo escolhido e licença comercial aprovada em POLLINATIONS_IMAGE_MODEL e POLLINATIONS_IMAGE_MODEL_LICENSE. O código consulta o catálogo em tempo real e só aceita modelo com preço zero, sem sobretaxa de segurança e com licença na allowlist. O serviço exige saldo elegível positivo, mas requests gratuitos não descontam crédito; o primeiro API key recebe crédito de Quest inicial.
-- **Arte local de emergência:** composição original com Pillow, usada apenas se os geradores externos falharem. Não é apresentada como imagem fotográfica nem como imagem gerada por IA.
+A cadeia editorial automática não usa AI Horde, Pollinations, modelos de geração de imagem nem arte local emergencial. Esses módulos podem continuar no repositório para outros usos autorizados, mas não podem fornecer capas de artigos, notícias, Investigação Digital ou Radar Tech.
 
-Para ativar o segundo gerador, cadastrar POLLINATIONS_API_KEY, POLLINATIONS_IMAGE_MODEL e POLLINATIONS_IMAGE_MODEL_LICENSE no ambiente do GitHub Actions. A chave deve permanecer fora do repositório. Não configure um modelo sem conferir sua licença e seu direito de uso comercial.
+Quando não houver imagem adequada em banco, a execução deve falhar de forma explícita. É preferível adiar uma publicação a publicar conteúdo sem imagem ou com ilustração artificial genérica.
+
+O Unsplash permanece fora do fluxo de re-hospedagem: sua API exige hotlink das URLs retornadas e atribuição ao fotógrafo e à plataforma. Só poderá ser ativado em um fluxo que preserve essas condições e registre o evento de download quando aplicável.
 
 ## Direitos e qualidade
 
