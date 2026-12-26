@@ -339,6 +339,33 @@ def gerar_e_processar_noticia(
         ) if valor
     )
     verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
+    if verificacao_final.get("estado") == "ok" and not verificacao_final.get("aprovada", False):
+        # O SEO pode reformular título/descrição depois da revisão do corpo.
+        # Remove apenas frases reprovadas e revalida o conjunto completo.
+        alterou = False
+        for campo in ("conteudo_markdown", "excerpt", "titulo_seo", "meta_description"):
+            valor = artigo.get(campo)
+            if not isinstance(valor, str) or not valor.strip():
+                continue
+            limpo = revisor._remover_afirmacoes_nao_suportadas(valor, verificacao_final)
+            if limpo != valor:
+                artigo[campo] = limpo
+                alterou = True
+        if not artigo.get("titulo_seo", "").strip():
+            artigo["titulo_seo"] = artigo.get("titulo", "")
+        if not artigo.get("meta_description", "").strip():
+            artigo["meta_description"] = artigo.get("excerpt", "")
+        if alterou:
+            artigo_para_verificacao_final = dict(artigo)
+            artigo_para_verificacao_final["titulo"] = "\n".join(
+                valor for valor in (artigo.get("titulo", ""), artigo.get("titulo_seo", "")) if valor
+            )
+            artigo_para_verificacao_final["excerpt"] = "\n".join(
+                valor for valor in (artigo.get("excerpt", ""), artigo.get("meta_description", "")) if valor
+            )
+            verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
+            print("[Factual] Metadados/corpo ajustados removendo apenas afirmações não sustentadas; revalidação executada.")
+
     if verificacao_final.get("estado") != "ok":
         raise RuntimeError(
             f"verificacao_factual_final_falhou: {verificacao_final.get('erro')}"
