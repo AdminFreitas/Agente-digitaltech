@@ -90,6 +90,30 @@ def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
     return texto[:limite] + ("…" if len(texto) > limite else "")
 
 
+def _candidato_corresponde_a_pauta(candidato: object, tema: str) -> bool:
+    """Compara a pauta com campos de candidatos dict ou objetos legados."""
+    termos = [
+        termo.casefold()
+        for termo in re.findall(r"[\\w-]{3,}", tema)
+        if termo.casefold() not in {"sobre", "para", "com", "uma", "dos", "das"}
+    ]
+
+    def obter(campo: str) -> str:
+        if isinstance(candidato, dict):
+            valor = candidato.get(campo, "")
+        else:
+            valor = getattr(candidato, campo, "")
+        return str(valor or "")
+
+    texto_item = " ".join(
+        obter(campo) for campo in ("titulo", "resumo", "link", "fonte")
+    ).casefold()
+    consulta = tema.strip().casefold()
+    if consulta.startswith(("http://", "https://")):
+        return consulta in texto_item
+    return bool(termos) and any(termo in texto_item for termo in termos)
+
+
 def gerar_e_processar_noticia(
     categoria: str = "Tecnologia",
     max_tentativas: int = 3,
@@ -126,36 +150,14 @@ def gerar_e_processar_noticia(
     if not candidatos_brutos:
         raise SemNoticiaNova("Nenhuma notícia encontrada nos feeds RSS configurados")
 
-    # Quando o CRM informa uma pauta, não ignorar silenciosamente o tema:
-    # restringir os candidatos aos itens cujo título, resumo ou URL o mencionem.
+    # Quando o CRM informa uma pauta, restringe os candidatos ao título,
+    # resumo, URL ou fonte, aceitando dicionários e objetos legados.
     if tema and tema.strip():
-        termos = [t.casefold() for t in re.findall(r"[\w-]{3,}", tema) if t.casefold() not in {"sobre", "para", "com", "uma", "dos", "das"}]
-        consulta_url = tema.strip().casefold()
-        filtrados = []
-        for candidato in candidatos_brutos:
-            if isinstance(candidato, dict):
-                campos_candidato = (
-                    candidato.get("titulo", ""),
-                    candidato.get("resumo", ""),
-                    candidato.get("link", ""),
-                    candidato.get("fonte", ""),
-                )
-            else:
-                campos_candidato = (
-                    getattr(candidato, "titulo", ""),
-                    getattr(candidato, "resumo", ""),
-                    getattr(candidato, "link", ""),
-                    getattr(candidato, "fonte", ""),
-                )
-            texto_item = " ".join(
-                str(valor or "") for valor in campos_candidato
-            ).casefold()
-            if consulta_url.startswith(("http://", "https://")):
-                if consulta_url in texto_item:
-                    filtrados.append(candidato)
-            elif termos and any(termo in texto_item for termo in termos):
-                filtrados.append(candidato)
-        candidatos_brutos = filtrados
+        candidatos_brutos = [
+            candidato
+            for candidato in candidatos_brutos
+            if _candidato_corresponde_a_pauta(candidato, tema)
+        ]
         if not candidatos_brutos:
             raise SemNoticiaNova(f"Nenhuma notícia dos feeds RSS corresponde à pauta informada: {tema}")
 
