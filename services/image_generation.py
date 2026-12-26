@@ -6,6 +6,7 @@ Toda resposta é validada como imagem antes de ser devolvida.
 """
 from __future__ import annotations
 
+import os
 import time
 from urllib.parse import quote
 
@@ -47,7 +48,6 @@ def _gerar_ai_horde(prompt: str, timeout_total: int = 360) -> bytes:
         },
         "nsfw": False,
         "censor_nsfw": True,
-        "models": ["stable_diffusion"],
     }
     with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
         response = client.post(f"{HORDE_BASE}/generate/async", headers=headers, json=payload)
@@ -66,7 +66,7 @@ def _gerar_ai_horde(prompt: str, timeout_total: int = 360) -> bytes:
             status = status_response.json()
             if status.get("faulted"):
                 raise RuntimeError("AI Horde informou falha na geração.")
-            if status.get("done"):
+            if status.get("done") or int(status.get("finished") or 0) >= 1:
                 result_response = client.get(
                     f"{HORDE_BASE}/generate/status/{request_id}",
                     headers={"Client-Agent": headers["Client-Agent"]},
@@ -80,20 +80,71 @@ def _gerar_ai_horde(prompt: str, timeout_total: int = 360) -> bytes:
                     return _baixar_imagem(image_value)
                 raise RuntimeError("AI Horde retornou formato de imagem não reconhecido.")
             time.sleep(min(8, max(3, int(status.get("wait_time") or 5))))
+    try:
+        client.delete(f"{HORDE_BASE}/generate/status/{request_id}", headers=headers)
+    except Exception:
+        pass
     raise TimeoutError("AI Horde excedeu o tempo máximo de espera.")
 
 
 def _gerar_pollinations(prompt: str) -> bytes:
-    """Usa o endpoint Classic sem conta, sujeito ao limite público por IP."""
-    url = f"{POLLINATIONS_BASE}/{quote(prompt, safe='')}"
-    with httpx.Client(timeout=90, follow_redirects=True) as client:
+    """Usa somente modelos Pollinations com preço zero; nunca escolhe modelo pago."""
+    api_key = os.getenv("POLLINATIONS_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError(
+            "POLLINATIONS_API_KEY não configurada; não usar endpoint Classic "
+            "com marca d'água como capa editorial."
+        )
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "User-Agent": "DigitalTech/1.0",
+    }
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+        catalog_response = client.get(
+            "https://gen.pollinations.ai/image/models",
+            headers=headers,
+        )
+        catalog_response.raise_for_status()
+        catalog = catalog_response.json()
+        if not isinstance(catalog, list):
+            raise ValueError("Catálogo de modelos de imagem Pollinations inválido.")
+
+        gratuitos = []
+        for model in catalog:
+            if not isinstance(model, dict):
+                continue
+            pricing = model.get("pricing")
+            if not isinstance(pricing, dict):
+                continue
+            custos = [
+                float(value) for key, value in pricing.items()
+                if key != "currency" and isinstance(value, (int, float))
+            ]
+            if not custos or any(value != 0 for value in custos):
+                continue
+            if model.get("paid_only") or model.get("required_safety"):
+                continue
+            nome = str(model.get("name") or "").strip()
+            if nome:
+                gratuitos.append(nome)
+
+        if not gratuitos:
+            raise RuntimeError("Pollinations não anunciou modelo de imagem integralmente gratuito.")
+
+        # Catálogo vivo; não fixa nomes que podem deixar de ser gratuitos.
+        modelo = gratuitos[0]
+        url = f"https://gen.pollinations.ai/image/{quote(prompt, safe='')}"
         response = client.get(
             url,
-            params={"width": 768, "height": 432},
-            headers={"Accept": "image/jpeg", "User-Agent": "DigitalTech/1.0"},
+            params={"model": modelo, "width": 1024, "height": 576},
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Accept": "image/jpeg,image/png",
+                "User-Agent": "DigitalTech/1.0",
+            },
         )
-        if response.status_code == 402:
-            raise RuntimeError("Pollinations atingiu o limite gratuito temporário (HTTP 402).")
         response.raise_for_status()
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
         if not content_type.startswith("image/") or not response.content:
