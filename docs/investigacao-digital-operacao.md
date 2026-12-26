@@ -29,6 +29,12 @@ A corroboração exige ao menos uma fonte primária e uma fonte secundária reco
 
 O workflow mantém um job de validação sem credenciais para pull requests e pushes relevantes. Ele compila os módulos e executa verificações determinísticas de fontes primárias/secundárias, domínios compartilhados, conteúdo duplicado, títulos idênticos e marketplaces. Após um push validado em `main`, o job de produção executa a rotina normal; agendamentos e disparos manuais permanecem disponíveis.
 
+## Entrega pública das capas
+
+O serviço grava a capa em `public/images/covers/{slug}.{ext}` no repositório público do site. A URL canônica `https://www.digitaltech.digital/images/covers/...` é preferida quando já está disponível. Como o commit de um arquivo pela API do GitHub pode não iniciar imediatamente um novo deploy da Vercel, o serviço também monta e valida a URL pública correspondente em `raw.githubusercontent.com`. A URL usada no artigo é sempre aquela que respondeu HTTP 200, com `Content-Type: image/*` e corpo não vazio. Se as duas origens falharem, a persistência e a publicação continuam bloqueadas. O fallback não ignora validação de imagem, licença ou política editorial.
+
+A execução #51898239547 concluiu pesquisa, corroboração e verificação factual, mas falhou após o upload da capa porque a URL da Vercel permaneceu em HTTP 404 por 30 minutos. O arquivo foi encontrado no repositório do site. Um deploy de produção da Vercel para o commit do arquivo confirmou HTTP 200 para a capa em `www.digitaltech.digital`; o artigo, porém, não existia no Neon porque a etapa de persistência ainda não havia sido alcançada. A correção passa a validar uma segunda origem pública antes de bloquear o fluxo.
+
 ## Persistência e publicação
 
 O pipeline reutiliza pesquisa, revisão factual, quality gate, SEO, validação de idioma e validação de capa. A decisão editorial é autônoma: não existe aprovação humana obrigatória. Falhas em fontes, corroboração, conteúdo, imagem ou persistência interrompem o fluxo.
