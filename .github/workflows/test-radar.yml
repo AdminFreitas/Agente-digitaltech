@@ -38,6 +38,10 @@ jobs:
   radar-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHON_DOTENV_DISABLED: "1"
+      SKIP_DOTENV: "1"
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
