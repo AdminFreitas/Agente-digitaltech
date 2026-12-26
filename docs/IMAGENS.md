@@ -49,11 +49,11 @@ Nem todo acervo terá imagem pertinente para cada pauta. A classificação semâ
 
 ## Geração por IA gratuita
 
-- **AI Horde:** primeira opção, rede distribuída de workers voluntários, sem chave paga. A fila depende da disponibilidade dos workers.
-- **Pollinations:** segunda opção, somente quando POLLINATIONS_API_KEY estiver configurada e o catálogo anunciar um modelo de imagem integralmente gratuito. O código rejeita modelos com preço diferente de zero e modelos com cobrança adicional de segurança.
+- **AI Horde:** primeira opção, rede distribuída de workers voluntários, sem chave paga. A fila depende da disponibilidade dos workers. O serviço informa que as gerações anônimas podem ser compartilhadas com a LAION; os prompts devem conter apenas contexto editorial público.
+- **Pollinations:** segunda opção opcional. Exige chave, modelo escolhido e licença comercial aprovada em POLLINATIONS_IMAGE_MODEL e POLLINATIONS_IMAGE_MODEL_LICENSE. O código consulta o catálogo em tempo real e só aceita modelo com preço zero, sem sobretaxa de segurança e com licença na allowlist. O serviço exige saldo elegível positivo, mas requests gratuitos não descontam crédito; o primeiro API key recebe crédito de Quest inicial.
 - **Arte local de emergência:** composição original com Pillow, usada apenas se os geradores externos falharem. Não é apresentada como imagem fotográfica nem como imagem gerada por IA.
 
-Para ativar o segundo gerador, cadastrar o segredo POLLINATIONS_API_KEY no ambiente do GitHub Actions e no Render quando o serviço também for executado por lá. A chave deve permanecer fora do repositório.
+Para ativar o segundo gerador, cadastrar POLLINATIONS_API_KEY, POLLINATIONS_IMAGE_MODEL e POLLINATIONS_IMAGE_MODEL_LICENSE no ambiente do GitHub Actions. A chave deve permanecer fora do repositório. Não configure um modelo sem conferir sua licença e seu direito de uso comercial.
 
 ## Direitos e qualidade
 
