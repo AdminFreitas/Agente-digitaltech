@@ -359,15 +359,11 @@ jobs:
                         to_regclass('public.tags') IS NOT NULL
                         AND to_regclass('public.artigo_tags') IS NOT NULL
                   """)).scalar_one()
-                  journal = connection.execute(text(
-                      "SELECT to_regclass('public.automatic_publication_runs') IS NOT NULL"
-                  )).scalar_one()
                   print(
                       f"Subcategorias: {categorias}/5; colunas: {colunas}/4; "
-                      f"tags: {'OK' if tags_schema else 'ausentes'}; "
-                      f"journal automático: {'OK' if journal else 'ausente'}."
+                      f"tags: {'OK' if tags_schema else 'ausentes'}."
                   )
-                  if categorias != 5 or colunas != 4 or not tags_schema or not journal:
+                  if categorias != 5 or colunas != 4 or not tags_schema:
                       raise SystemExit(
                           "Schema incompleto. Nenhuma chamada de IA ou publicação foi iniciada."
                       )
@@ -384,9 +380,6 @@ jobs:
                       ("public.artigo_tags", "SELECT"),
                       ("public.artigo_tags", "INSERT"),
                       ("public.artigo_tags", "DELETE"),
-                      ("public.automatic_publication_runs", "SELECT"),
-                      ("public.automatic_publication_runs", "INSERT"),
-                      ("public.automatic_publication_runs", "UPDATE"),
                       ("public.categorias", "SELECT"),
                       ("public.autores", "SELECT"),
                   ]
@@ -402,23 +395,6 @@ jobs:
                       if not ok:
                           negadas.append(f"{permissao} em {tabela}")
 
-                  sequence_ok = connection.execute(text("""
-                      SELECT
-                        has_sequence_privilege(
-                          current_user,
-                          'public.automatic_publication_runs_id_seq',
-                          'USAGE'
-                        )
-                        OR has_sequence_privilege(
-                          current_user,
-                          'public.automatic_publication_runs_id_seq',
-                          'UPDATE'
-                        )
-                  """)).scalar_one()
-                  if not sequence_ok:
-                      negadas.append(
-                          "USAGE ou UPDATE em public.automatic_publication_runs_id_seq"
-                      )
 
 
                   if negadas:
