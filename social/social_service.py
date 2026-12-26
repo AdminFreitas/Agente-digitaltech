@@ -66,6 +66,14 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
 
     if not all(_habilitado(nome) for nome in ("LINKEDIN_ACCESS_TOKEN", "LINKEDIN_PERSON_URN")):
         return [{"ok": False, "status": "aguardando_credenciais"}]
+    if not _habilitado("DIGITALTECH_GITHUB_TOKEN"):
+        return [{
+            "ok": False,
+            "status": "aguardando_credenciais",
+            "mensagem": "DIGITALTECH_GITHUB_TOKEN é necessário para verificar a página do artigo.",
+        }]
+
+    from services.github_service import artigo_existe
 
     if SessionLocal is None:
         raise RuntimeError("DATABASE_URL não configurado.")
@@ -89,7 +97,7 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
             )
 
         pendentes = db.execute(text("""
-            SELECT a.id
+            SELECT a.id, a.slug
             FROM artigos a
             JOIN social_redes sr
               ON sr.codigo = 'linkedin' AND sr.ativa = TRUE
@@ -114,9 +122,25 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
             LIMIT :limite
         """), {
             "conta_destino": os.getenv("LINKEDIN_PERSON_URN", "").strip(),
-            "limite": limite,
+            "limite": 50,
         }).mappings().all()
-        ids = [int(row["id"]) for row in pendentes]
+        ids = []
+        for row in pendentes:
+            slug = str(row.get("slug") or "").strip()
+            if not slug:
+                continue
+            # O status no Neon não basta: o blog consome Markdown versionado
+            # no repositório DigitalTech. Não divulgar links ainda inexistentes.
+            if not artigo_existe(slug):
+                print(
+                    f"[SOCIAL][linkedin] Artigo {row['id']} aguardando arquivo "
+                    f"content/artigos/{slug}.md no DigitalTech.",
+                    flush=True,
+                )
+                continue
+            ids.append(int(row["id"]))
+            if len(ids) >= limite:
+                break
     finally:
         db.close()
 
