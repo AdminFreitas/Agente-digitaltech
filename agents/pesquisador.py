@@ -1192,6 +1192,32 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "MDN Web Docs",
         )
 
+    termos_oauth = (
+        "oauth", "oauth 2.0", "oauth2", "pkce",
+        "authorization code", "authorization code flow",
+    )
+    if any(_contem_termo_exato(texto, termo) for termo in termos_oauth):
+        adicionar(
+            "https://www.rfc-editor.org/rfc/rfc7636.html",
+            "RFC 7636 — Proof Key for Code Exchange by OAuth Public Clients",
+            "IETF",
+        )
+        adicionar(
+            "https://www.rfc-editor.org/rfc/rfc9700.html",
+            "RFC 9700 — Best Current Practice for OAuth 2.0 Security",
+            "IETF",
+        )
+        adicionar(
+            "https://www.rfc-editor.org/rfc/rfc10017.html",
+            "RFC 10017 — OAuth 2.0 for Browser-Based Applications",
+            "IETF",
+        )
+        adicionar(
+            "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html",
+            "OWASP — OAuth 2.0 Cheat Sheet",
+            "OWASP",
+        )
+
     termos_iot = ("iot", "internet of things", "dispositivo iot", "dispositivos iot")
     if any(_contem_termo_exato(texto, termo) for termo in termos_iot):
         adicionar(
@@ -1595,6 +1621,30 @@ def _fontes_secundarias_diretas_por_tema(tema: str) -> list[dict]:
                 "source_role": "secondary",
             },
         ])
+    if (
+        _contem_termo_exato(texto, "oauth")
+        or _contem_termo_exato(texto, "pkce")
+        or _contem_termo_exato(texto, "authorization code")
+    ):
+        fontes.extend([
+            {
+                "url": "https://curity.io/resources/learn/oauth-pkce/",
+                "titulo": "Proof Key for Code Exchange Overview — Curity",
+                "resumo": "Guia técnico de PKCE, code verifier, code challenge e fluxo Authorization Code.",
+                "fonte": "Curity",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+            {
+                "url": "https://fusionauth.io/docs/authentication/oauth/authorization-code",
+                "titulo": "OAuth Authorization Code Grant — FusionAuth",
+                "resumo": "Documentação técnica de Authorization Code, PKCE, code_verifier e troca de tokens.",
+                "fonte": "FusionAuth",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+        ])
+
     return fontes
 
 
@@ -1757,6 +1807,23 @@ def _descobrir_e_extrair_fontes(
             consultas_google.insert(0, consulta_otel_secundaria)
         if consulta_otel_primaria not in consultas_google:
             consultas_google.append(consulta_otel_primaria)
+
+    if any(
+        _contem_termo_exato(texto_tema_normalizado, termo)
+        for termo in ("oauth", "pkce", "authorization code")
+    ):
+        consulta_oauth_secundaria = (
+            '("OAuth 2.0" OR PKCE) ("authorization code" OR code_verifier) '
+            '(site:curity.io OR site:fusionauth.io)'
+        )
+        consulta_oauth_primaria = (
+            '("OAuth 2.0" OR PKCE) ("RFC 9700" OR "RFC 7636" OR "browser-based applications") '
+            '(site:rfc-editor.org OR site:owasp.org)'
+        )
+        if consulta_oauth_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_oauth_secundaria)
+        if consulta_oauth_primaria not in consultas_google:
+            consultas_google.append(consulta_oauth_primaria)
 
     if "ransomware" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado
