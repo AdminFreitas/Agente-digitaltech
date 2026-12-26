@@ -93,6 +93,13 @@ def historico_comparavel():
     ]
 
 class RadarTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch(
+            "pipeline.gerar_radar.pesquisador._descobrir_e_extrair_fontes",
+            return_value=([], []),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
     def test_generator_limits_radar_update_to_one_primary_visual(self):
         resposta = {
             "titulo": "Nova ferramenta baseada em NestJS",
