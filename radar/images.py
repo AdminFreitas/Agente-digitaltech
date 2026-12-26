@@ -120,6 +120,18 @@ def _corresponde_ao_item(
             return True, len(sinais_satellite.intersection(encontrados))
     if "rivian" in tokens:
         sinais_mobilidade = {"rivian", "electric", "vehicle", "truck", "bike", "bicycle", "delivery", "amazon"}
+        busca_bicicleta = bool({"bike", "bicycle", "bicicleta", "bicicletas", "ebike", "e-bike"}.intersection(contexto))
+        sinais_bicicleta = {"bike", "bicycle", "bicycles", "ebike", "electric", "cargo", "delivery"}
+        if busca_bicicleta:
+            if (
+                "bicycle" in encontrados
+                or "bicycles" in encontrados
+                or "ebike" in encontrados
+                or "bike" in encontrados
+                or {"electric", "cargo", "bike"}.issubset(encontrados)
+            ):
+                return True, len(sinais_bicicleta.intersection(encontrados))
+            return False, 0
         if (
             "rivian" in encontrados
             or ("electric" in encontrados and sinais_mobilidade.intersection(encontrados & {"vehicle", "truck", "bike", "bicycle", "delivery"}))
@@ -646,8 +658,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         ]
     elif "rivian" in tokens:
         alternativas = [
-            consulta, "Rivian electric delivery truck", "electric delivery vehicle",
-            "electric cargo bicycle delivery", nome,
+            consulta, "Rivian electric cargo bicycle", "electric cargo bicycle delivery",
+            "Amazon electric delivery bike", "Rivian e-bike logistics", nome,
         ]
     elif any(token.startswith("twitterwebviewer") for token in tokens) or {"twitter", "viewer"}.issubset(tokens):
         alternativas = [
