@@ -72,5 +72,5 @@ Para ativar o segundo gerador, cadastrar o segredo POLLINATIONS_API_KEY no ambie
 - Notícias
 - Investigação Digital
 - Radar Tech
-- Publicação manual sem imagem enviada (usa a mesma cadeia de busca/geração)
-- Publicação manual com imagem enviada (preserva a imagem do proprietário)
+- Publicação manual exige que o proprietário envie um arquivo ou informe uma URL de imagem.
+- Publicação manual preserva a imagem informada e não aciona busca, geração ou validação editorial automática.
