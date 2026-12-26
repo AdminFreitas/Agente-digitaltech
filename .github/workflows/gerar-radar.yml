@@ -112,6 +112,60 @@ jobs:
           "${{ steps.app-python.outputs.python-path }}" -m pip install --upgrade pip
           "${{ steps.app-python.outputs.python-path }}" -m pip install -r requirements.txt
 
+      - name: Verificar tabela e permissões da cota diária antes da geração
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine(
+              os.environ["DATABASE_URL"],
+              pool_pre_ping=True,
+              connect_args={"connect_timeout": 15},
+          )
+          try:
+              with engine.connect() as connection:
+                  existe = connection.execute(text(
+                      "SELECT to_regclass('public.daily_publication_reservations') IS NOT NULL"
+                  )).scalar_one()
+                  if not existe:
+                      raise SystemExit(
+                          "Migration 009 ausente: cota diária não instalada. "
+                          "Nenhuma geração ou publicação foi iniciada."
+                      )
+                  permissoes = ("SELECT", "INSERT", "UPDATE")
+                  negadas = [
+                      permissao for permissao in permissoes
+                      if not connection.execute(
+                          text("SELECT has_table_privilege(current_user, "
+                               "'public.daily_publication_reservations', :permissao)"),
+                          {"permissao": permissao},
+                      ).scalar_one()
+                  ]
+                  sequence_ok = connection.execute(text("""
+                      SELECT
+                        has_sequence_privilege(
+                          current_user,
+                          'public.daily_publication_reservations_id_seq',
+                          'USAGE'
+                        )
+                        OR has_sequence_privilege(
+                          current_user,
+                          'public.daily_publication_reservations_id_seq',
+                          'UPDATE'
+                        )
+                  """)).scalar_one()
+                  if negadas or not sequence_ok:
+                      raise SystemExit(
+                          "Permissões insuficientes para reservar a cota diária: "
+                          + ", ".join(negadas or [])
+                          + ("; sequence sem USAGE/UPDATE" if not sequence_ok else "")
+                      )
+          finally:
+              engine.dispose()
+          print("Cota diária do Radar: tabela e permissões confirmadas.")
+          PY
+
       - name: Preparar fallback local gratuito Ollama
         continue-on-error: true
         run: |
