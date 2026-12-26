@@ -1894,8 +1894,12 @@ def _descobrir_e_extrair_fontes(
         consultas_especializadas.get("oficial_pt", ""),
         consultas_especializadas.get("oficial_en", ""),
     ]
+    consultas_google = [
+        consulta for consulta in consultas_google
+        if consulta not in set(consultas_prioritarias)
+    ]
     for consulta_prioritaria in reversed(consultas_prioritarias):
-        if consulta_prioritaria and consulta_prioritaria not in consultas_google:
+        if consulta_prioritaria:
             consultas_google.insert(0, consulta_prioritaria)
 
     print(
