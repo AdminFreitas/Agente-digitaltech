@@ -373,7 +373,7 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     }
     try:
         if tipo == "artigo":
-            github = publisher.publicar_no_github(artigo_publicacao, imagem)
+            github = publisher.publicar_no_github(artigo_publicacao, imagem, preservar_conteudo_manual=True)
             ArtigoRepository(db).publicar(ref_id)
         else:
             markdown_final = _frontmatter_noticia(artigo_publicacao, imagem)
