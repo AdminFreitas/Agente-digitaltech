@@ -320,7 +320,10 @@ def gerar_e_processar_noticia(
         artigo.get("evidencias", []),
     )
     artigo["validacao_editorial"] = qualidade
-    print(f"[Editorial] Notícia aprovada: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    if qualidade.get("aprovada"):
+        print(f"[Editorial] Notícia dentro dos critérios: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    else:
+        print(f"[Editorial] Notícia segue com avisos de qualidade: {', '.join(qualidade.get('problemas', []))}", flush=True)
     artigo["conteudo_markdown"] = anexar_fontes_consultadas(
         artigo.get("conteudo_markdown", ""),
         artigo.get("evidencias", []),
