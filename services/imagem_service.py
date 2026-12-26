@@ -405,6 +405,18 @@ def _fonte_imagem_para_coluna(fonte: str, licenca: str) -> str:
     licenca_texto = str(licenca or "").strip()
     normalizada = fonte_texto.casefold()
 
+    licenca_normalizada = licenca_texto.casefold()
+    if "by-sa" in licenca_normalizada:
+        licenca_curta = "CC BY-SA"
+    elif "by-nd" in licenca_normalizada:
+        licenca_curta = "CC BY-ND"
+    elif "cc0" in licenca_normalizada:
+        licenca_curta = "CC0"
+    elif licenca_normalizada == "by" or licenca_normalizada.startswith("cc by"):
+        licenca_curta = "CC BY"
+    else:
+        licenca_curta = licenca_texto[:16]
+
     if "pexels" in normalizada:
         base = "Pexels"
         licenca_curta = "Pexels License"
@@ -413,11 +425,9 @@ def _fonte_imagem_para_coluna(fonte: str, licenca: str) -> str:
         licenca_curta = "Content License"
     elif "wikimedia commons" in normalizada:
         base = "Wikimedia Commons"
-        licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
     elif "openverse" in normalizada:
         match = re.search(r"acervo\s+([^\s)]+)", fonte_texto, flags=re.IGNORECASE)
         base = f"Openverse: {match.group(1)}" if match else "Openverse"
-        licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
     else:
         base = fonte_texto[:30] or "Banco de imagens"
         licenca_curta = licenca_texto[:16]
