@@ -630,6 +630,32 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "OWASP",
         )
 
+    termos_zero_day = ("zero-day", "zero day", "zero_day", "zero-day vulnerability", "vulnerabilidade zero-day")
+    if any(termo in texto for termo in termos_zero_day):
+        adicionar(
+            "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+            "CISA — Known Exploited Vulnerabilities Catalog",
+            "CISA",
+        )
+        adicionar(
+            "https://nvd.nist.gov/vuln/search",
+            "NIST — National Vulnerability Database",
+            "NIST",
+        )
+
+    termos_mobile = ("celular", "celulares", "smartphone", "smartphones", "dispositivo móvel", "dispositivos móveis", "mobile device")
+    if any(termo in texto for termo in termos_mobile):
+        adicionar(
+            "https://source.android.com/docs/security/bulletin",
+            "Android — Security Bulletins",
+            "Android Security",
+        )
+        adicionar(
+            "https://support.apple.com/en-us/100100",
+            "Apple — Security Releases",
+            "Apple Security",
+        )
+
     termos_certificados = (
         "certificado", "certificados", "certificate", "certificates",
         "certificate transparency", "tls", "ssl", "x.509",
