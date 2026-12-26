@@ -569,8 +569,6 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     for termo in consultas:
         try:
             payload = _consultar_openverse(termo, http_get, fontes=fontes_adicionais)
-            if not (payload.get("results") or []) and fontes_adicionais:
-                payload = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
