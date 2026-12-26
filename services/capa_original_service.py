@@ -17,7 +17,7 @@ MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MIN_WIDTH = 640
 MIN_HEIGHT = 360
 COVER_SIZE = (1200, 630)
-SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF"}
+SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF", "WEBP"}
 
 
 def _normalizar_gerada(conteudo: bytes) -> bytes:
@@ -435,7 +435,7 @@ def criar_capa_artigo(
             formato = imagem_original.format
             largura = imagem_original.width
             altura = imagem_original.height
-        extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}.get(formato)
+        extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif", "WEBP": "webp"}.get(formato)
         if not extensao or min(largura, altura) < 320:
             raise ValueError("Formato ou dimensões da imagem não são aceitos.")
 
