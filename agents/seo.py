@@ -373,7 +373,7 @@ def _parsear_texto_simples(texto: str) -> _SeoGeoResult:
 
 def normalizar_titulo_seo(titulo_editorial: str, categoria: str = "") -> str:
     """Gera um título SEO fiel ao título editorial dentro de 30–65 caracteres."""
-    base = re.sub(r"\\s+", " ", str(titulo_editorial or "")).strip()
+    base = re.sub(r"\s+", " ", str(titulo_editorial or "")).strip()
     rotulo = str(categoria or "Investigação Digital").strip()
 
     if not base:
