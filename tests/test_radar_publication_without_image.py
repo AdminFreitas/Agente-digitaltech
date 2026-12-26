@@ -49,6 +49,13 @@ class FakeRepository:
 
 
 class RadarPublicationWithoutImageTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch(
+            "pipeline.gerar_radar.pesquisador._descobrir_e_extrair_fontes",
+            return_value=([], []),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
     def test_imagem_especifica_ausente_bloqueia_publicacao(self):
         now = datetime(2026, 12, 15, tzinfo=timezone.utc)
         signal = SimpleNamespace(
