@@ -42,7 +42,7 @@ def main() -> None:
     parser.add_argument(
         "--platforms",
         nargs="+",
-        choices=PLATAFORMAS_OBRIGATORIAS,
+        choices=PLATAFORMAS,
         default=None,
         help="Plataformas a publicar. Sem este argumento, usa todas as plataformas habilitadas.",
     )
@@ -64,7 +64,7 @@ def main() -> None:
 
     total_publicadas = sum(
         1
-        for plataforma in PLATAFORMAS_OBRIGATORIAS
+        for plataforma in PLATAFORMAS
         for item in resultado.get(plataforma, [])
         if item.get("ok")
     )

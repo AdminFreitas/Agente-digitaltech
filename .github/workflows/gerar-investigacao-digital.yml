@@ -55,8 +55,13 @@ jobs:
       SOCIAL_KILL_SWITCH: ${{ vars.SOCIAL_KILL_SWITCH || 'false' }}
       GITHUB_OWNER: "AdminFreitas"
       DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: "openai/gpt-oss-120b"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: "gemini-3.6-flash"
+      GEMINI_MAX_OUTPUT_TOKENS: "1800"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      FALLBACK_ORDER: "openrouter"
+      FALLBACK_ORDER: "groq,gemini,openrouter"
       OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
       OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
       OPENROUTER_MAX_TOKENS: "1800"
@@ -77,24 +82,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for nome in DATABASE_URL DIGITALTECH_GITHUB_TOKEN OPENROUTER_API_KEY; do
+          for nome in DATABASE_URL DIGITALTECH_GITHUB_TOKEN; do
             if [ -z "${!nome:-}" ]; then
               echo "::error::Segredo obrigatório ausente: $nome"
               exit 1
             fi
           done
-          test "$FALLBACK_ORDER" = "openrouter"
-          case "$OPENROUTER_MODEL" in
-            *:free) ;;
-            *) echo "::error::Modelo principal não está marcado como gratuito."; exit 1 ;;
+          if [ -z "${GROQ_API_KEY:-}" ] && [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${OPENROUTER_API_KEY:-}" ]; then
+            echo "::error::Nenhum provedor gratuito está configurado."
+            exit 1
+          fi
+          test "$FALLBACK_ORDER" = "groq,gemini,openrouter"
+          case "$GEMINI_MODEL" in
+            gemini-*-flash) ;;
+            *) echo "::error::O fallback Gemini deve usar a família Flash."; exit 1 ;;
           esac
-          IFS=',' read -ra modelos <<< "$OPENROUTER_FALLBACK_MODELS"
-          for modelo in "${modelos[@]}"; do
-            case "$modelo" in
-              *:free|openrouter/free) ;;
-              *) echo "::error::Modelo de fallback fora da lista gratuita."; exit 1 ;;
+          if [ -n "${OPENROUTER_API_KEY:-}" ]; then
+            case "$OPENROUTER_MODEL" in
+              *:free) ;;
+              *) echo "::error::Modelo OpenRouter principal não está marcado como gratuito."; exit 1 ;;
             esac
-          done
+            IFS=',' read -ra modelos <<< "$OPENROUTER_FALLBACK_MODELS"
+            for modelo in "${modelos[@]}"; do
+              case "$modelo" in
+                *:free|openrouter/free) ;;
+                *) echo "::error::Modelo de fallback OpenRouter fora da lista gratuita."; exit 1 ;;
+              esac
+            done
+          fi
 
       - name: Instalar dependências
         run: |
