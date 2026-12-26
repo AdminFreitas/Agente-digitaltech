@@ -67,7 +67,7 @@ jobs:
           python -m compileall -q agents/pesquisador.py agents/revisor.py agents/seo.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
           import json
-          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes
+          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes, _minimo_conceitos_relevancia
           from agents.revisor import _interpretar_resposta_verificacao, _montar_prompt_retentativa_verificacao, _normalizar_url_evidencia
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
@@ -177,6 +177,9 @@ jobs:
           fontes_independentes = _selecionar_evidencias_diversas(fontes_filtradas)
           niveis_independentes = {classificar_confiabilidade(item["url"]).get("nivel") for item in fontes_independentes}
           assert len(fontes_independentes) >= 2 and {"alta", "media"}.issubset(niveis_independentes), "O conjunto relevante deve preservar fonte primária e secundária independentes"
+          assert _minimo_conceitos_relevancia("Ransomware") == 1, "Tema com um único conceito específico deve exigir um conceito, não dois"
+          fonte_ransomware = {"titulo_fonte": "Ransomware infrastructure overview", "conteudo_fonte": "This report documents ransomware operations and infrastructure."}
+          assert len(_filtrar_evidencias_relevantes("Ransomware", [fonte_ransomware])) == 1, "Tema de um único conceito deve continuar pesquisável"
           print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 
