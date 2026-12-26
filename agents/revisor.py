@@ -233,10 +233,75 @@ def revisar_artigo(artigo: dict, briefing: dict | None = None) -> dict:
     artigo_revisado["conteudo_markdown"] = conteudo_revisado
 
     # A verificação inicial orienta a revisão, mas não representa o texto final.
-    # Revalida título, resumo e corpo após qualquer alteração editorial.
+    # Revalida o texto e permite até duas correções factuais direcionadas.
     verificacao_final = verificar_artigo(artigo_revisado)
+    for tentativa in range(2):
+        if verificacao_final.get("estado") != "ok" or verificacao_final.get("aprovada", False):
+            break
+
+        prompt_correcao = _montar_prompt_correcao_factual(
+            artigo_revisado,
+            verificacao_final,
+            tentativa + 1,
+        )
+        try:
+            resposta_correcao = gerar_texto(prompt_correcao)
+        except Exception as exc:
+            print(f"[Revisor] Correção factual {tentativa + 1}/2 indisponível: {exc}")
+            break
+
+        resposta_correcao = _remover_cerca_envolvente(resposta_correcao).strip()
+        if not _resposta_eh_valida(resposta_correcao, artigo_revisado["conteudo_markdown"]):
+            print(f"[Revisor] Correção factual {tentativa + 1}/2 retornou texto inválido.")
+            break
+
+        artigo_revisado["conteudo_markdown"] = resposta_correcao
+        verificacao_final = verificar_artigo(artigo_revisado)
+
     artigo_revisado["verificacao_factual"] = verificacao_final
     return artigo_revisado
+
+
+
+def _montar_prompt_correcao_factual(artigo: dict, verificacao: dict, tentativa: int) -> str:
+    """Solicita correção pontual das afirmações reprovadas, sem ampliar evidências."""
+    nao_suportadas = [
+        item for item in verificacao.get("afirmacoes", [])
+        if isinstance(item, dict) and not item.get("suportada", False)
+    ]
+    lista = "\\n".join(
+        f"- Afirmação reprovada: {item.get('texto', '')}\\n"
+        f"  Motivo: {item.get('motivo', '')}"
+        for item in nao_suportadas
+    ) or "- A verificação factual não aprovou o texto; revise as afirmações verificáveis."
+
+    return f\'''Você é o revisor factual do DigitalTech. Esta é a tentativa direcionada {tentativa}/2.
+
+O verificador identificou as afirmações abaixo como NÃO SUSTENTADAS pelas fontes extraídas:
+{lista}
+
+TAREFA:
+- Corrija o corpo Markdown abaixo removendo as afirmações não sustentadas ou restringindo-as somente ao que as evidências realmente dizem.
+- Não tente provar ausência de dados, estudos, números, pesquisas, impacto ou informações por simples silêncio da fonte.
+- Afirmações como "não há dados oficiais", "não foi quantificado" ou "nenhuma empresa informou" também são afirmações factuais e só podem permanecer se uma fonte disser isso explicitamente.
+- Não invente fatos, fontes, números, datas, contexto ou ressalvas.
+- Não use conhecimento externo nem amplie as evidências.
+- Preserve os fatos já sustentados, os links, a estrutura útil e o português brasileiro.
+- Se uma informação não puder ser sustentada, omita-a. Não a substitua por especulação.
+- Retorne somente o corpo revisado em Markdown, sem prefácio ou comentários.
+
+TÍTULO (não altere):
+{artigo.get("titulo", "")}
+
+RESUMO (não altere):
+{artigo.get("excerpt", artigo.get("resumo", ""))}
+
+FONTES E EVIDÊNCIAS (única base permitida):
+{json.dumps(artigo.get("evidencias", []), ensure_ascii=False)}
+
+CORPO MARKDOWN:
+{_obter_conteudo_artigo(artigo)}
+\'''
 
 
 def _erro_verificacao(erro: str, detalhe: str | None = None) -> dict:
