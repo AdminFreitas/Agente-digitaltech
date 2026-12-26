@@ -96,7 +96,7 @@ jobs:
               {"url": "https://sub.owasp.org/b", "titulo": "Fonte B", "confiabilidade": {"nivel": "media"}},
           ])["aprovada"], "Subdomínios do mesmo domínio registrável não são independentes"
           assert not validar_corroboracao([
-              {"url": "https://owasp.org/a", "titulo": "Fonte A", "confiabilidade": {"nivel": "alta"}},
+              {"url": "https://owasp.org/a", "titulo": "Fonte A", "confiabilidade": {"nivel": "alta"}, "hash_conteudo": "mesmo-hash"},
               {"url": "https://bleepingcomputer.com/b", "titulo": "Fonte B", "confiabilidade": {"nivel": "media"}, "hash_conteudo": "mesmo-hash"},
           ])["aprovada"], "Conteúdo duplicado não pode corroborar"
           assert not validar_corroboracao([
