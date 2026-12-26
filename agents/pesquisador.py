@@ -1875,9 +1875,25 @@ def _descobrir_e_extrair_fontes(
     if consulta_contextual and consulta_contextual not in consultas_google:
         consultas_google.append(consulta_contextual)
 
+    consultas_especializadas = _consultas_especializadas_darkweb(tema)
+    consultas_ingles = {
+        consultas_especializadas.get("secundaria_en", ""),
+        consultas_especializadas.get("oficial_en", ""),
+    }
+    consultas_prioritarias = [
+        consultas_especializadas.get("secundaria_pt", ""),
+        consultas_especializadas.get("secundaria_en", ""),
+        consultas_especializadas.get("oficial_pt", ""),
+        consultas_especializadas.get("oficial_en", ""),
+    ]
+    for consulta_prioritaria in reversed(consultas_prioritarias):
+        if consulta_prioritaria and consulta_prioritaria not in consultas_google:
+            consultas_google.insert(0, consulta_prioritaria)
+
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
+        f"consultas_darkweb={len([q for q in consultas_prioritarias if q])}; "
         f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}; "
         f"consulta_secundaria={consulta_secundaria[:220]!r}; "
@@ -1888,9 +1904,13 @@ def _descobrir_e_extrair_fontes(
     # Consulta precisa e fallback são coletados em conjunto para ampliar a
     # cobertura de domínios sem substituir relevância nem os quality gates.
     for indice_consulta, consulta in enumerate(consultas_google):
+        if consulta in consultas_ingles:
+            parametros_idioma = "&hl=en-US&gl=US&ceid=US:en"
+        else:
+            parametros_idioma = "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
         url_google_news = (
             "https://news.google.com/rss/search?q=" + quote_plus(consulta)
-            + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+            + parametros_idioma
         )
         try:
             feed = _baixar_e_parsear_feed(url_google_news, feedparser)
@@ -1946,7 +1966,11 @@ def _descobrir_e_extrair_fontes(
 
     # Não encerrar a coleta nos primeiros cinco resultados: Google News pode
     # devolver várias republicações secundárias antes da documentação oficial.
-    limite_candidatos = min(max(max(1, int(max_fontes)) * 5, 20), 24)
+    limite_candidatos = (
+        min(max(max(1, int(max_fontes)) * 6, 24), 36)
+        if _tema_eh_darkweb(tema)
+        else min(max(max(1, int(max_fontes)) * 5, 20), 24)
+    )
     evidencias_brutas = []
     urls_tentadas = set()
     for candidato in candidatos:
@@ -1962,6 +1986,15 @@ def _descobrir_e_extrair_fontes(
         else:
             erro = extraido.get("erro_extracao", "desconhecida")
             erros.append(f"falha_extracao_fonte:{erro}")
+
+    total_extraidas_brutas = len(evidencias_brutas)
+    evidencias_brutas = _deduplicar_evidencias_republicadas(evidencias_brutas)
+    print(
+        "[Investigação] "
+        f"deduplicação de republicações: {total_extraidas_brutas} → {len(evidencias_brutas)} "
+        "evidências independentes candidatas.",
+        flush=True,
+    )
 
     fontes_extraidas = []
     for item in evidencias_brutas:
