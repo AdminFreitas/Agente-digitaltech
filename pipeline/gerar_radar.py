@@ -26,6 +26,7 @@ from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
 from services.daily_publication_limits import (
     LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
+    verificar_cota_diaria,
 )
 
 
@@ -100,6 +101,17 @@ def executar_radar(
             candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
         daily_reservation_id = None
+        if candidatos and db is not None:
+            try:
+                verificar_cota_diaria(db, "radar")
+            except LimiteDiarioAtingido as exc:
+                resultado["limite_diario_atingido"] = str(exc)
+                resultado.setdefault("avisos_limite", []).append({
+                    "categoria": "radar",
+                    "motivo": str(exc),
+                })
+                repo.commit()
+                return resultado
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
             evidencias = _extrair_evidencias(sinais)
             if not evidencias:
