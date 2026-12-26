@@ -42,29 +42,35 @@ def main() -> None:
     parser.add_argument(
         "--platforms",
         nargs="+",
-        choices=PLATAFORMAS_OBRIGATORIAS,
+        choices=PLATAFORMAS,
         default=None,
         help="Plataformas a publicar. Sem este argumento, usa todas as plataformas habilitadas.",
     )
     args = parser.parse_args()
-    resultado = distribuir_radar(
-        limite=args.limit,
-        platforms=tuple(args.platforms) if args.platforms else None,
-        radar_update_id=args.update_id,
-    )
+    try:
+        resultado = distribuir_radar(
+            limite=args.limit,
+            platforms=tuple(args.platforms) if args.platforms else None,
+            radar_update_id=args.update_id,
+        )
+    except Exception as erro:
+        print(
+            "::warning::Distribuição social do Radar indisponível; "
+            "a publicação editorial no site não será interrompida. "
+            f"Detalhe: {erro}",
+            flush=True,
+        )
+        return
     print(resultado)
 
     falhas = _coletar_falhas_distribuicao(resultado)
     if falhas:
-        detalhes = "\n".join(f"- {falha}" for falha in falhas)
-        raise SystemExit(
-            "Distribuição do Radar incompleta; o workflow será marcado como falha:\n"
-            + detalhes
-        )
+        for falha in falhas:
+            print(f"::warning::Falha parcial na distribuição social: {falha}", flush=True)
 
     total_publicadas = sum(
         1
-        for plataforma in PLATAFORMAS_OBRIGATORIAS
+        for plataforma in PLATAFORMAS
         for item in resultado.get(plataforma, [])
         if item.get("ok")
     )
