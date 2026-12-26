@@ -3,6 +3,9 @@ Publicação de um único artigo já publicado no LinkedIn.
 A cópia social e o link rastreável são montados a partir do artigo do Neon.
 """
 from urllib.parse import urlencode, quote
+import time
+
+import httpx
 
 from config.database import SessionLocal
 from repositories.social_publication_repository import SocialPublicationRepository
@@ -28,6 +31,30 @@ def _titulo_publicacao(artigo: dict) -> str:
 def _texto_social(artigo: dict) -> str:
     """Não duplica a introdução: o resumo editorial já é enviado separadamente."""
     return ""
+
+
+def _verificar_pagina_artigo(url: str, tentativas: int = 6) -> None:
+    """Aguarda a página pública após o commit no GitHub/Vercel."""
+    diagnosticos = []
+    for tentativa in range(max(1, int(tentativas))):
+        try:
+            resposta = httpx.get(
+                url,
+                timeout=10,
+                follow_redirects=True,
+                headers={"User-Agent": "DigitalTechBot/1.0"},
+            )
+            if resposta.status_code == 200:
+                return
+            diagnosticos.append(f"HTTP {resposta.status_code}")
+        except httpx.HTTPError as erro:
+            diagnosticos.append(type(erro).__name__)
+        if tentativa < tentativas - 1:
+            time.sleep(10)
+    raise RuntimeError(
+        "A página do artigo ainda não respondeu HTTP 200; distribuição social "
+        "bloqueada para evitar link quebrado. " + ", ".join(diagnosticos[-3:])
+    )
 
 
 def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
@@ -56,6 +83,7 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
                 "distribuição no LinkedIn bloqueada para evitar link quebrado."
             )
         url_base = f"https://digitaltech.digital/artigos/{artigo['slug']}"
+        _verificar_pagina_artigo(url_base)
         parametros = urlencode({
             "utm_source": "linkedin",
             "utm_medium": "organic_social",
