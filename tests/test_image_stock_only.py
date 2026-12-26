@@ -6,9 +6,28 @@ from radar import images
 from services import capa_original_service
 from services import image_generation
 from services import imagem_service
+from scripts.corrigir_imagem_artigo_166 import _url_publica_digitaltech
 
 
 class StockImageOnlyTests(unittest.TestCase):
+    def test_github_raw_image_url_maps_to_correct_vercel_public_path(self):
+        raw = (
+            "https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/"
+            "public/images/covers/proteger-agentes-ia-contra-prompt-injection.jpg"
+        )
+        self.assertEqual(
+            _url_publica_digitaltech(raw),
+            "https://digitaltech.digital/images/covers/proteger-agentes-ia-contra-prompt-injection.jpg",
+        )
+
+    def test_github_raw_url_rejects_a_different_article_slug(self):
+        raw = (
+            "https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/"
+            "public/images/covers/outro-artigo.jpg"
+        )
+        with self.assertRaisesRegex(RuntimeError, "não corresponde ao slug/formato"):
+            _url_publica_digitaltech(raw)
+
     def test_article_cover_fails_closed_when_no_bank_returns_image(self):
         with (
             patch.object(capa_original_service, "buscar_imagem_capa", return_value=None),
