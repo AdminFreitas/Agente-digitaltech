@@ -99,7 +99,7 @@ def _traduzir_consulta_imagem(texto: str) -> str:
     """Traduz termos técnicos frequentes para ampliar resultados em bancos globais."""
     normalizado = _normalizar_termo_busca(texto)
     for frase_pt, frase_en in sorted(_FRASES_IMAGEM_PT_EN.items(), key=lambda item: len(item[0]), reverse=True):
-        normalizado = re.sub(r"\\b" + re.escape(frase_pt) + r"\\b", frase_en.casefold(), normalizado)
+        normalizado = re.sub(r"\b" + re.escape(frase_pt) + r"\b", frase_en.casefold(), normalizado)
     tokens = re.findall(r"[a-z0-9]+(?:[./+-][a-z0-9]+)*", normalizado)
     return " ".join(_TRADUCOES_IMAGEM_PT_EN.get(token, token) for token in tokens)
 
