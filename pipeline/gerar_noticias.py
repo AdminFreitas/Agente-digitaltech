@@ -162,6 +162,7 @@ def gerar_e_processar_noticia(
 
     artigo = None
     item_escolhido = None
+    falhas_factuais = []
 
     for item in pauta[:max_tentativas]:
         rss_guid = getattr(item, "rss_guid", None)
@@ -250,23 +251,49 @@ def gerar_e_processar_noticia(
             print(f"[Pipeline] '{item.titulo}' já publicada (slug duplicado), tentando a próxima da pauta.")
             continue
 
+        # A validação factual acontece ainda dentro da seleção da pauta.
+        # Uma notícia reprovada não é persistida: o pipeline tenta o próximo item.
+        try:
+            candidato_artigo = revisor.revisar_artigo(candidato_artigo)
+        except Exception as erro:
+            detalhe = _sanitizar_detalhe_verificacao(erro)
+            falhas_factuais.append(detalhe)
+            print(
+                f"[Noticias] Pauta reprovada durante a revisão factual; "
+                f"tentando próxima pauta. detalhe={detalhe}",
+                flush=True,
+            )
+            continue
+
+        verificacao = candidato_artigo.get("verificacao_factual", {})
+        if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
+            motivo = (
+                verificacao.get("erro")
+                or verificacao.get("detalhe")
+                or "afirmações sem sustentação nas evidências"
+            )
+            detalhe = _sanitizar_detalhe_verificacao(motivo)
+            falhas_factuais.append(detalhe)
+            print(
+                f"[Noticias] Pauta reprovada na verificação factual; "
+                f"armazenamento bloqueado e próxima pauta será tentada. "
+                f"detalhe={detalhe}",
+                flush=True,
+            )
+            continue
+
         artigo = candidato_artigo
         item_escolhido = item
         break
 
     if artigo is None:
+        if falhas_factuais:
+            raise RuntimeError(
+                "Nenhuma das pautas tentadas passou na validação factual; "
+                "armazenamento bloqueado. Última reprovação: "
+                + falhas_factuais[-1]
+            )
         raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
-
-    # ↓ verificação inicial, revisão editorial e revalidação factual final — sem sessão de banco aberta
-    artigo = revisor.revisar_artigo(artigo)
-    verificacao = artigo.get("verificacao_factual", {})
-    if verificacao.get("estado") != "ok":
-        raise RuntimeError(
-            f"Verificação factual indisponível: {verificacao.get('erro', 'erro_desconhecido')}; "
-            f"detalhe={_sanitizar_detalhe_verificacao(verificacao.get('detalhe'))}"
-        )
-    if not verificacao.get("aprovada", False):
-        raise RuntimeError("Notícia reprovada na verificação factual; armazenamento bloqueado")
     qualidade = exigir_qualidade_editorial(
         "noticia",
         artigo.get("titulo", ""),
