@@ -115,11 +115,24 @@ def _artigo_ja_publicado_hoje() -> bool:
         db.close()
 
 
+def _falha_pesquisa_recuperavel(erro: Exception) -> bool:
+    """Permite nova pauta somente quando a falha ocorreu antes da geração editorial."""
+    mensagem = str(erro).casefold()
+    marcadores = (
+        "pesquisa_insuficiente",
+        "erro_extracao",
+        "erro_descoberta",
+        "falha_na_descoberta_de_fontes",
+        "fontes_tematicamente_insuficientes",
+    )
+    return any(marcador in mensagem for marcador in marcadores)
+
+
 def rodar_artigo(publicar: bool | None = None) -> bool:
     """
-    Gera um artigo evergreen. Retorna True em sucesso, False em falha
-    real — nunca lança exceção, quem chama decide o que fazer com o
-    resultado (ex.: exit code pro cron/GitHub Actions perceber falha).
+    Gera um artigo evergreen. Se a pesquisa da pauta falhar antes da geração,
+    tenta até duas pautas alternativas da mesma categoria. Falhas posteriores
+    não são repetidas para evitar duplicidade ou publicação incerta.
     """
     publicar_imediatamente = (
         PUBLICAR_IMEDIATAMENTE if publicar is None else publicar
@@ -141,49 +154,74 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
             temas_recentes=temas_recentes,
             tendencias=tendencias,
         )
-    except Exception as e:
-        _log(f"FALHA ao sugerir tema: {e}")
+    except Exception as erro:
+        _log(f"FALHA ao sugerir tema: {erro}")
         return False
 
-    _log(f"Tema sugerido ({categoria}): {tema}")
+    temas_tentados = []
+    for tentativa in range(3):
+        _log(f"Tema sugerido ({categoria}) — tentativa {tentativa + 1}/3: {tema}")
 
-    try:
-        resultado = gerar_e_processar_artigo(
-            tema,
-            categoria,
-            publicar_imediatamente=publicar_imediatamente,
-        )
-        _log(f"Artigo OK: {resultado}")
-        if publicar_imediatamente and resultado.get("status") != "publicado":
-            _log(
-                "FALHA: o pipeline terminou sem confirmar status='publicado'; "
-                f"status_recebido={resultado.get('status')!r}"
-            )
-            return False
-        return True
-
-    except LimiteDiarioAtingido as e:
         try:
-            ja_publicado = _artigo_ja_publicado_hoje()
-        except Exception as consulta_erro:
-            _log(f"FALHA ao confirmar a cota diária do artigo: {consulta_erro}")
-            return False
-        if ja_publicado:
-            _log(
-                "Cota diária já consumida por artigo publicado; "
-                "tentativa de recuperação encerrada sem duplicar conteúdo."
+            resultado = gerar_e_processar_artigo(
+                tema,
+                categoria,
+                publicar_imediatamente=publicar_imediatamente,
             )
+            _log(f"Artigo OK: {resultado}")
+            if publicar_imediatamente and resultado.get("status") != "publicado":
+                _log(
+                    "FALHA: o pipeline terminou sem confirmar status='publicado'; "
+                    f"status_recebido={resultado.get('status')!r}"
+                )
+                return False
             return True
-        _log(
-            "FALHA: cota diária reservada ou indeterminada sem publicação "
-            f"confirmada; requer recuperação: {e}"
-        )
-        return False
 
-    except Exception as e:
-        _log(f"FALHA ao gerar artigo: {e}")
-        return False
+        except LimiteDiarioAtingido as erro:
+            try:
+                ja_publicado = _artigo_ja_publicado_hoje()
+            except Exception as consulta_erro:
+                _log(f"FALHA ao confirmar a cota diária do artigo: {consulta_erro}")
+                return False
+            if ja_publicado:
+                _log(
+                    "Cota diária já consumida por artigo publicado; "
+                    "tentativa de recuperação encerrada sem duplicar conteúdo."
+                )
+                return True
+            _log(
+                "FALHA: cota diária reservada ou indeterminada sem publicação "
+                f"confirmada; requer recuperação: {erro}"
+            )
+            return False
 
+        except Exception as erro:
+            _log(f"FALHA ao gerar artigo: {erro}")
+            if not _falha_pesquisa_recuperavel(erro) or tentativa >= 2:
+                return False
+
+            temas_tentados.append(tema)
+            try:
+                tema_alternativo = pesquisador.sugerir_tema(
+                    categoria,
+                    temas_recentes=[*temas_recentes, *temas_tentados],
+                    tendencias=[],
+                )
+            except Exception as erro_tema:
+                _log(f"FALHA ao sugerir pauta alternativa: {erro_tema}")
+                return False
+
+            if not tema_alternativo or tema_alternativo in temas_tentados:
+                _log("FALHA: não há outra pauta distinta disponível para pesquisa.")
+                return False
+
+            tema = tema_alternativo
+            _log(
+                "Pesquisa insuficiente; nenhuma gravação/publicação foi iniciada. "
+                "Tentando outra pauta da mesma categoria."
+            )
+
+    return False
 
 def rodar_noticia(publicar: bool | None = None) -> bool:
     """
