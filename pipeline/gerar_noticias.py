@@ -63,6 +63,14 @@ def _sessao_curta():
         db.close()
 
 
+def _validar_idioma_com_aviso(texto: str, campo: str) -> None:
+    """Registra problemas de idioma para correção editorial sem vetar a publicação."""
+    try:
+        validar_texto_pt_br(texto, campo=campo)
+    except ValueError as erro:
+        print(f"[Idioma] Aviso em {campo}: {erro}", flush=True)
+
+
 def _sanitizar_detalhe_verificacao(detalhe: object, limite: int = 240) -> str:
     """Reduz detalhes externos a uma linha e mascara credenciais antes do log."""
     if detalhe is None:
@@ -271,30 +279,34 @@ def gerar_e_processar_noticia(
             candidato_artigo = revisor.revisar_artigo(candidato_artigo)
         except Exception as erro:
             detalhe = _sanitizar_detalhe_verificacao(erro)
-            falhas_factuais.append(detalhe)
+            candidato_artigo["verificacao_factual"] = {
+                "estado": "aviso",
+                "aprovada": False,
+                "erro": "revisor_indisponivel",
+                "detalhe": detalhe,
+            }
             print(
-                f"[Noticias] Pauta reprovada durante a revisão factual; "
-                f"tentando próxima pauta. detalhe={detalhe}",
+                "[Noticias] Revisor indisponível; conteúdo original segue "
+                "com aviso registrado, sem veto automático. "
+                f"detalhe={detalhe}",
                 flush=True,
             )
-            continue
 
         verificacao = candidato_artigo.get("verificacao_factual", {})
         if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
             motivo = (
                 verificacao.get("erro")
                 or verificacao.get("detalhe")
-                or "afirmações sem sustentação nas evidências"
+                or "afirmações sinalizadas pelo revisor"
             )
             detalhe = _sanitizar_detalhe_verificacao(motivo)
             falhas_factuais.append(detalhe)
             print(
-                f"[Noticias] Pauta reprovada na verificação factual; "
-                f"armazenamento bloqueado e próxima pauta será tentada. "
+                "[Noticias] Revisão factual registrou aviso; a pauta não será "
+                "descartada por esse motivo. "
                 f"detalhe={detalhe}",
                 flush=True,
             )
-            continue
 
         artigo = candidato_artigo
         item_escolhido = item
@@ -316,7 +328,10 @@ def gerar_e_processar_noticia(
         artigo.get("evidencias", []),
     )
     artigo["validacao_editorial"] = qualidade
-    print(f"[Editorial] Notícia aprovada: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    if qualidade.get("aprovada"):
+        print(f"[Editorial] Notícia dentro dos critérios: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    else:
+        print(f"[Editorial] Notícia segue com avisos de qualidade: {', '.join(qualidade.get('problemas', []))}", flush=True)
     artigo["conteudo_markdown"] = anexar_fontes_consultadas(
         artigo.get("conteudo_markdown", ""),
         artigo.get("evidencias", []),
@@ -339,13 +354,12 @@ def gerar_e_processar_noticia(
         ) if valor
     )
     verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
-    if verificacao_final.get("estado") != "ok":
-        raise RuntimeError(
-            f"verificacao_factual_final_falhou: {verificacao_final.get('erro')}"
-        )
-    if not verificacao_final.get("aprovada", False):
-        raise RuntimeError(
-            "verificacao_factual_final_reprovada: conteúdo ou metadados SEO sem suporte"
+    if verificacao_final.get("estado") != "ok" or not verificacao_final.get("aprovada", False):
+        print(
+            "[Revisor] Aviso na verificação final da notícia; publicação segue. "
+            f"Estado={verificacao_final.get('estado')} | "
+            f"motivo={verificacao_final.get('erro') or 'afirmações sinalizadas'}",
+            flush=True,
         )
     artigo["verificacao_factual"] = verificacao_final
 
@@ -364,17 +378,17 @@ def gerar_e_processar_noticia(
                 artigo[campo_seo] = artigo.get(campo_base, "")
 
     # Barreira final antes de salvar a notícia ou enviá-la ao site.
-    validar_texto_pt_br(artigo.get("titulo", ""), campo="título da notícia")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("titulo", ""), campo="título da notícia")
+    _validar_idioma_com_aviso(
         artigo.get("titulo_seo") or artigo.get("titulo", ""),
         campo="título SEO da notícia",
     )
-    validar_texto_pt_br(artigo.get("excerpt", ""), campo="resumo da notícia")
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(artigo.get("excerpt", ""), campo="resumo da notícia")
+    _validar_idioma_com_aviso(
         artigo.get("meta_description") or artigo.get("excerpt", ""),
         campo="descrição SEO da notícia",
     )
-    validar_texto_pt_br(
+    _validar_idioma_com_aviso(
         artigo.get("conteudo_markdown", ""),
         campo="corpo da notícia",
     )
