@@ -124,6 +124,12 @@ def _corresponde_ao_item(
     """Exige o nome do item e, quando indicado, contexto visual compatível."""
     if not tokens:
         return False, 0
+    # Se os metadados declaram explicitamente outra versão/modelo, não usar
+    # a imagem. Se não declaram versão alguma, a ausência do número não reprova.
+    identificadores = {token for token in tokens if token.isdigit()}
+    identificadores_encontrados = {token for token in encontrados if token.isdigit()}
+    if identificadores and identificadores_encontrados and not identificadores.intersection(identificadores_encontrados):
+        return False, 0
     contexto = _tokens(consulta_contexto)
     # Prompt injection é um conceito de segurança de agentes de IA; bancos de
     # imagens raramente usam essa expressão literal nos metadados. Aceita sinais
@@ -236,11 +242,6 @@ def _corresponde_ao_item(
     # Números de versão são um sinal de precisão, não uma exigência absoluta:
     # bancos de imagens raramente incluem "17", "5" etc. em título/alt.
     # Se o candidato declarar outra versão numérica, porém, ele é descartado.
-    identificadores = {token for token in tokens if token.isdigit()}
-    identificadores_encontrados = {token for token in encontrados if token.isdigit()}
-    if identificadores and identificadores_encontrados and not identificadores.intersection(identificadores_encontrados):
-        return False, 0
-
     alvo_semantico = _tokens_canonicos(tokens)
     encontrado_semantico = _tokens_canonicos(encontrados)
     if not alvo_semantico:
