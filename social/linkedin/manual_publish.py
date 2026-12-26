@@ -126,8 +126,13 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
     except Exception as erro:
         if publicacao_id is not None:
             if publicacao_externa_confirmada:
-                # Se esta gravação falhar, o estado anterior "enviando" já
-                # conta na cota global e impede uma republicação automática.
+                # Descarta eventual transação de persistência que falhou. Se a
+                # atualização seguinte também falhar, "enviando" permanece no
+                # banco e continua consumindo a cota global.
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
                 repo.marcar_requer_conferencia(
                     publicacao_id,
                     f"API externa confirmou; persistência local pendente: {erro}",
