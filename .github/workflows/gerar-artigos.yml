@@ -160,12 +160,16 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           SKIP_DOTENV: "1"
         run: |
-          python -m compileall -q agents editorial pipeline services repositories social
+          python -m compileall -q agents editorial pipeline services repositories social radar
           python - <<'PY'
           import social
           from pipeline.gerar_artigos import gerar_e_processar_artigo
+          from radar.images import buscar_imagem_item, buscar_imagens_radar
+          from services.image_generation import gerar_imagem_ia
 
           assert callable(gerar_e_processar_artigo)
+          assert callable(buscar_imagem_item) and callable(buscar_imagens_radar)
+          assert callable(gerar_imagem_ia)
           print("Importação do pacote social: OK")
           print("Importação do pipeline de artigos: OK")
           PY
