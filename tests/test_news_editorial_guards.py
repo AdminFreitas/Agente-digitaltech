@@ -15,7 +15,7 @@ class NewsEditorialGuardTests(unittest.TestCase):
             with self.assertRaises(SemNoticiaNova):
                 gerar_e_processar_noticia()
 
-        pesquisar.assert_called_once_with(max_itens=100)
+        pesquisar.assert_called_once_with(max_itens=None)
 
     def test_multiple_sources_do_not_upgrade_unverified_claim_to_reported_fact(self):
         principal = CandidatoNoticia(
