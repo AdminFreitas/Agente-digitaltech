@@ -422,18 +422,36 @@ def buscar_imagem_capa(
             print(f"[Imagem] Sem correspondência licenciada para '{consulta}': {erro}")
             continue
         licenca = imagem.get("imagem_licenca") or "licença aberta não identificada"
-        licenca_url = imagem.get("imagem_licenca_url") or ""
+        licenca_url = str(imagem.get("imagem_licenca_url") or "").strip()
         autor = str(imagem.get("imagem_autor") or "").strip()
         credito = str(imagem.get("imagem_credito_url") or "").strip()
         licenca_normalizada = str(licenca).casefold()
         sem_atribuicao_obrigatoria = any(
             marcador in licenca_normalizada for marcador in ("cc0", "pdm", "public domain", "domínio público")
         )
-        if not credito or (not autor and not sem_atribuicao_obrigatoria):
-            print(f"[Imagem] Resultado sem atribuição verificável para '{consulta}'; descartado.")
-            continue
-        if not licenca_url:
-            print(f"[Imagem] Resultado sem URL da licença para '{consulta}'; descartado.")
+        autor_indefinido = autor.casefold() in {
+            "", "autor não informado", "autor nao informado", "unknown", "unknown author", "n/a"
+        }
+        credito_generico = False
+        licenca_generica = False
+        try:
+            credito_generico = urlparse(credito).hostname in {"openverse.org", "www.openverse.org"}
+            licenca_generica = (
+                urlparse(licenca_url).hostname in {"creativecommons.org", "www.creativecommons.org"}
+                and urlparse(licenca_url).path.strip("/") == "licenses"
+            )
+        except ValueError:
+            pass
+        if (
+            not credito
+            or not licenca_url
+            or licenca_generica
+            or (not sem_atribuicao_obrigatoria and (autor_indefinido or credito_generico))
+        ):
+            print(
+                f"[Imagem] Resultado sem atribuição/licença específica verificável "
+                f"para '{consulta}'; descartado."
+            )
             continue
         return {
             "imagem_url": imagem["imagem_url"],
