@@ -21,7 +21,6 @@ on:
       - "services/**"
       - "repositories/**"
       - "social/**"
-      - "tests/**"
       - "requirements.txt"
       - ".github/workflows/gerar-artigos.yml"
   # Permite uma execução de produção quando o commit de recuperação é integrado.
@@ -29,7 +28,7 @@ on:
     # 09:41 BRT (12:41 UTC): tentativa principal de publicação diária.
     - cron: "41 12 * * *"
     # 12:41 BRT (15:41 UTC): segunda tentativa no mesmo dia se a primeira falhar.
-    # A cota transacional impede duplicação quando o artigo já foi publicado.
+    # A recuperação idempotente impede duplicação quando o artigo já foi publicado.
     - cron: "41 15 * * *"
   workflow_dispatch:
     inputs:
