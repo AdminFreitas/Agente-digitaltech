@@ -482,6 +482,11 @@ def buscar_imagem_capa(
                 f"para '{consulta}'; descartado."
             )
             continue
+        autor_publicado = (
+            "Sem atribuição exigida (CC0/PDM)"
+            if sem_atribuicao_obrigatoria and autor_indefinido
+            else autor or "Sem atribuição exigida (CC0/PDM)"
+        )
         fonte_detalhe = (
             f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
             f"licença {licenca} ({licenca_url})"
@@ -495,7 +500,7 @@ def buscar_imagem_capa(
             "imagem_fonte_detalhe": fonte_detalhe,
             "imagem_query": str(consulta)[:255],
             "imagem_alt": str(imagem.get("imagem_alt") or titulo)[:255],
-            "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
+            "imagem_autor": autor_publicado,
             "imagem_link": credito,
             "imagem_licenca": licenca,
             "imagem_licenca_url": licenca_url,
