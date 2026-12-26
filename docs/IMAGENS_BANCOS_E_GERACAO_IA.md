@@ -46,14 +46,15 @@ Nem todo registro de cada coleção permite reutilização comercial. O adaptado
 ## Geração gratuita por IA
 
 ### Cloudflare Workers AI — FLUX.1 schnell
-- Segredo: CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN.
+- Segredos: CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN.
+- Variável GitHub: CLOUDFLARE_FREE_PLAN_ENABLED=true, somente se a conta estiver no plano Workers Free.
 - Modelo: @cf/black-forest-labs/flux-1-schnell.
-- O plano gratuito do Workers AI oferece uma alocação diária de neurônios sem cobrança; ao esgotar a cota, o provedor pode recusar novas gerações.
+- O plano gratuito oferece 10.000 neurônios por dia; ao esgotar a cota, novas chamadas falham. Em contas Workers Paid, o uso acima da franquia pode ser cobrado. Por segurança, o agente não chama Cloudflare sem a variável explícita de confirmação do plano Free.
 
 ### AI Horde
 - Segredo opcional: AI_HORDE_API_KEY.
 - Sem chave, o sistema usa a chave anônima pública.
-- Serviço comunitário gratuito; tempo de fila depende da disponibilidade dos computadores voluntários.
+- Serviço comunitário gratuito, operado por voluntários; tempo de fila depende da disponibilidade dos computadores voluntários.
 
 A geração é feita somente depois da busca nos bancos. Se uma IA falhar, a outra é tentada. Se ambas estiverem indisponíveis, a composição local Pillow permanece como último recurso para evitar perder a publicação por uma indisponibilidade externa.
 
