@@ -522,5 +522,17 @@ class StockImageOnlyTests(unittest.TestCase):
         )
 
 
+    def test_image_search_translates_portuguese_technical_queries_for_global_providers(self):
+        consultas = imagem_service._montar_queries(
+            "Como analisar registros DNS passivos para investigar domínios suspeitos",
+            "Analisar registros DNS passivos e investigar domínios suspeitos",
+            "Cibersegurança",
+        )
+        self.assertTrue(consultas)
+        self.assertIn("passive dns records", consultas[0].casefold())
+        self.assertIn("cybersecurity technology", consultas[0].casefold())
+        self.assertTrue(any("analisar" in consulta.casefold() for consulta in consultas))
+
+
 if __name__ == "__main__":
     unittest.main()
