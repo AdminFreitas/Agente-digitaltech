@@ -365,20 +365,53 @@ def _bhl(q: str) -> dict | None:
 
 
 def _rijksmuseum(q: str) -> dict | None:
-    key = os.getenv("RIJKSMUSEUM_API_KEY", "").strip()
-    if not key:
-        return None
-    data = _get("https://www.rijksmuseum.nl/api/en/collection", {
-        "key": key, "q": q, "imgonly": "True", "ps": 12,
+    """Rijksmuseum Data Services: API pública sem chave, com verificação de direitos por obra."""
+    data = _get("https://data.rijksmuseum.nl/search/collection", {
+        "imageAvailable": "true", "title": q,
     })
-    for item in data.get("artObjects", []):
-        if item.get("isPublicDomain") is not True:
+    for ref in (data.get("orderedItems") or [])[:8]:
+        object_id = _texto(ref.get("id"))
+        if not object_id:
             continue
-        image = item.get("webImage") or {}
-        result = _resultado("Rijksmuseum", image.get("url"), item.get("title"),
-            item.get("principalOrFirstMaker"), item.get("links", {}).get("web"),
-            "CC0 / Public Domain", "https://www.rijksmuseum.nl/en/research/conducting-research/data",
-            q, item.get("longTitle"))
+        object_url = object_id.replace("id.rijksmuseum.nl", "data.rijksmuseum.nl")
+        item = _get(object_url, {"_profile": "la-framed"})
+        direitos = item.get("subject_to") or item.get("rights") or []
+        licencas = []
+        for direito in direitos:
+            if isinstance(direito, dict):
+                licencas.append(_texto(direito.get("id") or direito.get("label") or direito.get("type")))
+        licenca = " ".join(licencas)
+        if not _licenca_permitida(licenca):
+            continue
+        visual = next((x.get("id") for x in item.get("shows", []) if x.get("id")), None)
+        if not visual:
+            continue
+        visual_url = visual.replace("id.rijksmuseum.nl", "data.rijksmuseum.nl")
+        visual_data = _get(visual_url, {"_profile": "la-framed"})
+        digital = next(
+            (x.get("id") for x in visual_data.get("digitally_shown_by", []) if x.get("id")),
+            None,
+        )
+        if not digital:
+            continue
+        digital_url = digital.replace("id.rijksmuseum.nl", "data.rijksmuseum.nl")
+        digital_data = _get(digital_url, {"_profile": "la-framed"})
+        iiif = next(
+            (x.get("id") for x in digital_data.get("access_point", [])
+             if "iiif.micr.io" in _texto(x.get("id"))),
+            None,
+        )
+        if not iiif:
+            continue
+        identifier = iiif.split("iiif.micr.io/", 1)[-1].split("/", 1)[0]
+        url = f"https://iiif.micr.io/{identifier}/full/1200,/0/default.jpg"
+        titulo = next(
+            (_texto(x.get("content")) for x in item.get("identified_by", [])
+             if x.get("type") == "Name" and x.get("content")),
+            q,
+        )
+        result = _resultado("Rijksmuseum", url, titulo, "Rijksmuseum",
+            object_id, licenca, "https://data.rijksmuseum.nl/docs/", q, titulo)
         if result:
             return result
     return None
