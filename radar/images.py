@@ -54,7 +54,7 @@ _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 _OPENVERSE_COOLDOWN_UNTIL = 0.0
 _OPENVERSE_COOLDOWN_REASON = ""
-LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
+LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
     "celular", "smartphone", "produto", "foto", "imagem", "oficial",
