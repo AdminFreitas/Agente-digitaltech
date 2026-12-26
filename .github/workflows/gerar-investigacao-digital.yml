@@ -191,6 +191,14 @@ jobs:
           fonte_mdn_http = {"titulo_fonte": "MDN HTTP Headers Reference", "conteudo_fonte": "HTTP header fields define metadata sent between clients and servers."}
           assert _pontuar_relevancia_tematica(tema_fingerprint, fonte_rfc_dns)[0] >= 2, "Referência DNS deve corresponder a DNS e metadados de registros"
           assert _pontuar_relevancia_tematica(tema_fingerprint, fonte_mdn_http)[0] >= 2, "Referência HTTP deve corresponder a HTTP e cabeçalhos"
+          tema_iot = "Como um pesquisador de segurança pode identificar vulnerabilidades em dispositivos IoT de baixo custo usando apenas dados de rede abertos (OSINT)"
+          grupos_iot, _ = _grupos_busca_por_tema(tema_iot)
+          assert [grupo[0] for grupo in grupos_iot[:4]] == ["vulnerabilidades", "dispositivos", "iot", "osint"], "A busca IoT deve priorizar vulnerabilidades, dispositivos, IoT e OSINT"
+          fontes_primarias_iot = {item["url"] for item in _fontes_primarias_tematicas(tema_iot)}
+          assert "https://owasp.org/www-project-internet-of-things/" in fontes_primarias_iot, "Tema IoT deve incluir referência primária OWASP"
+          assert "https://www.nist.gov/programs-projects/nist-cybersecurity-iot-program" in fontes_primarias_iot, "Tema IoT deve incluir referência primária NIST"
+          fonte_iot = {"titulo_fonte": "OWASP Internet of Things vulnerabilities", "conteudo_fonte": "Internet of Things (IoT) devices can contain vulnerabilities that expose device networks."}
+          assert _pontuar_relevancia_tematica(tema_iot, fonte_iot)[0] >= 2, "Evidência IoT deve corresponder a IoT, dispositivos e vulnerabilidades"
           print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 
