@@ -55,7 +55,7 @@ on:
         default: "Cibersegurança"
 
 concurrency:
-  group: digitaltech-geracao-conteudo
+  group: digitaltech-geracao-artigos
   cancel-in-progress: false
 
 permissions:
