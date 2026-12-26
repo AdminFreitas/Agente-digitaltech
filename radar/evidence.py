@@ -272,11 +272,13 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
                 "grupo_proprietario": grupos.get(dominio, dominio),
                 "source_type": evidencia.get("source_type"),
                 "autores": {autor} if autor else set(),
+                "fontes_autoria": [{"url": url, "autor": autor}],
             }
         else:
             atual["papeis"].add(papel)
             if autor:
                 atual["autores"].add(autor)
+            atual.setdefault("fontes_autoria", []).append({"url": url, "autor": autor})
 
     primarias = [item for item in por_dominio.values() if "primaria" in item["papeis"]]
     independentes = [item for item in por_dominio.values() if "independente" in item["papeis"]]
@@ -289,13 +291,25 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
     # veículo tenha autoria coincidente.
     independentes_validas = []
     for item in independentes:
-        autores_elegiveis = item.get("autores", set()) - autores_primarios
+        fontes_autoria = item.get("fontes_autoria") or [
+            {"url": item["url"], "autor": autor} for autor in item.get("autores", set())
+        ] or [{"url": item["url"], "autor": ""}]
+        fontes_elegiveis = [
+            fonte for fonte in fontes_autoria
+            if not fonte.get("autor") or fonte["autor"] not in autores_primarios
+        ]
+        autores_elegiveis = {
+            fonte["autor"] for fonte in fontes_elegiveis if fonte.get("autor")
+        }
         if (
             item["grupo_proprietario"] in grupos_primarios
             or item["dominio"] in _DOMINIOS_NAO_INDEPENDENTES
-            or (item.get("autores") and not autores_elegiveis)
+            or not fontes_elegiveis
         ):
             continue
+        # O domínio continua contando como um único grupo, mas sua URL
+        # representativa deve ser um artigo cuja autoria seja elegível.
+        item["url"] = fontes_elegiveis[0]["url"]
         item["autores_independentes_validos"] = autores_elegiveis
         independentes_validas.append(item)
 
