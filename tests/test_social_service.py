@@ -78,6 +78,27 @@ class LinkedInPendingQueueTests(unittest.TestCase):
 
         self.assertTrue(db.closed)
 
+    def test_daily_global_limit_is_a_normal_queue_stop(self):
+        db = FakeSession(rows=[{"id": 163}, {"id": 164}])
+        with (
+            patch.object(social_service, "SessionLocal", return_value=db),
+            patch.object(
+                social_service,
+                "publicar_artigo_linkedin",
+                side_effect=RuntimeError("Limite diário global do LinkedIn atingido"),
+            ),
+            patch.dict(os.environ, {
+                "LINKEDIN_ACCESS_TOKEN": "token-test",
+                "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "SOCIAL_KILL_SWITCH": "false",
+            }),
+        ):
+            result = social_service.publicar_artigos_pendentes()
+
+        self.assertEqual(len(result), 1)
+        self.assertTrue(result[0]["ok"])
+        self.assertEqual(result[0]["status"], "limite_diario_atingido")
+
     def test_kill_switch_prevents_database_access(self):
         with (
             patch.object(social_service, "SessionLocal") as session,
