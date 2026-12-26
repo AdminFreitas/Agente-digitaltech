@@ -116,7 +116,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Executar testes de regressão do fluxo de Notícias
+      - name: Executar testes de regressão do fluxo de Notícias (seleção integral e evidências)
         run: python -m unittest discover -s tests -p "test_news_editorial_guards.py" -v
 
   gerar:
