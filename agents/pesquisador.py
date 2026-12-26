@@ -653,6 +653,18 @@ def _normalizar_texto_relevancia(valor: str) -> str:
     return re.sub(r"\s+", " ", texto).strip()
 
 
+def _contem_termo_exato(texto: str, termo: str) -> bool:
+    """Evita falsos positivos por substrings como 'tor' dentro de 'monitorar'."""
+    texto_normalizado = _normalizar_texto_relevancia(texto)
+    termo_normalizado = _normalizar_texto_relevancia(termo)
+    if not texto_normalizado or not termo_normalizado:
+        return False
+    return re.search(
+        rf"(?<![a-z0-9]){re.escape(termo_normalizado)}(?![a-z0-9])",
+        texto_normalizado,
+    ) is not None
+
+
 def _termos_especificos_relevancia(tema: str) -> list[str]:
     tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
     return [
@@ -898,8 +910,11 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
                 "source_role": "primary",
             })
 
-    termos_osint = ("osint", "superfície de ataque", "superficie de ataque", "attack surface")
-    if any(termo in texto for termo in termos_osint):
+    termos_osint = (
+        "superfície de ataque", "superficie de ataque",
+        "attack surface", "information gathering",
+    )
+    if any(_contem_termo_exato(texto, termo) for termo in termos_osint):
         adicionar(
             "https://owasp.github.io/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/04-Attack_Surface_Identification",
             "OWASP Web Security Testing Guide — Attack Surface Identification",
@@ -907,7 +922,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_zero_day = ("zero-day", "zero day", "zero_day", "zero-day vulnerability", "vulnerabilidade zero-day")
-    if any(termo in texto for termo in termos_zero_day):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_zero_day):
         adicionar(
             "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
             "CISA — Known Exploited Vulnerabilities Catalog",
@@ -920,7 +935,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_mobile = ("celular", "celulares", "smartphone", "smartphones", "dispositivo móvel", "dispositivos móveis", "mobile device")
-    if any(termo in texto for termo in termos_mobile):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_mobile):
         adicionar(
             "https://source.android.com/docs/security/bulletin",
             "Android — Security Bulletins",
@@ -936,7 +951,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         "certificado", "certificados", "certificate", "certificates",
         "certificate transparency", "tls", "ssl", "x.509",
     )
-    if any(termo in texto for termo in termos_certificados):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_certificados):
         adicionar(
             "https://letsencrypt.org/docs/ct-logs/",
             "Let's Encrypt — Certificate Transparency Logs",
@@ -964,7 +979,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_iot = ("iot", "internet of things", "dispositivo iot", "dispositivos iot")
-    if any(termo in texto for termo in termos_iot):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_iot):
         adicionar(
             "https://owasp.org/www-project-internet-of-things/",
             "OWASP — Internet of Things Project",
@@ -977,7 +992,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_anonimato = ("anonimato", "anonymity", "rede de anonimato", "tor")
-    if any(termo in texto for termo in termos_anonimato):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_anonimato):
         adicionar(
             "https://support.torproject.org/",
             "Tor Project — Support Documentation",
@@ -990,7 +1005,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_dns = ("dns", "metadados dns", "registros dns")
-    if any(termo in texto for termo in termos_dns):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_dns):
         adicionar(
             "https://www.rfc-editor.org/rfc/rfc1035",
             "RFC 1035 — Domain Names and DNS Resource Records",
@@ -1028,7 +1043,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_http = ("http", "cabeçalho", "cabecalho", "headers")
-    if any(termo in texto for termo in termos_http):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_http):
         adicionar(
             "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers",
             "MDN — HTTP Headers Reference",
