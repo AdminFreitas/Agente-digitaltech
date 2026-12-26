@@ -41,6 +41,20 @@ class StockImageOnlyTests(unittest.TestCase):
                 )
             )
 
+    def test_vercel_url_helper_supports_a_news_slug(self):
+        raw = (
+            "https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/"
+            "public/images/covers/noticia-starlink.jpg"
+        )
+        self.assertEqual(
+            _url_publica_digitaltech(raw, slug="noticia-starlink"),
+            "https://digitaltech.digital/images/covers/noticia-starlink.jpg",
+        )
+
+    def test_news_backfill_uses_only_the_seven_audited_ids(self):
+        from scripts.corrigir_imagens_noticias_sem_capa import NEWS_IDS
+        self.assertEqual(NEWS_IDS, (382, 209, 89, 38, 31, 2, 1))
+
     def test_github_raw_url_rejects_a_different_article_slug(self):
         raw = (
             "https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/"
