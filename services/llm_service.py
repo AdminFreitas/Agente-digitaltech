@@ -42,7 +42,7 @@ OLLAMA_TIMEOUT_SECONDS = max(30, min(int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "24
 GROQ_MODEL         = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 GROK_MODEL         = os.getenv("GROK_MODEL", "grok-4.1-fast")
 GEMINI_MODEL       = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
-GEMINI_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "1600")), 2048))
+GEMINI_MAX_OUTPUT_TOKENS = max(256, min(int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "3000")), 3500))
 HUGGINGFACE_MODEL  = os.getenv("HUGGINGFACE_MODEL", "Qwen/Qwen3-8B")
 OPENAI_MODEL       = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 ANTHROPIC_MODEL    = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001")
@@ -62,7 +62,7 @@ OPENROUTER_FALLBACK_MODELS = [
     if model.strip()
 ]
 # O limite é configurável, com teto defensivo para controlar a saída.
-OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "1800")), 2000))
+OPENROUTER_MAX_TOKENS = max(256, min(int(os.getenv("OPENROUTER_MAX_TOKENS", "3000")), 3500))
 
 # ── Ordem de fallback ──────────────────────────────────────────────────────
 FALLBACK_ORDER = os.getenv(
@@ -283,7 +283,7 @@ def _tentar_groq(prompt: str) -> str:
                 "temperature": 0.7,
                 # 2.048 tokens bastam para os formatos de conteúdo do agente
                 # e reduzem o pico de reserva contra o limite TPM da conta.
-                "max_completion_tokens": 2048,
+                "max_completion_tokens": max(512, min(int(os.getenv("GROQ_MAX_COMPLETION_TOKENS", "3000")), 3500)),
             },
             timeout=120,
         )
