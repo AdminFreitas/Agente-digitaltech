@@ -3,14 +3,14 @@ imagem_service.py — Busca de capas editoriais com licença verificável.
 
 O serviço central consulta Openverse (incluindo 20 acervos/provedores adicionais),
 Wikimedia Commons, Pexels e Pixabay. A seleção exige correspondência temática,
-URL pública acessível, formato raster e licença permitida. A geração por IA
-é orquestrada por services.capa_original_service quando os bancos não encontram
-uma imagem adequada; a imagem manual enviada pelo proprietário é preservada.
+URL pública acessível, formato raster, licença e atribuição verificáveis.
+Sem imagem aprovada, a publicação é bloqueada; não há fallback artificial.
 """
 
 import os
 import re
 import random
+from urllib.parse import urlparse
 
 import httpx
 
