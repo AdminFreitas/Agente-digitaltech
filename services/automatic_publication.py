@@ -211,7 +211,9 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                 db.execute(
                     text("""
                         UPDATE automatic_publication_runs
-                        SET status = 'pending', lease_until = NULL,
+                        SET status = 'pending',
+                            attempts = GREATEST(attempts - 1, 0),
+                            lease_until = NULL,
                             last_error = :erro, updated_at = NOW()
                         WHERE id = :id AND status = 'processing'
                     """),
