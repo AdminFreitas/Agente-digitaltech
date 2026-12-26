@@ -24,6 +24,9 @@ from radar.repository import RadarRepository
 from radar.evidence import MIN_EXTRACTED_CHARS, avaliar_fontes_independentes, compactar_evidencias_para_prompt, selecionar_sinais_para_pesquisa
 from radar.sources import RadarCollector
 from editorial.quality_gate import exigir_qualidade_editorial
+from services.daily_publication_limits import (
+    LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
+)
 
 
 def executar_radar(
@@ -96,6 +99,7 @@ def executar_radar(
                 continue
             candidatos.append((avaliacao.score, topic, sinais_novos, avaliacao))
         candidatos.sort(key=lambda item: item[0], reverse=True)
+        daily_reservation_id = None
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
             evidencias = _extrair_evidencias(sinais)
             if not evidencias:
@@ -302,8 +306,27 @@ def executar_radar(
                         "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
                     }
 
+            if artigo.get("status") == "aprovado" and imagem_pronta and db is not None:
+                try:
+                    if daily_reservation_id is None:
+                        daily_reservation_id = reservar_cota_diaria(
+                            db, "radar", topic
+                        )
+                except LimiteDiarioAtingido as exc:
+                    resultado["limite_diario_atingido"] = str(exc)
+                    resultado.setdefault("avisos_limite", []).append({
+                        "categoria": "radar",
+                        "motivo": str(exc),
+                    })
+                    break
+
             update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
             resultado["ids"].append(update_id)
+            if daily_reservation_id is not None:
+                atualizar_reserva_cota(db, daily_reservation_id, "published")
+                # O teto do Radar é global: no máximo uma atualização por dia,
+                # mesmo quando a coleta contém vários tópicos aprovados.
+                break
         repo.commit()
         return resultado
     except Exception:
