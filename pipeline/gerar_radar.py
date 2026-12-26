@@ -102,21 +102,22 @@ def _montar_contexto_pesquisa_sinais(sinais: list[RadarSignal]) -> str:
             partes.append(texto[:280])
 
     for sinal in sinais or []:
-        # summary contém a descrição pública do projeto; title é deliberadamente
-        # excluído porque sinais GitHub usam owner/repo como título.
-        adicionar(getattr(sinal, "summary", ""))
+        # Prioriza metadados técnicos estruturados; a descrição fica como
+        # contexto complementar. title é excluído porque sinais GitHub usam
+        # owner/repo como título.
         raw = getattr(sinal, "raw", {}) or {}
         metrics = getattr(sinal, "metrics", {}) or {}
         metadata = raw.get("metadata", {}) if isinstance(raw, dict) else {}
         metadata = metadata if isinstance(metadata, dict) else {}
-        for origem in (raw, metadata, metrics):
+        for origem in (metadata, metrics, raw):
             if not isinstance(origem, dict):
                 continue
             for campo in (
-                "description", "language", "topics", "technologies",
+                "language", "topics", "technologies", "description",
                 "readme_excerpt", "content_excerpt",
             ):
                 adicionar(origem.get(campo))
+        adicionar(getattr(sinal, "summary", ""))
 
     return " | ".join(partes)[:1600]
 
@@ -798,27 +799,3 @@ Evidências: {evidencias_prompt}
         "periodo_analisado": {
             "inicio": min(e.period_start for e in sinais).isoformat(),
             "fim": max(e.period_end for e in sinais).isoformat(),
-        },
-        "indicadores": avaliacao.dimensions,
-        "limitacoes": avaliacao.limitations,
-    }
-
-
-def _montar_modelo_update(artigo, topic, avaliacao, agora) -> RadarUpdate:
-    return RadarUpdate(
-        topic=topic,
-        title=artigo.get("titulo", ""),
-        resumo=artigo.get("resumo", ""),
-        descricao=artigo.get("conteudo_markdown", artigo.get("descricao", "")),
-        categoria=artigo.get("categoria", "Radar Tech"),
-        classificacao=artigo.get("classificacao", avaliacao.classification),
-        justificativa_editorial=artigo.get("justificativa_editorial", avaliacao.rationale),
-        evidencias=artigo.get("evidencias", []),
-        fontes=artigo.get("fontes", []),
-        data_atualizacao=agora,
-        periodo_analisado=artigo.get("periodo_analisado", {}),
-        indicadores=artigo.get("indicadores", avaliacao.dimensions),
-        limitacoes=artigo.get("limitacoes", avaliacao.limitations),
-        verificacao_factual=artigo.get("verificacao_factual", {}),
-        status=artigo.get("status", "rascunho"),
-    )
