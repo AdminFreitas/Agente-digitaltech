@@ -270,8 +270,7 @@ def _montar_prompt_correcao_factual(artigo: dict, verificacao: dict, tentativa: 
         if isinstance(item, dict) and not item.get("suportada", False)
     ]
     lista = "\n".join(
-        f"- Afirmação reprovada: {item.get('texto', '')}\\n"
-        f"  Motivo: {item.get('motivo', '')}"
+        f"- Afirmação reprovada: {item.get('texto', '')} | Motivo: {item.get('motivo', '')}"
         for item in nao_suportadas
     ) or "- A verificação factual não aprovou o texto; revise as afirmações verificáveis."
 
