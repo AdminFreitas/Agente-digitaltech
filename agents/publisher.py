@@ -374,4 +374,4 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None, preservar_co
     linhas.append("---")
 
     corpo = artigo["conteudo_markdown"] if preservar_conteudo_manual else artigo["conteudo_markdown"].strip()
-    return "\\n".join(linhas) + "\\n\\n" + corpo + ("" if corpo.endswith("\\n") else "\\n")
+    return "\n".join(linhas) + "\n\n" + corpo + ("" if corpo.endswith("\n") else "\n")
