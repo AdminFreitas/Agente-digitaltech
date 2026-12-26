@@ -32,7 +32,8 @@ class FakeSession:
         self.statements.append((sql, params or {}))
         if "SELECT COALESCE" in sql:
             return FakeResult(scalar=self.active)
-        return FakeResult(rows=self.rows)
+        limite = int((params or {}).get("limite", len(self.rows)))
+        return FakeResult(rows=self.rows[:limite])
 
     def close(self):
         self.closed = True
