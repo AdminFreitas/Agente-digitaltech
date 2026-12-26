@@ -233,6 +233,14 @@ class StockImageOnlyTests(unittest.TestCase):
         )
         self.assertTrue(ok)
 
+    def test_twitterwebviewer_accepts_relevant_mobile_app_interface(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Twitterwebviewer.com"),
+            images._tokens("smartphone app interface"),
+            "website on phone screen",
+        )
+        self.assertTrue(ok)
+
     def test_gpt5_accepts_relevant_ai_brain_visual(self):
         ok, _ = images._corresponde_ao_item(
             images._tokens("OpenAI GPT-5 capacidades multimodais"),
