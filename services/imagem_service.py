@@ -380,13 +380,16 @@ def _padronizar(resultado: dict) -> dict:
 
 
 def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None) -> list[str]:
-    """Monta somente consultas específicas; categoria e 'technology' não são fallbacks."""
+    """Prioriza a combinação do assunto com os termos concretos do resumo."""
     candidatos = []
     kw_titulo = _extrair_palavras_chave(titulo)
+    kw_tema = _extrair_palavras_chave(tema or "")
+    if kw_titulo and kw_tema:
+        candidatos.append(f"{kw_titulo} {kw_tema}"[:240])
+    if kw_tema:
+        candidatos.append(kw_tema)
     if kw_titulo:
         candidatos.append(kw_titulo)
-    if tema and tema.strip():
-        candidatos.append(tema.strip())
     vistos, queries = set(), []
     for consulta in candidatos:
         chave = consulta.casefold()
@@ -457,7 +460,9 @@ def buscar_imagem_capa(
             marcador in licenca_normalizada for marcador in ("cc0", "pdm", "public domain", "domínio público")
         )
         autor_indefinido = autor.casefold() in {
-            "", "autor não informado", "autor nao informado", "unknown", "unknown author", "n/a"
+            "", "autor não informado", "autor nao informado", "unknown",
+            "unknown author", "unknown creator", "not stated", "not provided",
+            "not available", "not specified", "anonymous", "no author", "n/a",
         }
         credito_generico = False
         licenca_generica = False
@@ -480,6 +485,11 @@ def buscar_imagem_capa(
                 f"para '{consulta}'; descartado."
             )
             continue
+        autor_publicado = (
+            "Sem atribuição exigida (CC0/PDM)"
+            if sem_atribuicao_obrigatoria and autor_indefinido
+            else autor or "Sem atribuição exigida (CC0/PDM)"
+        )
         fonte_detalhe = (
             f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
             f"licença {licenca} ({licenca_url})"
@@ -493,7 +503,7 @@ def buscar_imagem_capa(
             "imagem_fonte_detalhe": fonte_detalhe,
             "imagem_query": str(consulta)[:255],
             "imagem_alt": str(imagem.get("imagem_alt") or titulo)[:255],
-            "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
+            "imagem_autor": autor_publicado,
             "imagem_link": credito,
             "imagem_licenca": licenca,
             "imagem_licenca_url": licenca_url,

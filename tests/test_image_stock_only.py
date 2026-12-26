@@ -131,6 +131,28 @@ class StockImageOnlyTests(unittest.TestCase):
             )
         self.assertEqual(imagem["imagem_fonte"], "Openverse — acervo stocksnap (provedor flickr)")
 
+    def test_openverse_general_search_runs_only_on_first_image_query(self):
+        with (
+            patch("radar.images._fontes_openverse_adicionais", return_value="source-a,source-b"),
+            patch(
+                "radar.images._consultar_openverse",
+                side_effect=[{"results": []}] * 4,
+            ) as consultar,
+            patch("radar.images._buscar_imagem_commons", return_value=None),
+            patch("radar.images._buscar_imagem_pexels", return_value=None),
+        ):
+            with self.assertRaises(images.RadarImageError):
+                images.buscar_imagem_item(
+                    "prompt injection",
+                    "prompt injection AI agent cybersecurity",
+                    validar_url=False,
+                )
+        self.assertLessEqual(consultar.call_count, 4)
+        self.assertTrue(consultar.call_args_list[0].kwargs["incluir_geral"])
+        self.assertTrue(
+            all(not chamada.kwargs["incluir_geral"] for chamada in consultar.call_args_list[1:])
+        )
+
     def test_starlink_topic_matches_satellite_internet_visual(self):
         ok, _ = images._corresponde_ao_item(
             images._tokens("SpaceX Starlink Ukraine drones"),
@@ -146,6 +168,30 @@ class StockImageOnlyTests(unittest.TestCase):
             "Rivian electric delivery truck",
         )
         self.assertTrue(ok)
+
+    def test_rivian_bicycle_article_rejects_pickup_truck_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Rivian"),
+            images._tokens("green electric pickup truck"),
+            "Rivian bicicletas elétricas para entregas Amazon",
+        )
+        self.assertFalse(ok)
+
+    def test_rivian_bicycle_article_accepts_electric_cargo_bicycle_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Rivian"),
+            images._tokens("electric cargo bicycle delivery"),
+            "Rivian bicicletas elétricas para entregas Amazon",
+        )
+        self.assertTrue(ok)
+
+    def test_image_search_prioritizes_summary_keywords(self):
+        consultas = imagem_service._montar_queries(
+            "Rivian anuncia novos produtos logísticos",
+            "Descubra os próximos projetos de Rivian em bicicletas elétricas e entregas com a Amazon.",
+        )
+        self.assertIn("bicicletas", consultas[0].casefold())
+        self.assertIn("rivian", consultas[0].casefold())
 
     def test_twitterwebviewer_topic_matches_social_platform_visual(self):
         ok, _ = images._corresponde_ao_item(
@@ -176,6 +222,22 @@ class StockImageOnlyTests(unittest.TestCase):
             images._tokens("IA design de cartazes"),
             images._tokens("AI event poster design"),
             "AI event poster design",
+        )
+        self.assertTrue(ok)
+
+    def test_twitterwebviewer_accepts_relevant_social_media_app_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Twitterwebviewer.com"),
+            images._tokens("social media app on smartphone"),
+            "social media app on smartphone",
+        )
+        self.assertTrue(ok)
+
+    def test_gpt5_accepts_relevant_ai_brain_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("OpenAI GPT-5 capacidades multimodais"),
+            images._tokens("AI brain neural network"),
+            "AI brain neural network",
         )
         self.assertTrue(ok)
 
@@ -222,6 +284,27 @@ class StockImageOnlyTests(unittest.TestCase):
         termos = {call.args[0] for call in consulta.call_args_list}
         self.assertIn("AI agent cybersecurity", termos)
         self.assertIn("artificial intelligence security protection", termos)
+
+    def test_cc0_image_with_unknown_author_is_labeled_as_no_attribution_required(self):
+        candidato = {
+            "imagem_url": "https://images.example/public-domain.jpg",
+            "imagem_alt": "Public domain technology image",
+            "imagem_fonte": "Wikimedia Commons",
+            "imagem_autor": "not stated",
+            "imagem_credito_url": "https://commons.wikimedia.org/wiki/File:Public_domain_example.jpg",
+            "imagem_licenca": "cc0",
+            "imagem_licenca_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Public domain technology",
+                tema="Public domain technology",
+                categoria="Tecnologia",
+            )
+        self.assertEqual(resultado["imagem_autor"], "Sem atribuição exigida (CC0/PDM)")
 
     def test_pexels_source_label_fits_article_varchar_50_and_keeps_full_audit_detail(self):
         candidato = {
@@ -273,11 +356,11 @@ class StockImageOnlyTests(unittest.TestCase):
         candidato = {
             "imagem_url": "https://images.example/photo.jpg",
             "imagem_alt": "Prompt injection security",
-            "imagem_fonte": "Openverse",
-            "imagem_autor": "Autor não informado",
-            "imagem_credito_url": "https://openverse.org/",
+            "imagem_fonte": "Wikimedia Commons",
+            "imagem_autor": "not stated",
+            "imagem_credito_url": "https://commons.wikimedia.org/wiki/File:Cybersecurity_example.jpg",
             "imagem_licenca": "by",
-            "imagem_licenca_url": "https://creativecommons.org/licenses/",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
         }
         with (
             patch("radar.images.buscar_imagem_item", return_value=candidato),

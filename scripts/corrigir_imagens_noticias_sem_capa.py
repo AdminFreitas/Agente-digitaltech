@@ -24,6 +24,7 @@ def main() -> int:
 
     from services.capa_original_service import criar_capa_artigo
     from services.github_service import url_imagem_capa_github
+    from services.image_audit import registrar_evento_imagem
     from scripts.corrigir_imagem_artigo_166 import (
         SITE_ORIGIN,
         _baixar_imagem_publica,
@@ -43,7 +44,8 @@ def main() -> int:
             noticias = connection.execute(
                 text(f"""
                     SELECT n.id, n.titulo, n.slug, n.resumo, n.status,
-                           n.imagem_url, c.nome AS categoria
+                           n.imagem_url, n.imagem_autor, n.imagem_fonte, n.imagem_alt,
+                           c.nome AS categoria
                     FROM public.noticias AS n
                     JOIN public.categorias AS c ON c.id = n.categoria_id
                     WHERE n.id IN ({ids_sql})
@@ -56,10 +58,33 @@ def main() -> int:
         if ausentes:
             raise RuntimeError("Notícias não encontradas: " + ", ".join(map(str, ausentes)))
 
-        pendentes = [
-            row for row in noticias
-            if row["status"] == "publicado" and not str(row["imagem_url"] or "").strip()
-        ]
+        autores_sem_atribuicao = {
+            "", "autor não informado", "autor nao informado", "unknown",
+            "unknown author", "unknown creator", "not stated", "not provided",
+            "not available", "not specified", "anonymous", "no author", "n/a",
+        }
+        pendentes = []
+        for row in noticias:
+            if row["status"] != "publicado":
+                continue
+            imagem_atual = str(row["imagem_url"] or "").strip()
+            autor_atual = str(row["imagem_autor"] or "").strip().casefold()
+            fonte_atual = str(row["imagem_fonte"] or "").casefold()
+            precisa_substituir_cc_by_sem_autor = (
+                bool(imagem_atual)
+                and "wikimedia commons" in fonte_atual
+                and "cc by" in fonte_atual
+                and autor_atual in autores_sem_atribuicao
+            )
+            resumo_atual = str(row["resumo"] or "").casefold()
+            alt_atual = str(row["imagem_alt"] or "").casefold()
+            precisa_substituir_rivian = (
+                "rivian" in str(row["slug"]).casefold()
+                and "bicicleta" in resumo_atual
+                and any(termo in alt_atual for termo in ("truck", "pickup", "caminhonete"))
+            )
+            if not imagem_atual or precisa_substituir_cc_by_sem_autor or precisa_substituir_rivian:
+                pendentes.append(row)
         if not pendentes:
             print("[Notícias] Os sete registros já possuem imagem ou não estão publicados.")
             return 0
@@ -114,6 +139,9 @@ def main() -> int:
                     "imagem_autor": str(imagem["imagem_autor"]).strip(),
                     "imagem_link": str(imagem["imagem_link"]).strip(),
                     "imagem_fonte": fonte,
+                    "imagem_fonte_detalhe": str(imagem.get("imagem_fonte_detalhe") or fonte),
+                    "imagem_licenca": str(imagem.get("imagem_licenca") or ""),
+                    "imagem_licenca_url": str(imagem.get("imagem_licenca_url") or ""),
                     "imagem_query": str(imagem["imagem_query"]).strip()[:255],
                     "imagem_alt": str(imagem["imagem_alt"]).strip()[:255],
                 })
@@ -172,7 +200,28 @@ def main() -> int:
                         WHERE id = :id
                           AND slug = :slug
                           AND status = 'publicado'
-                          AND imagem_url IS NULL
+                          AND (
+                            imagem_url IS NULL
+                            OR (
+                              imagem_fonte ILIKE 'Wikimedia Commons%CC BY%'
+                              AND lower(coalesce(imagem_autor, '')) IN (
+                                'autor não informado', 'autor nao informado', 'unknown',
+                                'unknown author', 'unknown creator', 'not stated',
+                                'not provided', 'not available', 'not specified',
+                                'anonymous', 'no author', 'n/a'
+                              )
+                            )
+                            OR (
+                              slug LIKE 'rivian-%'
+                              AND imagem_alt ILIKE '%truck%'
+                              AND imagem_alt ILIKE '%pickup%'
+                            )
+                            OR (
+                              slug LIKE 'rivian-%'
+                              AND imagem_alt ILIKE '%truck%'
+                              AND imagem_alt ILIKE '%pickup%'
+                            )
+                          )
                     """),
                     {
                         "id": item["id"],
@@ -191,6 +240,25 @@ def main() -> int:
                     raise RuntimeError(
                         f"Notícia {item['id']} mudou durante a operação; transação cancelada."
                     )
+
+        for item in preparados:
+            if item["id"] in atualizadas:
+                registrar_evento_imagem(
+                    "capa_vinculada_noticia",
+                    item["slug"],
+                    "sucesso",
+                    {
+                        "noticia_id": item["id"],
+                        "imagem_url": item["url"],
+                        "fonte": item["imagem_fonte_detalhe"],
+                        "fonte_coluna": item["imagem_fonte"],
+                        "autor": item["imagem_autor"],
+                        "credito_url": item["imagem_link"],
+                        "licenca": item["imagem_licenca"],
+                        "licenca_url": item["imagem_licenca_url"],
+                        "validacao": "HTTP 200; raster válido; hash igual ao GitHub Raw",
+                    },
+                )
 
         print(
             f"[Notícias] Imagens vinculadas: {len(atualizadas)} "

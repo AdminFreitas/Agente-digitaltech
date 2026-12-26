@@ -120,14 +120,35 @@ def _corresponde_ao_item(
             return True, len(sinais_satellite.intersection(encontrados))
     if "rivian" in tokens:
         sinais_mobilidade = {"rivian", "electric", "vehicle", "truck", "bike", "bicycle", "delivery", "amazon"}
+        busca_bicicleta = bool({"bike", "bicycle", "bicicleta", "bicicletas", "ebike", "e-bike"}.intersection(contexto))
+        sinais_bicicleta = {"bike", "bicycle", "bicycles", "ebike", "electric", "cargo", "delivery"}
+        if busca_bicicleta:
+            if (
+                "bicycle" in encontrados
+                or "bicycles" in encontrados
+                or "ebike" in encontrados
+                or "bike" in encontrados
+                or {"electric", "cargo", "bike"}.issubset(encontrados)
+            ):
+                return True, len(sinais_bicicleta.intersection(encontrados))
+            return False, 0
         if (
             "rivian" in encontrados
             or ("electric" in encontrados and sinais_mobilidade.intersection(encontrados & {"vehicle", "truck", "bike", "bicycle", "delivery"}))
         ):
             return True, len(sinais_mobilidade.intersection(encontrados))
     if any(token.startswith("twitterwebviewer") for token in tokens) or {"twitter", "viewer"}.issubset(tokens):
-        sinais_social = {"twitter", "social", "media", "logo", "platform", "network", "bird"}
-        if "twitter" in encontrados and sinais_social.intersection(encontrados - {"twitter"}):
+        sinais_social = {
+            "twitter", "social", "media", "logo", "platform", "network",
+            "bird", "phone", "smartphone", "app", "browser", "screen", "website",
+        }
+        if (
+            ("twitter" in encontrados and sinais_social.intersection(encontrados - {"twitter"}))
+            or (
+                {"social", "media"}.issubset(encontrados)
+                and sinais_social.intersection(encontrados & {"phone", "smartphone", "app", "platform", "browser", "screen", "website"})
+            )
+        ):
             return True, len(sinais_social.intersection(encontrados))
     if ({"gerador", "senhas"}.issubset(tokens) or {"password", "generator"}.issubset(tokens)):
         sinais_senha = {"password", "senha", "security", "privacy", "lock", "browser", "computer", "keyboard", "encryption"}
@@ -152,11 +173,19 @@ def _corresponde_ao_item(
         ):
             return True, len(sinais_poster.intersection(encontrados))
     if "openai" in tokens or any(token.startswith("gpt") for token in tokens):
-        sinais_modelo = {"openai", "gpt", "artificial", "intelligence", "ai", "chatbot", "computer", "robot", "multimodal"}
+        sinais_modelo = {
+            "openai", "gpt", "artificial", "intelligence", "ai", "chatbot",
+            "computer", "robot", "multimodal", "brain", "network", "model", "technology",
+        }
+        sinais_visuais_ia = {"chatbot", "computer", "robot", "multimodal", "brain", "network", "model", "technology"}
         if (
             "openai" in encontrados
             or any(token.startswith("gpt") for token in encontrados)
-            or ({"artificial", "intelligence"}.issubset(encontrados) and sinais_modelo.intersection(encontrados & {"chatbot", "computer", "robot", "multimodal"}))
+            or (
+                {"artificial", "intelligence"}.issubset(encontrados)
+                and sinais_visuais_ia.intersection(encontrados)
+            )
+            or ("ai" in encontrados and sinais_visuais_ia.intersection(encontrados))
         ):
             return True, len(sinais_modelo.intersection(encontrados))
     # Nome de ferramenta pouco conhecido pode não aparecer no catálogo de imagens.
@@ -494,7 +523,7 @@ def _fontes_openverse_adicionais(http_get=requests.get) -> str:
         return ""
 
 
-def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, Any]:
+def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: bool = True) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
@@ -515,9 +544,10 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, An
             payload = response.json()
             if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
                 raise ValueError("resposta_openverse_formato_invalido")
-            if fontes:
-                # A busca filtrada amplia as 20 fontes novas, mas a consulta
-                # geral também é mantida para não excluir provedores anteriores.
+            if fontes and incluir_geral:
+                # Executa a busca geral apenas na primeira consulta do item;
+                # as consultas seguintes continuam cobrindo os 20 acervos sem
+                # duplicar chamadas e consumir a cota anônima do Openverse.
                 try:
                     geral = http_get(
                         OPENVERSE_API,
@@ -629,13 +659,14 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         ]
     elif "rivian" in tokens:
         alternativas = [
-            consulta, "Rivian electric delivery truck", "electric delivery vehicle",
-            "electric cargo bicycle delivery", nome,
+            consulta, "Rivian electric cargo bicycle", "electric cargo bicycle delivery",
+            "Amazon electric delivery bike", "Rivian e-bike logistics", nome,
         ]
     elif any(token.startswith("twitterwebviewer") for token in tokens) or {"twitter", "viewer"}.issubset(tokens):
         alternativas = [
             consulta, "Twitter X social media logo", "Twitter platform bird logo",
-            "social media platform icon", nome,
+            "social media platform icon", "social media app on smartphone",
+            "social media website browser interface", "social networking platform screen", nome,
         ]
     elif {"gerador", "senhas"}.issubset(tokens) or {"password", "generator"}.issubset(tokens):
         alternativas = [
@@ -656,7 +687,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     elif "openai" in tokens or any(token.startswith("gpt") for token in tokens):
         alternativas = [
             consulta, "OpenAI GPT artificial intelligence", "AI multimodal chatbot",
-            "artificial intelligence computer technology", nome,
+            "artificial intelligence computer technology", "AI brain neural network",
+            "artificial intelligence model visualization", nome,
         ]
     elif {"prompt", "injection"}.issubset(tokens):
         alternativas = [
@@ -682,14 +714,17 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         alternativas = [consulta, f"{nome} robot in operation", f"{nome} robotics", nome]
     else:
         alternativas = [consulta, nome]
-    consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
+    consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))[:4]
     candidatos: list[tuple[tuple[int, int], dict[str, str]]] = []
     erro_servico: Exception | None = None
     fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
-    for termo in consultas:
+    for indice, termo in enumerate(consultas):
         try:
-            payload = _consultar_openverse(termo, http_get, fontes=fontes_adicionais)
+            payload = _consultar_openverse(
+                termo, http_get, fontes=fontes_adicionais,
+                incluir_geral=(indice == 0),
+            )
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
