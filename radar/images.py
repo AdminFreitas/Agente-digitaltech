@@ -5,15 +5,18 @@ artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não
 """
 from __future__ import annotations
 
+import io
 import math
 import os
 import re
 import time
 import unicodedata
+import uuid
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import requests
+from PIL import Image, UnidentifiedImageError
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
@@ -349,6 +352,99 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 
 
 
+def _buscar_imagem_unsplash(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
+    """Unsplash, banco já configurado no projeto; exige correspondência semântica."""
+    key = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
+    if not key:
+        return None
+    tokens = _tokens(nome)
+    for termo in consultas:
+        try:
+            response = requests.get(
+                "https://api.unsplash.com/search/photos",
+                params={"query": termo, "per_page": 30, "orientation": "landscape"},
+                headers={"Authorization": f"Client-ID {key}", "User-Agent": USER_AGENT},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            print(f"[Radar Images] Unsplash indisponível | tipo={type(exc).__name__}", flush=True)
+            continue
+        for photo in payload.get("results", []) if isinstance(payload, dict) else []:
+            alt = str(photo.get("alt_description") or photo.get("description") or "").strip()
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
+            urls = photo.get("urls") or {}
+            url = _https_publica(urls.get("regular") or urls.get("full"))
+            width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
+            if not corresponde or not url or min(width, height) < 320:
+                continue
+            if validar_url and not _validar_url_imagem(url):
+                continue
+            links = photo.get("links") or {}
+            user = photo.get("user") or {}
+            return {
+                "produto": nome, "nome": nome, "consulta": consulta_contexto,
+                "imagem_url": url, "imagem_alt": (alt or nome)[:300],
+                "imagem_fonte": "Unsplash",
+                "imagem_autor": str(user.get("name") or "Autor não informado")[:180],
+                "imagem_credito_url": _https_publica(links.get("html")) or "https://unsplash.com/",
+                "imagem_licenca": "Unsplash License",
+                "imagem_licenca_url": "https://unsplash.com/license",
+                "imagem_largura": str(width), "imagem_altura": str(height),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; raster; dimensoes_minimas; Unsplash_License",
+            }
+    return None
+
+
+def _buscar_imagem_pixabay(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
+    """Pixabay, banco já configurado no projeto; usa a licença de conteúdo da plataforma."""
+    key = os.getenv("PIXABAY_API_KEY", "").strip()
+    if not key:
+        return None
+    tokens = _tokens(nome)
+    for termo in consultas:
+        try:
+            response = requests.get(
+                "https://pixabay.com/api/",
+                params={
+                    "key": key, "q": termo, "image_type": "photo",
+                    "orientation": "horizontal", "safesearch": "true",
+                    "per_page": 30, "lang": "pt",
+                },
+                headers={"User-Agent": USER_AGENT},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            print(f"[Radar Images] Pixabay indisponível | tipo={type(exc).__name__}", flush=True)
+            continue
+        for photo in payload.get("hits", []) if isinstance(payload, dict) else []:
+            alt = str(photo.get("tags") or "").strip()
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
+            url = _https_publica(photo.get("largeImageURL") or photo.get("webformatURL"))
+            width, height = int(photo.get("imageWidth") or 0), int(photo.get("imageHeight") or 0)
+            if not corresponde or not url or min(width, height) < 320:
+                continue
+            if validar_url and not _validar_url_imagem(url):
+                continue
+            return {
+                "produto": nome, "nome": nome, "consulta": consulta_contexto,
+                "imagem_url": url, "imagem_alt": (alt or nome)[:300],
+                "imagem_fonte": "Pixabay",
+                "imagem_autor": str(photo.get("user") or "Autor não informado")[:180],
+                "imagem_credito_url": _https_publica(photo.get("pageURL")) or "https://pixabay.com/",
+                "imagem_licenca": "Pixabay Content License",
+                "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
+                "imagem_largura": str(width), "imagem_altura": str(height),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; raster; dimensoes_minimas; Pixabay_Content_License",
+            }
+    return None
+
+
 def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
@@ -411,7 +507,100 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
 
-def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
+def _gerar_imagem_item_por_ia(nome: str, consulta: str) -> dict[str, str]:
+    """Gera por IA e, se as IAs estiverem indisponíveis, cria arte local de emergência."""
+    from services.image_generation import gerar_imagem_por_ia
+    from services.capa_original_service import (
+        _gerar_capa_local,
+        _normalizar_gerada,
+        _publicar_capa_gerada,
+        _verificar_capa_publicada,
+    )
+    from services.github_service import publicar_imagem_capa, url_imagem_capa_github
+
+    nome_slug = re.sub(r"[^a-z0-9]+", "-", _normalizar_texto(nome)).strip("-")[:48] or "item"
+    slug = f"radar-{nome_slug}-{uuid.uuid4().hex[:10]}"
+    try:
+        conteudo, fonte = gerar_imagem_por_ia(
+            titulo=nome,
+            contexto=consulta,
+            categoria="Radar Tech",
+        )
+        normalizada = _normalizar_gerada(conteudo)
+        url = publicar_imagem_capa(slug, normalizada, "jpg")
+        url = _verificar_capa_publicada(
+            url,
+            fallback_url=url_imagem_capa_github(slug, "jpg"),
+        )
+        termos = "https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/"
+        if "AI Horde" in fonte:
+            termos = "https://aihorde.net/"
+        imagem_fonte = f"DigitalTech — {fonte}"
+        motivo = "geracao_ia; arquivo_validado; armazenado_no_portal; URL_publica_confirmada"
+        evento = "radar_imagem_ia_armazenada"
+    except Exception as erro_ia:
+        print(
+            f"[Radar Images] IAs gratuitas indisponíveis; usando composição local | "
+            f"tipo={type(erro_ia).__name__}",
+            flush=True,
+        )
+        conteudo_local = _gerar_capa_local(nome, consulta, "Radar Tech")
+        dados = _publicar_capa_gerada(
+            slug,
+            nome,
+            consulta,
+            "Radar Tech",
+            conteudo_local,
+            "composição gráfica local do DigitalTech (Pillow)",
+            "radar_imagem_local_armazenada",
+        )
+        url = dados["imagem_url"]
+        termos = ""
+        imagem_fonte = dados["imagem_fonte"]
+        motivo = "composicao_local; arquivo_validado; armazenado_no_portal; URL_publica_confirmada"
+        evento = None
+
+    if evento:
+        try:
+            from services.image_audit import registrar_evento_imagem
+            registrar_evento_imagem(evento, slug, "sucesso", {
+                "fonte": imagem_fonte,
+                "item": nome,
+                "url": url,
+            })
+        except Exception as erro_auditoria:
+            print(
+                f"[Radar Images] Não foi possível registrar auditoria | "
+                f"tipo={type(erro_auditoria).__name__}",
+                flush=True,
+            )
+    return {
+        "produto": nome,
+        "nome": nome,
+        "consulta": consulta,
+        "imagem_url": url,
+        "imagem_alt": f"Imagem editorial sobre {nome}",
+        "imagem_fonte": imagem_fonte,
+        "imagem_autor": "DigitalTech",
+        "imagem_credito_url": termos or "https://digitaltech.digital/",
+        "imagem_licenca": "Imagem gerada/composição original DigitalTech",
+        "imagem_licenca_url": termos or "https://digitaltech.digital/",
+        "imagem_largura": "1200",
+        "imagem_altura": "630",
+        "imagem_validacao_status": "aprovada",
+        "imagem_validacao_motivo": motivo,
+    }
+
+
+
+def buscar_imagem_item(
+    nome: str,
+    consulta: str,
+    http_get=requests.get,
+    validar_url: bool | None = None,
+    incluir_bancos_adicionais: bool = True,
+    gerar_ia: bool = True,
+) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
     consulta = " ".join(str(consulta or nome).split())[:240]
@@ -546,6 +735,100 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
     if pexels is not None:
         return pexels
+    unsplash = _buscar_imagem_unsplash(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
+    if unsplash is not None:
+        return unsplash
+    pixabay = _buscar_imagem_pixabay(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
+    if pixabay is not None:
+        return pixabay
+
+    # 20 bancos adicionais entram depois das fontes já existentes. Para Radar,
+    # cada candidato ainda precisa corresponder ao nome do item, ser HTTPS,
+    # responder como imagem raster e ter pelo menos 320 px.
+    if incluir_bancos_adicionais:
+      try:
+        from services.image_sources import buscar_imagem_em_bancos_adicionais
+
+        def _validar_adicional(candidato: dict) -> bool:
+            url_adicional = _https_publica(candidato.get("imagem_url"))
+            alt_adicional = str(candidato.get("imagem_alt") or "")
+            corresponde, _ = _corresponde_ao_item(
+                tokens, _tokens(alt_adicional), consulta_contexto
+            )
+            if not url_adicional or not corresponde:
+                return False
+            if validar_url and not _validar_url_imagem(url_adicional):
+                return False
+            try:
+                response = requests.get(
+                    url_adicional,
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=TIMEOUT,
+                    stream=True,
+                )
+                response.raise_for_status()
+                tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].lower()
+                if tipo not in {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}:
+                    response.close()
+                    return False
+                buffer = bytearray()
+                for bloco in response.iter_content(chunk_size=65536):
+                    if bloco:
+                        buffer.extend(bloco)
+                    if len(buffer) > 12 * 1024 * 1024:
+                        response.close()
+                        return False
+                response.close()
+                with Image.open(io.BytesIO(buffer)) as arquivo:
+                    arquivo.verify()
+                with Image.open(io.BytesIO(buffer)) as arquivo:
+                    largura, altura = arquivo.size
+                if min(largura, altura) < 320:
+                    return False
+                candidato["imagem_largura"] = str(largura)
+                candidato["imagem_altura"] = str(altura)
+                candidato["imagem_validacao_status"] = "aprovada"
+                candidato["imagem_validacao_motivo"] = (
+                    "correspondencia_semantica; HTTPS; raster; dimensoes_minimas; licenca_verificada"
+                )
+                candidato["imagem_credito_url"] = candidato.get("imagem_link")
+                candidato["produto"] = nome
+                candidato["nome"] = nome
+                candidato["consulta"] = consulta_contexto
+                return True
+            except (UnidentifiedImageError, OSError, requests.RequestException, ValueError):
+                return False
+
+        adicional = buscar_imagem_em_bancos_adicionais(
+            consulta, validador=_validar_adicional
+        )
+        if adicional is not None:
+            return adicional
+      except Exception as exc:
+        print(
+            f"[Radar Images] Bancos adicionais falharam | tipo={type(exc).__name__}: {str(exc)[:160]}",
+            flush=True,
+        )
+
+    # Última etapa da cadeia: gerar a imagem por IA gratuita, nunca encerrar
+    # a busca apenas porque os bancos não retornaram uma correspondência.
+    if gerar_ia:
+      try:
+        return _gerar_imagem_item_por_ia(nome, consulta)
+      except Exception as erro_ia:
+        print(
+            f"[Radar Images] Geração por IA falhou | item={nome[:100]} | "
+            f"tipo={type(erro_ia).__name__}: {str(erro_ia)[:180]}",
+            flush=True,
+        )
+        if erro_servico is not None:
+            raise RadarImageError(
+                f"bancos_sem_resultado_e_ia_indisponivel:{nome}:{type(erro_ia).__name__}"
+            ) from erro_ia
+        raise RadarImageError(
+            f"imagem_nao_encontrada_ou_gerada:{nome}:{type(erro_ia).__name__}"
+        ) from erro_ia
+
     if erro_servico is not None:
         raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
