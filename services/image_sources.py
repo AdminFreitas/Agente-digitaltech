@@ -87,7 +87,8 @@ def _primeiro(candidatos: list[dict | None]) -> dict | None:
 
 def _flickr(q: str) -> dict | None:
     key = os.getenv("FLICKR_API_KEY", "").strip()
-    if not key:
+    permitido = os.getenv("FLICKR_COMMERCIAL_PERMISSION", "false").strip().casefold() == "true"
+    if not key or not permitido:
         return None
     data = _get("https://www.flickr.com/services/rest/", {
         "method": "flickr.photos.search", "api_key": key, "text": q,
@@ -288,6 +289,38 @@ def _loc(q: str) -> dict | None:
     return None
 
 
+def _nationaal_archief(q: str) -> dict | None:
+    """Coleção CC0 do Nationaal Archief, consultada pela categoria espelho no Commons."""
+    data = _get("https://commons.wikimedia.org/w/api.php", {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": f'incategory:"Images from Nationaal Archief" {q}',
+        "gsrnamespace": 6,
+        "gsrlimit": 12,
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata",
+        "iiurlwidth": 1200,
+        "format": "json",
+    })
+    pages = data.get("query", {}).get("pages", {})
+    for page in pages.values():
+        info = (page.get("imageinfo") or [{}])[0]
+        meta = info.get("extmetadata") or {}
+        licenca = _texto((meta.get("LicenseShortName") or {}).get("value"))
+        if not any(x in licenca.casefold() for x in ("cc0", "public domain", "pdm")):
+            continue
+        titulo = str(page.get("title") or "")
+        autor = _texto((meta.get("Artist") or {}).get("value"))
+        url_pagina = "https://commons.wikimedia.org/wiki/" + quote(titulo.replace(" ", "_"))
+        result = _resultado("Nationaal Archief Open Data", info.get("thumburl") or info.get("url"),
+            titulo, autor, url_pagina, licenca,
+            _texto((meta.get("LicenseUrl") or {}).get("value")) or "https://creativecommons.org/publicdomain/zero/1.0/",
+            q, _texto((meta.get("ImageDescription") or {}).get("value")))
+        if result:
+            return result
+    return None
+
+
 def _internet_archive(q: str) -> dict | None:
     data = _get("https://archive.org/advancedsearch.php", {
         "q": f'mediatype:image AND ({q})', "fl[]": ["identifier", "title", "creator", "licenseurl"],
@@ -350,30 +383,6 @@ def _rijksmuseum(q: str) -> dict | None:
             return result
     return None
 
-
-def _harvard(q: str) -> dict | None:
-    key = os.getenv("HARVARD_API_KEY", "").strip()
-    if not key:
-        return None
-    data = _get("https://api.harvardartmuseums.org/object", {
-        "apikey": key, "q": q, "hasimage": 1, "size": 12,
-    })
-    for item in data.get("records", []):
-        rights = _texto(item.get("copyright") or item.get("imagepermissionlevel"))
-        images = item.get("images") or []
-        if not images:
-            continue
-        # The API marks public-domain images with imagepermissionlevel 0.
-        if str(item.get("imagepermissionlevel")) not in {"0", "1"} and not _licenca_permitida(rights):
-            continue
-        img = images[0]
-        result = _resultado("Harvard Art Museums", img.get("baseimageurl"),
-            item.get("title"), item.get("people"), item.get("url"),
-            rights or "Public Domain", "https://harvardartmuseums.org/collections/api",
-            q, item.get("description"))
-        if result:
-            return result
-    return None
 
 
 def _tepapa(q: str) -> dict | None:
@@ -534,7 +543,7 @@ PROVEDORES_ADICIONAIS = (
     ("Internet Archive", _internet_archive),
     ("Biodiversity Heritage Library", _bhl),
     ("Rijksmuseum", _rijksmuseum),
-    ("Harvard Art Museums", _harvard),
+    ("Nationaal Archief Open Data", _nationaal_archief),
     ("Museum of New Zealand Te Papa", _tepapa),
     ("Science Museum Group", _science_museum_group),
     ("Victoria and Albert Museum", _vam),
