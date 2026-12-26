@@ -352,6 +352,99 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 
 
 
+def _buscar_imagem_unsplash(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
+    """Unsplash, banco já configurado no projeto; exige correspondência semântica."""
+    key = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
+    if not key:
+        return None
+    tokens = _tokens(nome)
+    for termo in consultas:
+        try:
+            response = requests.get(
+                "https://api.unsplash.com/search/photos",
+                params={"query": termo, "per_page": 30, "orientation": "landscape"},
+                headers={"Authorization": f"Client-ID {key}", "User-Agent": USER_AGENT},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            print(f"[Radar Images] Unsplash indisponível | tipo={type(exc).__name__}", flush=True)
+            continue
+        for photo in payload.get("results", []) if isinstance(payload, dict) else []:
+            alt = str(photo.get("alt_description") or photo.get("description") or "").strip()
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
+            urls = photo.get("urls") or {}
+            url = _https_publica(urls.get("regular") or urls.get("full"))
+            width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
+            if not corresponde or not url or min(width, height) < 320:
+                continue
+            if validar_url and not _validar_url_imagem(url):
+                continue
+            links = photo.get("links") or {}
+            user = photo.get("user") or {}
+            return {
+                "produto": nome, "nome": nome, "consulta": consulta_contexto,
+                "imagem_url": url, "imagem_alt": (alt or nome)[:300],
+                "imagem_fonte": "Unsplash",
+                "imagem_autor": str(user.get("name") or "Autor não informado")[:180],
+                "imagem_credito_url": _https_publica(links.get("html")) or "https://unsplash.com/",
+                "imagem_licenca": "Unsplash License",
+                "imagem_licenca_url": "https://unsplash.com/license",
+                "imagem_largura": str(width), "imagem_altura": str(height),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; raster; dimensoes_minimas; Unsplash_License",
+            }
+    return None
+
+
+def _buscar_imagem_pixabay(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "") -> dict[str, str] | None:
+    """Pixabay, banco já configurado no projeto; usa a licença de conteúdo da plataforma."""
+    key = os.getenv("PIXABAY_API_KEY", "").strip()
+    if not key:
+        return None
+    tokens = _tokens(nome)
+    for termo in consultas:
+        try:
+            response = requests.get(
+                "https://pixabay.com/api/",
+                params={
+                    "key": key, "q": termo, "image_type": "photo",
+                    "orientation": "horizontal", "safesearch": "true",
+                    "per_page": 30, "lang": "pt",
+                },
+                headers={"User-Agent": USER_AGENT},
+                timeout=TIMEOUT,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            print(f"[Radar Images] Pixabay indisponível | tipo={type(exc).__name__}", flush=True)
+            continue
+        for photo in payload.get("hits", []) if isinstance(payload, dict) else []:
+            alt = str(photo.get("tags") or "").strip()
+            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
+            url = _https_publica(photo.get("largeImageURL") or photo.get("webformatURL"))
+            width, height = int(photo.get("imageWidth") or 0), int(photo.get("imageHeight") or 0)
+            if not corresponde or not url or min(width, height) < 320:
+                continue
+            if validar_url and not _validar_url_imagem(url):
+                continue
+            return {
+                "produto": nome, "nome": nome, "consulta": consulta_contexto,
+                "imagem_url": url, "imagem_alt": (alt or nome)[:300],
+                "imagem_fonte": "Pixabay",
+                "imagem_autor": str(photo.get("user") or "Autor não informado")[:180],
+                "imagem_credito_url": _https_publica(photo.get("pageURL")) or "https://pixabay.com/",
+                "imagem_licenca": "Pixabay Content License",
+                "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
+                "imagem_largura": str(width), "imagem_altura": str(height),
+                "imagem_validacao_status": "aprovada",
+                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; raster; dimensoes_minimas; Pixabay_Content_License",
+            }
+    return None
+
+
 def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
@@ -642,6 +735,12 @@ def buscar_imagem_item(
     pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
     if pexels is not None:
         return pexels
+    unsplash = _buscar_imagem_unsplash(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
+    if unsplash is not None:
+        return unsplash
+    pixabay = _buscar_imagem_pixabay(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
+    if pixabay is not None:
+        return pixabay
 
     # 20 bancos adicionais entram depois das fontes já existentes. Para Radar,
     # cada candidato ainda precisa corresponder ao nome do item, ser HTTPS,
