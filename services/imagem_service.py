@@ -384,8 +384,13 @@ def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None)
     candidatos = []
     kw_titulo = _extrair_palavras_chave(titulo)
     kw_tema = _extrair_palavras_chave(tema or "")
+    kw_categoria = _extrair_palavras_chave(categoria or "")
     if kw_titulo and kw_tema:
         candidatos.append(f"{kw_titulo} {kw_tema}"[:240])
+    if kw_titulo and kw_categoria:
+        candidatos.append(f"{kw_titulo} {kw_categoria}"[:240])
+    if kw_tema and kw_categoria:
+        candidatos.append(f"{kw_tema} {kw_categoria}"[:240])
     if kw_tema:
         candidatos.append(kw_tema)
     if kw_titulo:
@@ -445,7 +450,7 @@ def buscar_imagem_capa(
 
     from radar.images import RadarImageError, buscar_imagem_item
 
-    for consulta in _montar_queries(titulo, tema, categoria):
+    for consulta in _montar_queries(titulo, tema, categoria)[:4]:
         try:
             imagem = buscar_imagem_item(nome=nome, consulta=consulta, validador=validador)
         except RadarImageError as erro:
