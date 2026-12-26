@@ -582,10 +582,10 @@ _STOPWORDS_RELEVANCIA = frozenset({
 })
 
 _TERMOS_GENERICOS_RELEVANCIA = frozenset({
-    "infraestrutura", "infrastructure", "servidor", "servidores", "server",
-    "servers", "seguranca", "security", "tecnologia", "technology",
+    "infraestrutura", "infrastructure", "seguranca", "security", "tecnologia", "technology",
     "digital", "publico", "public", "informacao", "information",
     "dados", "data", "sistema", "systems", "ferramenta", "tools",
+    "rede", "redes", "network", "networks", "mapear", "map", "mapping", "identificar", "identify",
     "pesquisador", "pesquisadores", "baixo", "custo", "rede", "aberto", "abertos",
 })
 
@@ -595,9 +595,15 @@ _SINONIMOS_RELEVANCIA = {
     "rastreamento": ("rastreamento", "rastrear", "tracking", "track", "trace"),
     "proxy": ("proxy", "proxies", "proxy server", "proxy servers", "anonymous proxy", "open proxy", "forward proxy", "reverse proxy"),
     "proxies": ("proxies", "proxy", "proxy server", "proxy servers", "anonymous proxy"),
-    "anonimo": ("anonimo", "anonimos", "anonymous", "anonymity"),
-    "anonimos": ("anonimo", "anonimos", "anonymous", "anonymity"),
-    "anonima": ("anonima", "anonymous", "anonymity"),
+    "anonimo": ("anonimo", "anonimos", "anonymous", "anonymity", "tor network"),
+    "anonimos": ("anonimo", "anonimos", "anonymous", "anonymity", "tor network"),
+    "anonima": ("anonima", "anonymous", "anonymity", "tor network"),
+    "anonimato": ("anonimato", "anonymity", "anonymity network", "tor network", "tor"),
+    "servidores": ("servidor", "servidores", "server", "servers", "relay", "relays"),
+    "expostos": ("exposto", "expostos", "exposed", "exposure", "exposed services"),
+    "exposto": ("exposto", "expostos", "exposed", "exposure"),
+    "explorados": ("explorado", "explorados", "exploited", "exploitation"),
+    "tor": ("tor", "tor project", "tor network"),
     "anônimos": ("anonimo", "anonimos", "anonymous", "anonymity"),
     "cibercrime": ("cibercrime", "cybercrime", "cyber crime"),
     "violar": ("violar", "violacao", "violate", "violating", "legal compliance"),
