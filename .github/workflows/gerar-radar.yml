@@ -1,7 +1,10 @@
 name: Radar Tech DigitalTech
 
 on:
-  # Execução extraordinária controlada: só roda em push para main cujo
+  # Execução extraordinária controlada: somente commits marcados disparam o Radar.
+  push:
+    branches:
+      - main
   schedule:
     # 05:13 BRT (08:13 UTC): uma atualização diária.
     - cron: "13 8 * * *"
