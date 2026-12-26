@@ -1003,6 +1003,61 @@ def _montar_consulta_secundaria(grupos: list[tuple[str, ...]], dominios: tuple[s
     return f"({consulta_termos}) ({consulta_sites})"
 
 
+def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
+    """Escolhe veículos secundários compatíveis com o domínio técnico da pauta."""
+    texto = _normalizar_texto_relevancia(tema)
+
+    if any(termo in texto for termo in (
+        "phishing", "ransomware", "malware", "credential", "osint",
+        "cybersecurity", "ciberseguranca", "darknet", "dark web",
+        "vulnerabilidade", "vulnerability", "ameaca", "threat",
+    )):
+        return (
+            "bleepingcomputer.com", "therecord.media", "securityweek.com",
+            "darkreading.com", "thehackernews.com", "krebsonsecurity.com",
+            "helpnetsecurity.com", "infosecurity-magazine.com",
+            "scmagazine.com", "csoonline.com", "arstechnica.com",
+            "wired.com", "bellingcat.com", "osintcurio.us",
+        )
+
+    if any(termo in texto for termo in (
+        "opentelemetry", "grafana", "tempo", "loki", "kubernetes",
+        "docker", "terraform", "devops", "observability", "cloud",
+    )):
+        return (
+            "thenewstack.io", "infoq.com", "betterstack.com", "last9.io",
+            "grafana.com", "devops.com", "logrocket.com", "snyk.io",
+            "theregister.com", "arstechnica.com",
+        )
+
+    if any(termo in texto for termo in (
+        "pact", "golang", "commonjs", "node.js", "nodejs", "programacao",
+        "programming", "api", "restful", "python", "javascript", "typescript",
+        "software", "codigo", "code", "framework",
+    )):
+        return (
+            "infoq.com", "thenewstack.io", "martinfowler.com",
+            "betterstack.com", "logrocket.com", "snyk.io",
+            "stackoverflow.blog", "dev.to", "freecodecamp.org",
+            "sitepoint.com", "github.blog",
+        )
+
+    if any(termo in texto for termo in (
+        "inteligencia artificial", "artificial intelligence", "machine learning",
+        "llm", "generative ai", "agente", "agent",
+    )):
+        return (
+            "techcrunch.com", "theverge.com", "arstechnica.com", "wired.com",
+            "venturebeat.com", "thenewstack.io", "infoq.com",
+            "the-decoder.com", "technologyreview.com",
+        )
+
+    return (
+        "arstechnica.com", "wired.com", "techcrunch.com", "thenewstack.io",
+        "infoq.com", "theverge.com", "theregister.com", "csoonline.com",
+    )
+
+
 _STOPWORDS_BUSCA_TEMA = frozenset({
     "como", "um", "uma", "para", "sobre", "qual", "quem", "com", "das", "dos",
     "que", "por", "entre", "usar", "usando", "fazer", "guia", "pratico",
@@ -1313,14 +1368,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     # do conjunto de resultados genéricos do Google News. A classificação
     # continua determinística e a corroboração permanece obrigatória.
     grupos_consulta_secundaria = (grupos_prioritarios + grupos_secundarios)[:5]
-    dominios_secundarios_alvo = (
-        "bellingcat.com", "osintcurio.us", "inteltechniques.com",
-        "privacyguides.org", "sector035.nl", "bleepingcomputer.com",
-        "securityweek.com", "darkreading.com", "thehackernews.com",
-        "krebsonsecurity.com", "therecord.media", "helpnetsecurity.com",
-        "infosecurity-magazine.com", "scmagazine.com", "csoonline.com",
-        "theregister.com", "arstechnica.com", "techcrunch.com", "wired.com",
-    )
+    dominios_secundarios_alvo = _dominios_secundarios_por_tema(tema)
     consulta_secundaria = _montar_consulta_secundaria(
         grupos_consulta_secundaria,
         dominios_secundarios_alvo,
