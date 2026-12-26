@@ -103,6 +103,8 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                         # A reserva da cota e a gravação na fila compartilham a mesma transação.
                         reservar_cota_diaria(db, "radar")
                     except RuntimeError as error:
+                        # Libera o advisory lock adquirido antes da verificação do limite.
+                        db.rollback()
                         linkedin_limite_atingido = True
                         resultado[platform].append({
                             "update_id": row["id"], "ok": False,
@@ -128,6 +130,9 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                         RETURNING id
                     """), {"update_id": row["id"], "platform": platform, "correlation_id": correlation_id}).scalar()
                 if reserved is None:
+                    # A publicação já existe e não pode ser repetida; encerra
+                    # a transação para não reter o advisory lock no chamador.
+                    db.commit()
                     continue
                 db.commit()
 
