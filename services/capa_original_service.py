@@ -29,7 +29,7 @@ def _normalizar_gerada(conteudo: bytes) -> bytes:
     if not conteudo or len(conteudo) > MAX_IMAGE_BYTES:
         raise ValueError("Imagem gerada vazia ou acima do limite de 12 MB.")
     try:
-        with Image.open(io.BytesIO(conteudo)) as source:
+        with Image.open(io.BytesIO(conteudo), formats=list(SUPPORTED_FORMATS)) as source:
             source.verify()
         with Image.open(io.BytesIO(conteudo)) as source:
             source.load()
