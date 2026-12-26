@@ -11,13 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from social.radar_distribution import distribuir_radar
 
 
-PLATAFORMAS_OBRIGATORIAS = ("linkedin", "instagram", "facebook")
+PLATAFORMAS = ("linkedin", "instagram", "facebook")
 
 
 def _coletar_falhas_distribuicao(resultado: dict[str, Any]) -> list[str]:
     """Transforma falhas parciais da fila social em erro explícito do workflow."""
     falhas: list[str] = []
-    for plataforma in PLATAFORMAS_OBRIGATORIAS:
+    for plataforma in PLATAFORMAS:
         itens = resultado.get(plataforma, [])
         for item in itens:
             if not item.get("ok"):
@@ -68,10 +68,22 @@ def main() -> None:
         for item in resultado.get(plataforma, [])
         if item.get("ok")
     )
-    if total_publicadas:
+    plataformas_habilitadas = resultado.get("plataformas_habilitadas", [])
+    plataformas_nao_configuradas = resultado.get("plataformas_nao_configuradas", [])
+    if not plataformas_habilitadas:
+        print(
+            "Radar Social: nenhuma rede configurada; distribuição social ignorada. "
+            "A geração e publicação no site não são bloqueadas por isso."
+        )
+    elif total_publicadas:
         print(f"Radar Social: {total_publicadas} publicação(ões) confirmada(s).")
     else:
-        print("Radar Social: nenhuma atualização aprovada pendente para distribuir.")
+        print(
+            "Radar Social: redes habilitadas sem atualização aprovada pendente. "
+            f"Redes habilitadas: {', '.join(plataformas_habilitadas)}."
+        )
+    if plataformas_nao_configuradas:
+        print("Radar Social: redes não configuradas: " + ", ".join(plataformas_nao_configuradas))
 
 
 if __name__ == "__main__":
