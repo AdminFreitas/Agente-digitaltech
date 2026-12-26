@@ -2834,7 +2834,7 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tenden
 
     # Fallback quando não há sinal alinhado, o LLM falha ou retorna texto inválido.
     if not tema or len(tema) < 15:
-        tema = _fallback_sugerir_tema(categoria)
+        tema = _fallback_sugerir_tema(categoria, temas_recentes)
 
     return tema
 
