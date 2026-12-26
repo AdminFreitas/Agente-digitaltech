@@ -18,7 +18,7 @@ DOMINIOS_PRIMARIOS = {
     "github.blog", "cloudflare.com", "google.com", "googleblog.com",
     "blog.google", "googleprojectzero.blogspot.com", "letsencrypt.org",
     "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",
-    "owasp.github.io", "owasp.org", "certificate.transparency.dev",
+    "owasp.github.io", "owasp.org", "certificate.transparency.dev", "projectzero.google",
     "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io",
     "android.com", "apple.com",
 }
@@ -26,15 +26,17 @@ DOMINIOS_SECUNDARIOS = {
     "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
     "theverge.com", "techcrunch.com", "wired.com", "nature.com",
     "science.org", "theregister.com", "thoughtworks.com",
-    "projectzero.google", "anmolkabra.com", "tomshardware.com",
+    "anmolkabra.com", "tomshardware.com",
     "bleepingcomputer.com", "securityweek.com", "darkreading.com",
     "krebsonsecurity.com", "therecord.media", "infosecurity-magazine.com",
     "helpnetsecurity.com", "scmagazine.com", "thehackernews.com",
     "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
+    "theregister.com",
 }
 DOMINIOS_BAIXA_CONFIABILIDADE = {
     "reddit.com", "medium.com", "substack.com", "x.com",
     "twitter.com", "facebook.com", "tiktok.com",
+    "amazon.com", "ebay.com", "aliexpress.com", "mercadolivre.com.br",
 }
 
 
@@ -64,5 +66,10 @@ def classificar_confiabilidade(url: str) -> dict:
     if host in DOMINIOS_SECUNDARIOS or any(host.endswith("." + item) for item in DOMINIOS_SECUNDARIOS):
         return {"nivel": "media", "justificativa": "veiculo_ou_publicacao_secundaria_reconhecida"}
     if host in DOMINIOS_BAIXA_CONFIABILIDADE or any(host.endswith("." + item) for item in DOMINIOS_BAIXA_CONFIABILIDADE):
-        return {"nivel": "baixa", "justificativa": "plataforma_de_conteudo_de_usuario"}
+        justificativa = (
+            "plataforma_comercial_ou_conteudo_de_usuario"
+            if host == "amazon.com" or host.endswith((".amazon.com", ".ebay.com", ".aliexpress.com", ".mercadolivre.com.br"))
+            else "plataforma_de_conteudo_de_usuario"
+        )
+        return {"nivel": "baixa", "justificativa": justificativa}
     return {"nivel": "nao_verificada", "justificativa": "dominio_sem_classificacao_confiavel"}

@@ -573,16 +573,18 @@ def _papel_fonte_por_url(url: str) -> str:
 
 def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5) -> list[dict]:
     """Prioriza uma fonte primária e uma secundária de domínios distintos."""
-    avaliadas = []
-    dominios_vistos = set()
+    por_dominio = {}
+    prioridade = {"alta": 0, "media": 1, "nao_verificada": 2, "baixa": 3}
     for evidencia in evidencias:
         url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "").strip()
         dominio = dominio_registravel(url)
-        if not dominio or dominio in dominios_vistos:
+        if not dominio:
             continue
-        dominios_vistos.add(dominio)
         nivel = classificar_confiabilidade(url).get("nivel", "nao_verificada")
-        avaliadas.append((evidencia, dominio, nivel))
+        atual = por_dominio.get(dominio)
+        if atual is None or prioridade.get(nivel, 4) < prioridade.get(atual[2], 4):
+            por_dominio[dominio] = (evidencia, dominio, nivel)
+    avaliadas = list(por_dominio.values())
 
     primaria = next((item for item in avaliadas if item[2] == "alta"), None)
     secundaria = next(
@@ -779,6 +781,29 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             consulta_fallback = f'"{tema.strip()[:120]}"'
     if consulta_fallback and consulta_fallback not in consultas_google:
         consultas_google.append(consulta_fallback)
+
+    # Recuperação complementar: busca fontes secundárias reconhecidas fora
+    # do conjunto de resultados genéricos do Google News. A classificação
+    # continua determinística e a corroboração permanece obrigatória.
+    grupos_consulta_secundaria = (grupos_prioritarios + grupos_secundarios)[:2]
+    dominios_secundarios_alvo = (
+        "bleepingcomputer.com", "securityweek.com", "darkreading.com",
+        "thehackernews.com", "krebsonsecurity.com", "therecord.media",
+        "helpnetsecurity.com", "infosecurity-magazine.com",
+        "scmagazine.com", "csoonline.com", "theregister.com",
+        "arstechnica.com", "techcrunch.com", "wired.com",
+    )
+    if grupos_consulta_secundaria:
+        conceitos_secundarios = " ".join(
+            "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
+            for grupo in grupos_consulta_secundaria
+        )
+        sites_secundarios = " OR ".join(
+            f"site:{dominio}" for dominio in dominios_secundarios_alvo
+        )
+        consulta_secundaria = f"{conceitos_secundarios} ({sites_secundarios})"
+        if consulta_secundaria not in consultas_google:
+            consultas_google.append(consulta_secundaria)
 
     print(
         "[Investigação] "
