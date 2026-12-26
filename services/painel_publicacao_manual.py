@@ -99,7 +99,7 @@ def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | Non
         raise ValueError("A URL da imagem não pode apontar para endereços privados ou locais.")
     try:
         with httpx.Client(timeout=12.0, follow_redirects=False) as client:
-            resposta = client.get(valor, headers={"Range": "bytes=0-0"}, stream=True)
+            resposta = client.get(valor, headers={"Range": "bytes=0-11"}, stream=True)
             try:
                 if resposta.status_code not in (200, 206):
                     raise ValueError("A URL da capa não está publicamente acessível (HTTP inválido).")
@@ -107,8 +107,21 @@ def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | Non
                 if content_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
                     raise ValueError("A URL informada não retorna uma imagem JPEG, PNG, GIF ou WebP.")
                 tamanho = resposta.headers.get("content-length")
-                if tamanho and int(tamanho) > 12 * 1024 * 1024:
+                if resposta.status_code == 200 and tamanho and int(tamanho) > 12 * 1024 * 1024:
                     raise ValueError("A imagem vinculada excede o limite de 12 MB.")
+                content_range = resposta.headers.get("content-range", "")
+                total = re.search(r"/(\d+)$", content_range)
+                if total and int(total.group(1)) > 12 * 1024 * 1024:
+                    raise ValueError("A imagem vinculada excede o limite de 12 MB.")
+                amostra = resposta.read(12)
+                assinaturas_url = {
+                    "image/jpeg": amostra.startswith(bytes.fromhex("ffd8ff")),
+                    "image/png": amostra.startswith(bytes.fromhex("89504e470d0a1a0a")),
+                    "image/gif": amostra.startswith((b"GIF87a", b"GIF89a")),
+                    "image/webp": len(amostra) >= 12 and amostra[:4] == b"RIFF" and amostra[8:12] == b"WEBP",
+                }
+                if not assinaturas_url.get(content_type, False):
+                    raise ValueError("O conteúdo da URL não corresponde ao formato de imagem declarado.")
             finally:
                 resposta.close()
     except httpx.HTTPError as exc:
@@ -305,14 +318,13 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     try:
         if registro_existente:
             atualizacao = {
-                "resumo": excerpt_final,
                 "meta_title": titulo_seo,
                 "meta_description": dados_seo["meta_description"],
             }
             if not publicado or substituir_conteudo:
                 atualizacao.update({
-                    "titulo": titulo, "slug": slug, "conteudo_md": corpo_final,
-                    "categoria_id": categoria_id,
+                    "titulo": titulo, "slug": slug, "resumo": excerpt_final,
+                    "conteudo_md": corpo_final, "categoria_id": categoria_id,
                 })
             if deve_trocar_imagem:
                 atualizacao.update({
