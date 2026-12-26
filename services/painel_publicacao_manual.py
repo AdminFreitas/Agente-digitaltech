@@ -20,6 +20,10 @@ from repositories.noticia_repository import NoticiaRepository
 from services import github_service
 from services.capa_original_service import criar_capa_artigo
 from agents import publisher
+from services.daily_publication_limits import (
+    LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
+    categoria_cota_por_categoria_id,
+)
 
 
 def _slugify(value: str) -> str:
@@ -196,74 +200,95 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     }
     excerpt_final = dados_seo["meta_description"] or resumo
 
-    if content_id:
-        tipo_id, raw_id = content_id.split(":", 1) if ":" in content_id else ("artigo", content_id)
-        if tipo_id != tipo or not raw_id.isdigit():
-            raise ValueError("O tipo do conteúdo não corresponde ao registro informado.")
-        ref_id = int(raw_id)
-        if tipo == "artigo":
-            repo = ArtigoRepository(db)
-            atual = repo.buscar_por_id(ref_id)
-            if not atual:
-                raise ValueError("Artigo não encontrado.")
-            categoria_id = repo.buscar_categoria_id(categoria)
-            if categoria_id is None:
-                raise ValueError(f"Categoria '{categoria}' não existe.")
-            repo.atualizar(ref_id, {
-                "titulo": titulo, "slug": slug, "resumo": excerpt_final,
-                "conteudo_md": corpo_final, "categoria_id": categoria_id,
-                "imagem_url": imagem["imagem_url"], "imagem_alt": imagem.get("imagem_alt"),
-                "imagem_fonte": imagem.get("imagem_fonte"), "imagem_query": imagem.get("imagem_query"),
-                "imagem_autor": imagem.get("imagem_autor"), "imagem_link": imagem.get("imagem_link"),
-                "meta_title": titulo_seo, "meta_description": dados_seo["meta_description"],
-            })
-        else:
-            repo = NoticiaRepository(db)
-            atual = repo.buscar_por_id(ref_id)
-            if not atual:
-                raise ValueError("Notícia não encontrada.")
-            categoria_id = ArtigoRepository(db).buscar_categoria_id(categoria)
-            if categoria_id is None:
-                raise ValueError(f"Categoria '{categoria}' não existe.")
-            repo.atualizar(ref_id, {
-                "titulo": titulo, "slug": slug, "resumo": excerpt_final,
-                "conteudo_md": corpo_final, "categoria_id": categoria_id,
-                "meta_title": titulo_seo, "meta_description": dados_seo["meta_description"],
-                "imagem_url": imagem["imagem_url"], "imagem_alt": imagem.get("imagem_alt"),
-                "imagem_fonte": imagem.get("imagem_fonte"), "imagem_query": imagem.get("imagem_query"),
-                "imagem_autor": imagem.get("imagem_autor"), "imagem_link": imagem.get("imagem_link"),
-            })
-            db.execute(text("UPDATE imagens SET url=:url, alt=:alt WHERE noticia_id=:id AND principal=true"),
-                       {"url": imagem["imagem_url"], "alt": imagem["imagem_alt"], "id": ref_id})
-            if not db.execute(text("SELECT 1 FROM imagens WHERE noticia_id=:id AND principal=true"), {"id": ref_id}).first():
-                db.execute(text("INSERT INTO imagens (noticia_id,url,alt,principal) VALUES (:id,:url,:alt,true)"),
-                           {"id": ref_id, "url": imagem["imagem_url"], "alt": imagem["imagem_alt"]})
-            db.commit()
+    if tipo == "noticia":
+        categoria_cota = "noticia"
     else:
-        if tipo == "artigo":
-            repo = ArtigoRepository(db)
-            categoria_id = repo.buscar_categoria_id(categoria)
-            if categoria_id is None:
-                raise ValueError(f"Categoria '{categoria}' não existe.")
-            ref_id = repo.criar(
-                slug=slug, titulo=titulo, categoria_id=categoria_id,
-                resumo=excerpt_final, conteudo_markdown=corpo_final,
-                status="rascunho", imagem_url=imagem["imagem_url"],
-                imagem_autor=imagem.get("imagem_autor"), imagem_link=imagem.get("imagem_link"),
-                imagem_fonte=imagem.get("imagem_fonte"), imagem_query=imagem.get("imagem_query"),
-                imagem_alt=imagem.get("imagem_alt"), meta_title=titulo_seo,
-                meta_description=dados_seo["meta_description"],
-            )
+        categoria_id_cota = ArtigoRepository(db).buscar_categoria_id(categoria)
+        if categoria_id_cota is None:
+            raise ValueError(f"Categoria '{categoria}' não existe.")
+        categoria_cota = categoria_cota_por_categoria_id(db, categoria_id_cota)
+    chave_cota = f"manual:{tipo}:{content_id or slug}"
+    try:
+        reserva_cota_id = reservar_cota_diaria(db, categoria_cota, chave_cota)
+    except LimiteDiarioAtingido as exc:
+        raise ValueError(str(exc)) from exc
+
+    try:
+        if content_id:
+            tipo_id, raw_id = content_id.split(":", 1) if ":" in content_id else ("artigo", content_id)
+            if tipo_id != tipo or not raw_id.isdigit():
+                raise ValueError("O tipo do conteúdo não corresponde ao registro informado.")
+            ref_id = int(raw_id)
+            if tipo == "artigo":
+                repo = ArtigoRepository(db)
+                atual = repo.buscar_por_id(ref_id)
+                if not atual:
+                    raise ValueError("Artigo não encontrado.")
+                categoria_id = repo.buscar_categoria_id(categoria)
+                if categoria_id is None:
+                    raise ValueError(f"Categoria '{categoria}' não existe.")
+                repo.atualizar(ref_id, {
+                    "titulo": titulo, "slug": slug, "resumo": excerpt_final,
+                    "conteudo_md": corpo_final, "categoria_id": categoria_id,
+                    "imagem_url": imagem["imagem_url"], "imagem_alt": imagem.get("imagem_alt"),
+                    "imagem_fonte": imagem.get("imagem_fonte"), "imagem_query": imagem.get("imagem_query"),
+                    "imagem_autor": imagem.get("imagem_autor"), "imagem_link": imagem.get("imagem_link"),
+                    "meta_title": titulo_seo, "meta_description": dados_seo["meta_description"],
+                })
+            else:
+                repo = NoticiaRepository(db)
+                atual = repo.buscar_por_id(ref_id)
+                if not atual:
+                    raise ValueError("Notícia não encontrada.")
+                categoria_id = ArtigoRepository(db).buscar_categoria_id(categoria)
+                if categoria_id is None:
+                    raise ValueError(f"Categoria '{categoria}' não existe.")
+                repo.atualizar(ref_id, {
+                    "titulo": titulo, "slug": slug, "resumo": excerpt_final,
+                    "conteudo_md": corpo_final, "categoria_id": categoria_id,
+                    "meta_title": titulo_seo, "meta_description": dados_seo["meta_description"],
+                    "imagem_url": imagem["imagem_url"], "imagem_alt": imagem.get("imagem_alt"),
+                    "imagem_fonte": imagem.get("imagem_fonte"), "imagem_query": imagem.get("imagem_query"),
+                    "imagem_autor": imagem.get("imagem_autor"), "imagem_link": imagem.get("imagem_link"),
+                })
+                db.execute(text("UPDATE imagens SET url=:url, alt=:alt WHERE noticia_id=:id AND principal=true"),
+                           {"url": imagem["imagem_url"], "alt": imagem["imagem_alt"], "id": ref_id})
+                if not db.execute(text("SELECT 1 FROM imagens WHERE noticia_id=:id AND principal=true"), {"id": ref_id}).first():
+                    db.execute(text("INSERT INTO imagens (noticia_id,url,alt,principal) VALUES (:id,:url,:alt,true)"),
+                               {"id": ref_id, "url": imagem["imagem_url"], "alt": imagem["imagem_alt"]})
+                db.commit()
         else:
-            repo = NoticiaRepository(db)
-            ref_id = repo.criar(
-                slug=slug, titulo=titulo, categoria=categoria, resumo=excerpt_final,
-                conteudo=corpo_final, status="rascunho", meta_title=titulo_seo,
-                meta_description=dados_seo["meta_description"], imagem_url=imagem["imagem_url"],
-                imagem_alt=imagem.get("imagem_alt"), imagem_fonte=imagem.get("imagem_fonte"),
-                imagem_autor=imagem.get("imagem_autor"), imagem_link=imagem.get("imagem_link"),
-                imagem_query=imagem.get("imagem_query"),
-            )
+            if tipo == "artigo":
+                repo = ArtigoRepository(db)
+                categoria_id = repo.buscar_categoria_id(categoria)
+                if categoria_id is None:
+                    raise ValueError(f"Categoria '{categoria}' não existe.")
+                ref_id = repo.criar(
+                    slug=slug, titulo=titulo, categoria_id=categoria_id,
+                    resumo=excerpt_final, conteudo_markdown=corpo_final,
+                    status="rascunho", imagem_url=imagem["imagem_url"],
+                    imagem_autor=imagem.get("imagem_autor"), imagem_link=imagem.get("imagem_link"),
+                    imagem_fonte=imagem.get("imagem_fonte"), imagem_query=imagem.get("imagem_query"),
+                    imagem_alt=imagem.get("imagem_alt"), meta_title=titulo_seo,
+                    meta_description=dados_seo["meta_description"],
+                )
+            else:
+                repo = NoticiaRepository(db)
+                ref_id = repo.criar(
+                    slug=slug, titulo=titulo, categoria=categoria, resumo=excerpt_final,
+                    conteudo=corpo_final, status="rascunho", meta_title=titulo_seo,
+                    meta_description=dados_seo["meta_description"], imagem_url=imagem["imagem_url"],
+                    imagem_alt=imagem.get("imagem_alt"), imagem_fonte=imagem.get("imagem_fonte"),
+                    imagem_autor=imagem.get("imagem_autor"), imagem_link=imagem.get("imagem_link"),
+                    imagem_query=imagem.get("imagem_query"),
+                )
+    except Exception:
+        try:
+            atualizar_reserva_cota(db, reserva_cota_id, "released")
+            db.commit()
+        except Exception:
+            db.rollback()
+        raise
 
     artigo_publicacao = {
         "titulo": titulo, "titulo_seo": titulo_seo, "slug": slug,
@@ -274,13 +299,25 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         "keyword_principal": dados_seo["keyword_principal"],
         "keywords_secundarias": dados_seo["keywords_secundarias"],
     }
-    if tipo == "artigo":
-        github = publisher.publicar_no_github(artigo_publicacao, imagem)
-        ArtigoRepository(db).publicar(ref_id)
-    else:
-        markdown_final = _frontmatter_noticia(artigo_publicacao, imagem)
-        github = github_service.publicar_noticia(slug, markdown_final, titulo_seo)
-        NoticiaRepository(db).publicar(ref_id)
+    try:
+        if tipo == "artigo":
+            github = publisher.publicar_no_github(artigo_publicacao, imagem)
+            ArtigoRepository(db).publicar(ref_id)
+        else:
+            markdown_final = _frontmatter_noticia(artigo_publicacao, imagem)
+            github = github_service.publicar_noticia(slug, markdown_final, titulo_seo)
+            NoticiaRepository(db).publicar(ref_id)
+        atualizar_reserva_cota(db, reserva_cota_id, "published")
+        db.commit()
+    except Exception:
+        # Após a chamada externa, qualquer falha de confirmação é conservadora:
+        # a publicação pode ter sido aceita e a cota não deve ser liberada.
+        try:
+            atualizar_reserva_cota(db, reserva_cota_id, "uncertain")
+            db.commit()
+        except Exception:
+            db.rollback()
+        raise
 
     return {
         "ok": True, "id": f"{tipo}:{ref_id}", "tipo": tipo,

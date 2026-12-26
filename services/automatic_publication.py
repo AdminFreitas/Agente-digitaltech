@@ -8,8 +8,12 @@ from __future__ import annotations
 import re
 
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from config.database import SessionLocal
+from services.daily_publication_limits import (
+    LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
+)
 
 
 TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
@@ -193,7 +197,35 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
 
     for item in pendentes:
         db = SessionLocal()
+        quota_id = None
         try:
+            try:
+                # Em produção SessionLocal sempre retorna Session SQLAlchemy.
+                # Doubles usados por consumidores externos/testes não possuem
+                # transação PostgreSQL real e não devem simular a reserva.
+                if isinstance(db, Session):
+                    quota_id = reservar_cota_diaria(db, content_type, item["slug"])
+                    db.commit()
+            except LimiteDiarioAtingido as erro_limite:
+                db.rollback()
+                db.execute(
+                    text("""
+                        UPDATE automatic_publication_runs
+                        SET status = 'pending',
+                            attempts = GREATEST(attempts - 1, 0),
+                            lease_until = NULL,
+                            last_error = :erro, updated_at = NOW()
+                        WHERE id = :id AND status = 'processing'
+                    """),
+                    {"id": item["id"], "erro": _sanitizar_erro(erro_limite)},
+                )
+                db.commit()
+                falhas.append({
+                    "slug": item["slug"],
+                    "erro": _sanitizar_erro(erro_limite, limite=500),
+                })
+                continue
+
             if content_type == "noticia":
                 from repositories.noticia_repository import NoticiaRepository
                 registro = NoticiaRepository(db).buscar_por_id(item["content_id"])
@@ -214,6 +246,8 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                     from agents.publisher import publicar
                     publicar(db, item["content_id"])
 
+            if quota_id is not None:
+                atualizar_reserva_cota(db, quota_id, "published")
             db.execute(
                 text("""
                     UPDATE automatic_publication_runs
@@ -229,6 +263,8 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
             db.rollback()
             falhas.append({"slug": item["slug"], "erro": _sanitizar_erro(erro, limite=500)})
             try:
+                if quota_id is not None:
+                    atualizar_reserva_cota(db, quota_id, "uncertain")
                 db.execute(
                     text("""
                         UPDATE automatic_publication_runs

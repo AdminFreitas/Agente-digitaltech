@@ -18,6 +18,9 @@ from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial, encontrar_pauta_repetida
+from services.daily_publication_limits import (
+    reservar_cota_diaria, atualizar_reserva_cota, verificar_cota_diaria,
+)
 from services.automatic_publication import (
     iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
@@ -65,6 +68,8 @@ def gerar_e_processar_artigo(
                 "publicacoes_automaticas_pendentes: "
                 + str(recuperacao["falhas"][:3])
             )
+        with _sessao_curta() as db:
+            verificar_cota_diaria(db, "artigo")
 
     # 0. Deduplicação semântica antes de pesquisar ou chamar qualquer LLM.
     with _sessao_curta() as db:
@@ -198,8 +203,12 @@ def gerar_e_processar_artigo(
     # linguísticas e de imagem. O vínculo com o artigo é gravado na mesma
     # transação que persiste o conteúdo.
     automatic_run_id = None
+    daily_reservation_id = None
     if publicar_imediatamente:
         with _sessao_curta() as db:
+            daily_reservation_id = reservar_cota_diaria(
+                db, "artigo", artigo["slug"]
+            )
             automatic_run_id = iniciar_execucao(db, "artigo", artigo["slug"])
 
     # 4. Salva no banco — sessão CURTA, fecha imediatamente
@@ -212,6 +221,7 @@ def gerar_e_processar_artigo(
         if automatic_run_id is not None:
             try:
                 with _sessao_curta() as db:
+                    atualizar_reserva_cota(db, daily_reservation_id, "released")
                     marcar_falha_sem_conteudo(db, automatic_run_id, erro)
             except Exception as erro_journal:
                 print(f"[Journal] Não foi possível registrar falha pré-persistência: {erro_journal}")
@@ -239,9 +249,11 @@ def gerar_e_processar_artigo(
             with _sessao_curta() as db:
                 resultado_publicacao = publisher.publicar(db, artigo_id)
             with _sessao_curta() as db:
+                atualizar_reserva_cota(db, daily_reservation_id, "published")
                 marcar_publicada(db, automatic_run_id)
         except Exception as erro:
             with _sessao_curta() as db:
+                atualizar_reserva_cota(db, daily_reservation_id, "uncertain")
                 marcar_pendente(db, automatic_run_id, erro)
             raise
         resultado["status"] = resultado_publicacao["status"]

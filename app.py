@@ -19,6 +19,10 @@ from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
 from agents import publisher
 from services.painel_publicacao_manual import publicar_manual
+from services.daily_publication_limits import (
+    LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
+    categoria_cota_conteudo,
+)
 import re
 import unicodedata
 from pipeline.gerar_artigos import gerar_e_processar_artigo
@@ -725,8 +729,23 @@ def publicar_artigo_existente(artigo_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Artigo já está publicado")
 
     try:
+        categoria_cota = categoria_cota_conteudo(db, "artigo", artigo_id)
+        reserva_cota_id = reservar_cota_diaria(
+            db, categoria_cota, f"painel:artigo:{artigo_id}"
+        )
+    except LimiteDiarioAtingido as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    try:
         resultado = publisher.publicar(db, artigo_id)
+        atualizar_reserva_cota(db, reserva_cota_id, "published")
+        db.commit()
     except Exception as exc:
+        try:
+            atualizar_reserva_cota(db, reserva_cota_id, "uncertain")
+            db.commit()
+        except Exception:
+            db.rollback()
         logger.exception("Falha ao publicar no GitHub")
         raise HTTPException(status_code=502, detail="Erro ao publicar no GitHub.") from exc
 
@@ -1187,12 +1206,30 @@ def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
             repo = NoticiaRepository(db)
             if not repo.buscar_por_id(ref_id):
                 raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-            resultado = publisher.publicar_noticia(db, ref_id)
-            return {"ok": True, "id": id, "message": "Publicado", "resultado": resultado}
-        if not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
+        elif not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
             raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-        resultado = publisher.publicar(db, ref_id)
+
+        categoria_cota = categoria_cota_conteudo(db, tipo, ref_id)
+        reserva_cota_id = reservar_cota_diaria(
+            db, categoria_cota, f"painel:{tipo}:{ref_id}"
+        )
+        try:
+            if tipo == "noticia":
+                resultado = publisher.publicar_noticia(db, ref_id)
+            else:
+                resultado = publisher.publicar(db, ref_id)
+            atualizar_reserva_cota(db, reserva_cota_id, "published")
+            db.commit()
+        except Exception:
+            try:
+                atualizar_reserva_cota(db, reserva_cota_id, "uncertain")
+                db.commit()
+            except Exception:
+                db.rollback()
+            raise
         return {"ok": True, "id": id, "message": "Publicado", "resultado": resultado}
+    except LimiteDiarioAtingido as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except HTTPException:
         raise
     except ValueError as exc:
