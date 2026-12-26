@@ -131,6 +131,28 @@ class StockImageOnlyTests(unittest.TestCase):
             )
         self.assertEqual(imagem["imagem_fonte"], "Openverse — acervo stocksnap (provedor flickr)")
 
+    def test_openverse_general_search_runs_only_on_first_image_query(self):
+        with (
+            patch("radar.images._fontes_openverse_adicionais", return_value="source-a,source-b"),
+            patch(
+                "radar.images._consultar_openverse",
+                side_effect=[{"results": []}] * 4,
+            ) as consultar,
+            patch("radar.images._buscar_imagem_commons", return_value=None),
+            patch("radar.images._buscar_imagem_pexels", return_value=None),
+        ):
+            with self.assertRaises(images.RadarImageError):
+                images.buscar_imagem_item(
+                    "prompt injection",
+                    "prompt injection AI agent cybersecurity",
+                    validar_url=False,
+                )
+        self.assertLessEqual(consultar.call_count, 4)
+        self.assertTrue(consultar.call_args_list[0].kwargs["incluir_geral"])
+        self.assertTrue(
+            all(not chamada.kwargs["incluir_geral"] for chamada in consultar.call_args_list[1:])
+        )
+
     def test_starlink_topic_matches_satellite_internet_visual(self):
         ok, _ = images._corresponde_ao_item(
             images._tokens("SpaceX Starlink Ukraine drones"),
