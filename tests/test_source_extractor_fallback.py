@@ -34,6 +34,24 @@ class SourceExtractorSemanticFallbackTests(unittest.TestCase):
         self.assertNotIn("Rodapé", resultado["conteudo_fonte"])
 
     @unittest.skipIf(source_extractor.trafilatura is None, "Trafilatura não instalada")
+    def test_retries_trafilatura_with_recall_before_semantic_fallback(self):
+        corpo = (
+            "O boletim técnico descreve vulnerabilidades corrigidas, versões afetadas, "
+            "medidas de mitigação e referências oficiais para verificar os detalhes. " * 5
+        )
+        html = "<html><body><main><div>Conteúdo técnico</div></main></body></html>"
+        with patch.object(source_extractor, "_baixar_html_seguro", return_value=(html, "https://example.org/security")), \
+             patch.object(source_extractor.trafilatura, "extract", side_effect=[None, corpo]) as extrair, \
+             patch.object(source_extractor.trafilatura, "extract_metadata", return_value=None), \
+             patch.object(source_extractor, "_extrair_texto_html_semantico", return_value=""):
+            resultado = source_extractor.extrair_conteudo_fonte("https://example.org/security")
+
+        self.assertTrue(resultado["fonte_extraida"])
+        self.assertEqual(resultado["metodo_extracao"], "trafilatura_recall")
+        self.assertEqual(extrair.call_count, 2)
+        self.assertIn("medidas de mitigação", resultado["conteudo_fonte"])
+
+    @unittest.skipIf(source_extractor.trafilatura is None, "Trafilatura não instalada")
     def test_json_ld_article_body_is_preserved_before_script_removal(self):
         import json
         corpo = (
