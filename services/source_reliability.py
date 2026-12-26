@@ -18,7 +18,7 @@ DOMINIOS_PRIMARIOS = {
     "github.blog", "cloudflare.com", "google.com", "googleblog.com",
     "blog.google", "googleprojectzero.blogspot.com", "letsencrypt.org",
     "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",
-    "owasp.github.io", "owasp.org", "certificate.transparency.dev",
+    "owasp.github.io", "owasp.org", "certificate.transparency.dev", "projectzero.google",
     "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io",
     "android.com", "apple.com",
 }
@@ -26,7 +26,7 @@ DOMINIOS_SECUNDARIOS = {
     "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
     "theverge.com", "techcrunch.com", "wired.com", "nature.com",
     "science.org", "theregister.com", "thoughtworks.com",
-    "projectzero.google", "anmolkabra.com", "tomshardware.com",
+    "anmolkabra.com", "tomshardware.com",
     "bleepingcomputer.com", "securityweek.com", "darkreading.com",
     "krebsonsecurity.com", "therecord.media", "infosecurity-magazine.com",
     "helpnetsecurity.com", "scmagazine.com", "thehackernews.com",
