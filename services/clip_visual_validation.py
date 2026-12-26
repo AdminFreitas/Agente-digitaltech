@@ -190,7 +190,7 @@ class ClipRuntime:
         scores = []
         for prompt in prompts:
             text_vector = self._text_embedding(prompt)
-            scores.append(float(np.dot(image_vector, text_vector)))
+            scores.append(float(self.np.dot(image_vector, text_vector)))
         return scores
 
 
