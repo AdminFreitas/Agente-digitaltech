@@ -2,6 +2,8 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from social.linkedin.daily_limit import reservar_cota_diaria
+
 
 class SocialPublicationRepository:
     def __init__(self, db: Session):
@@ -46,14 +48,20 @@ class SocialPublicationRepository:
                 f"(estado={existente['estado']}); duplicidade bloqueada."
             )
 
-        enviados = self.db.execute(text("""
-            SELECT COUNT(*) FROM social_publicacoes
-            WHERE rede_id=:rede_id AND conta_destino=:conta
-              AND enviado_em >= date_trunc('day', NOW())
-              AND estado IN ('enviando','publicado','requer_conferencia')
-        """), {"rede_id": rede_id, "conta": conta_destino}).scalar_one()
-        if teto <= 0 or int(enviados) >= teto:
-            raise RuntimeError(f"Teto diário de {rede_codigo} atingido ({teto}).")
+        if teto <= 0:
+            raise RuntimeError(f"Teto diário de {rede_codigo} desativado ({teto}).")
+        if rede_codigo == "linkedin":
+            # O advisory lock permanece ativo até o INSERT/UPDATE e o commit abaixo.
+            reservar_cota_diaria(self.db, "artigo")
+        else:
+            enviados = self.db.execute(text("""
+                SELECT COUNT(*) FROM social_publicacoes
+                WHERE rede_id=:rede_id AND conta_destino=:conta
+                  AND enviado_em >= date_trunc('day', NOW())
+                  AND estado IN ('enviando','publicado','requer_conferencia')
+            """), {"rede_id": rede_id, "conta": conta_destino}).scalar_one()
+            if int(enviados) >= teto:
+                raise RuntimeError(f"Teto diário de {rede_codigo} atingido ({teto}).")
 
         if existente:
             publicacao_id = existente["id"]
