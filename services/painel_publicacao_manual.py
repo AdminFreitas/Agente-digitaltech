@@ -99,31 +99,37 @@ def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | Non
         raise ValueError("A URL da imagem não pode apontar para endereços privados ou locais.")
     try:
         with httpx.Client(timeout=12.0, follow_redirects=False) as client:
-            resposta = client.get(valor, headers={"Range": "bytes=0-11"}, stream=True)
-            try:
+            with client.stream("GET", valor, headers={"Range": "bytes=0-11"}) as resposta:
                 if resposta.status_code not in (200, 206):
                     raise ValueError("A URL da capa não está publicamente acessível (HTTP inválido).")
                 content_type = resposta.headers.get("content-type", "").split(";", 1)[0].lower()
                 if content_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
                     raise ValueError("A URL informada não retorna uma imagem JPEG, PNG, GIF ou WebP.")
                 tamanho = resposta.headers.get("content-length")
-                if resposta.status_code == 200 and tamanho and int(tamanho) > 12 * 1024 * 1024:
+                if tamanho and int(tamanho) > 12 * 1024 * 1024:
                     raise ValueError("A imagem vinculada excede o limite de 12 MB.")
                 content_range = resposta.headers.get("content-range", "")
-                total = re.search(r"/(\d+)$", content_range)
+                total = re.search(r"/(\\d+)$", content_range)
                 if total and int(total.group(1)) > 12 * 1024 * 1024:
                     raise ValueError("A imagem vinculada excede o limite de 12 MB.")
-                amostra = resposta.read(12)
+
+                amostra = bytearray()
+                total_lido = 0
+                for bloco in resposta.iter_bytes(chunk_size=64 * 1024):
+                    total_lido += len(bloco)
+                    if total_lido > 12 * 1024 * 1024:
+                        raise ValueError("A imagem vinculada excede o limite de 12 MB.")
+                    if len(amostra) < 12:
+                        amostra.extend(bloco[:12 - len(amostra)])
+
                 assinaturas_url = {
-                    "image/jpeg": amostra.startswith(bytes.fromhex("ffd8ff")),
-                    "image/png": amostra.startswith(bytes.fromhex("89504e470d0a1a0a")),
-                    "image/gif": amostra.startswith((b"GIF87a", b"GIF89a")),
+                    "image/jpeg": bytes(amostra).startswith(bytes.fromhex("ffd8ff")),
+                    "image/png": bytes(amostra).startswith(bytes.fromhex("89504e470d0a1a0a")),
+                    "image/gif": bytes(amostra).startswith((b"GIF87a", b"GIF89a")),
                     "image/webp": len(amostra) >= 12 and amostra[:4] == b"RIFF" and amostra[8:12] == b"WEBP",
                 }
                 if not assinaturas_url.get(content_type, False):
                     raise ValueError("O conteúdo da URL não corresponde ao formato de imagem declarado.")
-            finally:
-                resposta.close()
     except httpx.HTTPError as exc:
         raise ValueError("Não foi possível acessar a URL pública da imagem.") from exc
     return {
