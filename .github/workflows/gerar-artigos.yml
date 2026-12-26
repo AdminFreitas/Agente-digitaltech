@@ -517,3 +517,5 @@ jobs:
 # Execução controlada de produção autorizada em 2026-12-26 após a correção do verificador factual (PR #174).
 
 # Segunda tentativa controlada autorizada em 2026-12-26 após a persistência SEO e a remoção da subcategoria desativada.
+
+# Terceira tentativa controlada autorizada em 2026-12-26 após correção da descoberta OAuth/PKCE e do retry de pautas duplicadas.
