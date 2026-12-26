@@ -533,10 +533,13 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
+    fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
     for termo in consultas:
         try:
-            payload = _consultar_openverse(termo, http_get)
+            payload = _consultar_openverse(termo, http_get, fontes=fontes_adicionais)
+            if not (payload.get("results") or []) and fontes_adicionais:
+                payload = _consultar_openverse(termo, http_get)
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
