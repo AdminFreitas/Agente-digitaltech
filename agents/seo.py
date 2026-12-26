@@ -402,6 +402,7 @@ def _aplicar_fallbacks(
 ) -> _SeoGeoResult:
     """Aplica fallbacks seguros quando o LLM retorna campos vazios ou inválidos."""
     titulo = artigo.get("titulo", "")
+    categoria = artigo.get("categoria", "")
     excerpt = artigo.get("excerpt", "")
     conteudo = artigo.get("conteudo_markdown", "")
 
