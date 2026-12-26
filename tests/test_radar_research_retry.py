@@ -84,3 +84,38 @@ def test_radar_bloqueia_pauta_quando_retentativas_nao_encontram_segunda_fonte():
     assert erros == ["falha_google_news", "feed_sem_fontes_novas"]
     assert len(evidencias) == 2
     assert descoberta.call_count == 2
+
+def test_radar_pesquisa_complementar_mesmo_sem_extracao_inicial():
+    fontes_descobertas = [
+        _evidencia(
+            "https://github.com/acme/projeto",
+            "primary",
+            "Documentação oficial do projeto com descrição técnica, histórico de alterações e contexto suficiente para verificar a implementação.",
+        ),
+        _evidencia(
+            "https://revista.example.org/acme",
+            "independent",
+            "Publicação editorial independente que descreve a atualização técnica, apresenta contexto próprio e confirma os detalhes observados.",
+        ),
+        _evidencia(
+            "https://security.example.net/acme",
+            "independent",
+            "Análise de segurança publicada por outra organização, com apuração própria, detalhes técnicos verificáveis e confirmação independente da alteração.",
+        ),
+    ]
+
+    with patch(
+        "pipeline.gerar_radar.pesquisador._descobrir_e_extrair_fontes",
+        return_value=(fontes_descobertas, []),
+    ) as descoberta:
+        evidencias, validacao, erros, tentativas = _pesquisar_fontes_com_retry(
+            "Acme projeto",
+            [SimpleNamespace(title="Atualização do Acme")],
+            [],
+        )
+
+    assert validacao["aprovada"] is True
+    assert len(evidencias) == 3
+    assert erros == []
+    assert tentativas == 1
+    descoberta.assert_called_once()
