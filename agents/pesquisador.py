@@ -2696,7 +2696,8 @@ def _sao_mesma_historia(a: CandidatoNoticia, b: CandidatoNoticia) -> bool:
 def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tendencias: list[dict] | None = None) -> str:
     """
     Sugere um tema novo e específico de artigo evergreen dentro da
-    categoria, evitando repetir temas recentes.
+    categoria, evitando repetir temas recentes. Sem sinais alinhados,
+    usa pauta determinística para não iniciar pesquisa com tema inventado.
     """
     bloqueio = ""
     if temas_recentes:
