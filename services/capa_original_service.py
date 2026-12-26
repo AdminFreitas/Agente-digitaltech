@@ -5,6 +5,7 @@ import io
 import time
 import textwrap
 from typing import Any
+from urllib.parse import urljoin
 
 import httpx
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
@@ -374,33 +375,46 @@ def _verificar_capa_publicada(
 
 
 def _baixar_original(url: str) -> tuple[bytes, str]:
-    if not url or not url.startswith(("https://", "http://")):
-        raise ValueError("URL da imagem licenciada inválida.")
+    if not url or not url.startswith("https://"):
+        raise ValueError("URL da imagem licenciada precisa ser HTTPS.")
+    from services.source_extractor import _validar_url_publica
+
     cabecalhos = {
         "User-Agent": "DigitalTechBot/1.0",
         "Accept": "image/avif,image/webp,image/*,*/*;q=0.8",
     }
-    partes: list[bytes] = []
-    total = 0
-    with httpx.Client(timeout=30, follow_redirects=True) as client:
-        with client.stream("GET", url, headers=cabecalhos) as response:
-            response.raise_for_status()
-            tamanho_declarado = response.headers.get("Content-Length")
-            try:
-                tamanho_declarado_int = int(tamanho_declarado or 0)
-            except (TypeError, ValueError):
-                tamanho_declarado_int = 0
-            if tamanho_declarado_int > MAX_IMAGE_BYTES:
-                raise ValueError("Imagem licenciada excede 12 MB.")
-            for parte in response.iter_bytes():
-                if not parte:
+    atual = url
+    with httpx.Client(timeout=30, follow_redirects=False) as client:
+        for _ in range(5):
+            # Revalida cada destino para impedir redirecionamento para IP privado.
+            _validar_url_publica(atual)
+            with client.stream("GET", atual, headers=cabecalhos) as response:
+                if response.status_code in {301, 302, 303, 307, 308}:
+                    destino = response.headers.get("Location")
+                    if not destino:
+                        raise ValueError("Redirecionamento da imagem sem Location.")
+                    atual = urljoin(atual, destino)
                     continue
-                total += len(parte)
-                if total > MAX_IMAGE_BYTES:
-                    raise ValueError("Imagem licenciada excede 12 MB durante o download.")
-                partes.append(parte)
-            content_type = response.headers.get("Content-Type", "")
-    return b"".join(partes), content_type
+                response.raise_for_status()
+                tamanho_declarado = response.headers.get("Content-Length")
+                try:
+                    tamanho_declarado_int = int(tamanho_declarado or 0)
+                except (TypeError, ValueError):
+                    tamanho_declarado_int = 0
+                if tamanho_declarado_int > MAX_IMAGE_BYTES:
+                    raise ValueError("Imagem licenciada excede 12 MB.")
+                partes: list[bytes] = []
+                total = 0
+                for parte in response.iter_bytes():
+                    if not parte:
+                        continue
+                    total += len(parte)
+                    if total > MAX_IMAGE_BYTES:
+                        raise ValueError("Imagem licenciada excede 12 MB durante o download.")
+                    partes.append(parte)
+                content_type = response.headers.get("Content-Type", "")
+                return b"".join(partes), content_type
+    raise ValueError("Imagem excedeu o limite de redirecionamentos permitidos.")
 
 
 def criar_capa_artigo(
