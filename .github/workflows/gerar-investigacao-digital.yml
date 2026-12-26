@@ -68,9 +68,11 @@ jobs:
 
       - name: Compilar módulos e validar corroboração sem credenciais
         run: |
-          python -m compileall -q agents/pesquisador.py services/source_reliability.py pipeline/gerar_investigacoes.py
+          python -m compileall -q agents/pesquisador.py agents/revisor.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
+          import json
           from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas
+          from agents.revisor import _interpretar_resposta_verificacao, _montar_prompt_retentativa_verificacao, _normalizar_url_evidencia
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
 
@@ -110,6 +112,22 @@ jobs:
               {"url": "https://owasp.org/a", "titulo": "Fonte A", "confiabilidade": {"nivel": "alta"}},
               {"url": "https://cisa.gov/b", "titulo": "Fonte B", "confiabilidade": {"nivel": "alta"}},
           ])["aprovada"], "Duas fontes primárias não substituem a fonte secundária"
+
+          url_evidenciada = "https://www.microsoft.com/en-us/security/blog/2026/12/23/behind-the-prompts/"
+          url_equivalente = "https://microsoft.com/en-us/security/blog/2026/12/23/behind-the-prompts?utm_source=feed"
+          assert _normalizar_url_evidencia(url_evidenciada) == _normalizar_url_evidencia(url_equivalente), "Variações seguras de URL devem normalizar"
+          resposta = json.dumps({"afirmacoes": [{"texto": "Fato verificável", "suportada": True, "fonte": url_equivalente, "motivo": ""}]})
+          verificacao = _interpretar_resposta_verificacao(resposta, {url_evidenciada})
+          assert verificacao["aprovada"] and verificacao["afirmacoes"][0]["fonte"] == url_evidenciada, "URL equivalente deve mapear para a URL evidenciada"
+          prompt_retentativa = _montar_prompt_retentativa_verificacao("prompt", "resposta inválida", "fonte inválida", {url_evidenciada})
+          assert url_evidenciada in prompt_retentativa, "Retentativa deve listar URLs permitidas"
+          resposta_invalida = json.dumps({"afirmacoes": [{"texto": "Fato", "suportada": True, "fonte": "https://example.invalid/outra-pagina", "motivo": ""}]})
+          try:
+              _interpretar_resposta_verificacao(resposta_invalida, {url_evidenciada})
+          except ValueError as erro:
+              assert "fonte_nao_presente_nas_evidencias" in str(erro), "Fonte externa deve continuar bloqueada"
+          else:
+              raise AssertionError("Fonte não evidenciada não pode ser aprovada")
           print("Validações de corroboração aprovadas.")
           PY
 
