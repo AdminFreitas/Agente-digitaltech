@@ -504,9 +504,34 @@ class EditorChefe:
         representantes = []
         for grupo in grupos:
             escolhido = self._escolher_representante(grupo)
-            escolhido["_quantidade_fontes"] = len({c.get("fonte", "").strip().lower() for c in grupo if c.get("fonte")})
-            escolhido["_fontes_relacionadas"] = sorted({c.get("fonte", "") for c in grupo if c.get("fonte")})
-            escolhido["_links_relacionados"] = sorted({c.get("link", "") for c in grupo if c.get("link")})
+            fontes_relacionadas = set()
+            links_relacionados = set()
+            for candidato_grupo in grupo:
+                fonte = str(candidato_grupo.get("fonte") or "").strip()
+                link = str(candidato_grupo.get("link") or "").strip()
+                if fonte:
+                    fontes_relacionadas.add(fonte)
+                if link.startswith(("https://", "http://")):
+                    links_relacionados.add(link)
+
+                # O pesquisador já agrupa fontes independentes em
+                # CandidatoNoticia.fontes_adicionais. Preservar esses links
+                # evita perder a corroboração antes da extração do pipeline.
+                adicionais = candidato_grupo.get("fontes_adicionais", [])
+                if isinstance(adicionais, list):
+                    for adicional in adicionais:
+                        if not isinstance(adicional, dict):
+                            continue
+                        fonte_adicional = str(adicional.get("fonte") or "").strip()
+                        link_adicional = str(adicional.get("link") or "").strip()
+                        if fonte_adicional:
+                            fontes_relacionadas.add(fonte_adicional)
+                        if link_adicional.startswith(("https://", "http://")):
+                            links_relacionados.add(link_adicional)
+
+            escolhido["_quantidade_fontes"] = len(fontes_relacionadas) or len(links_relacionados)
+            escolhido["_fontes_relacionadas"] = sorted(fontes_relacionadas)
+            escolhido["_links_relacionados"] = sorted(links_relacionados)
             representantes.append(escolhido)
 
         return representantes
