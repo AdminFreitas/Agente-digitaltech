@@ -20,6 +20,7 @@ DOMINIOS_PRIMARIOS = {
     "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",
     "owasp.github.io", "owasp.org", "certificate.transparency.dev",
     "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io",
+    "android.com", "apple.com",
 }
 DOMINIOS_SECUNDARIOS = {
     "reuters.com", "apnews.com", "bbc.com", "arstechnica.com",
