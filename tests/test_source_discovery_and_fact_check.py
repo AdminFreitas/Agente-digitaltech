@@ -99,6 +99,19 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertNotIn('"oculto"', consulta)
         self.assertNotIn('"milhões"', consulta)
 
+    def test_zero_day_mobile_topic_adds_official_primary_sources(self):
+        from agents.pesquisador import _fontes_primarias_tematicas
+
+        fontes = _fontes_primarias_tematicas(
+            "Como funcionam vulnerabilidades zero-day em celulares"
+        )
+        urls = {fonte["url"] for fonte in fontes}
+
+        self.assertIn("https://www.cisa.gov/known-exploited-vulnerabilities-catalog", urls)
+        self.assertIn("https://nvd.nist.gov/vuln/search", urls)
+        self.assertIn("https://source.android.com/docs/security/bulletin", urls)
+        self.assertIn("https://support.apple.com/en-us/100100", urls)
+
     def test_sanitiza_detalhes_externos_antes_do_log(self):
         detalhe = (
             "Falha Bearer abc.def.ghi api_key=segredo "
