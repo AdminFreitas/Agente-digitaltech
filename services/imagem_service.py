@@ -444,7 +444,9 @@ def buscar_imagem_capa(
     imagem, autor, licença nem usa fundo genérico gerado por IA.
     """
     titulo = " ".join(str(titulo or "").split())
-    nome = _extrair_palavras_chave(titulo) or titulo
+    # Combina título e tema: o assunto visual pode estar explicado no resumo,
+    # mesmo quando o título editorial usa uma formulação abstrata.
+    nome = _extrair_palavras_chave(f"{titulo} {tema or ''}", max_palavras=8) or titulo
     if not nome:
         return None
 
