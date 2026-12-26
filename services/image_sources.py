@@ -427,6 +427,51 @@ def _vam(q: str) -> dict | None:
     return None
 
 
+def _getty(q: str) -> dict | None:
+    # Getty publica um endpoint SPARQL e links IIIF. Só imagens explicitamente CC0 entram.
+    sparql = f'''
+    PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+    SELECT DISTINCT ?object ?label WHERE {{
+      ?object a crm:E22_Human-Made_Object ;
+              rdfs:label ?label .
+      FILTER(CONTAINS(LCASE(STR(?label)), LCASE("{q.replace(chr(34), "")}")))
+    }} LIMIT 8
+    '''
+    response = httpx.get(
+        "https://data.getty.edu/museum/collection/sparql",
+        params={"query": sparql},
+        headers={**HEADERS, "Accept": "application/sparql-results+json"},
+        timeout=TIMEOUT,
+        follow_redirects=True,
+    )
+    response.raise_for_status()
+    data = response.json()
+    bindings = data.get("results", {}).get("bindings", [])
+    for binding in bindings:
+        object_url = binding.get("object", {}).get("value")
+        label = binding.get("label", {}).get("value")
+        if not object_url:
+            continue
+        item = _get(object_url)
+        for image in item.get("representation") or []:
+            rights = []
+            for right in image.get("subject_to") or []:
+                for classified in right.get("classified_as") or []:
+                    rights.append(_texto(classified.get("id")))
+            if not any("creativecommons.org/publicdomain/zero/1.0" in x for x in rights):
+                continue
+            image_id = _texto(image.get("id")).rstrip("/").split("/")[-1]
+            if not image_id:
+                continue
+            url = f"https://media.getty.edu/iiif/image/{image_id}/full/800,/0/default.jpg"
+            result = _resultado("Getty Open Content", url, label, "J. Paul Getty Museum",
+                object_url, "CC0", "https://creativecommons.org/publicdomain/zero/1.0/", q)
+            if result:
+                return result
+    return None
+
+
 def _mds(q: str) -> dict | None:
     token = os.getenv("MDS_API_TOKEN", "").strip()
     if not token:
@@ -465,7 +510,7 @@ PROVEDORES_ADICIONAIS = (
     ("Museum of New Zealand Te Papa", _tepapa),
     ("Minneapolis Institute of Art", _mia),
     ("Victoria and Albert Museum", _vam),
-    ("Getty Open Content", None),  # reservado até a consulta SPARQL e o direito da imagem serem confirmados
+    ("Getty Open Content", _getty),
     ("Museum Data Service", _mds),
 )
 
