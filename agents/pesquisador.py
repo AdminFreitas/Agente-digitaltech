@@ -616,7 +616,7 @@ _SINONIMOS_RELEVANCIA = {
 def _normalizar_texto_relevancia(valor: str) -> str:
     texto = unicodedata.normalize("NFKD", str(valor or ""))
     texto = texto.encode("ascii", "ignore").decode("ascii").lower()
-    return re.sub(r"\\s+", " ", texto).strip()
+    return re.sub(r"\s+", " ", texto).strip()
 
 
 def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[str]]:
@@ -627,7 +627,7 @@ def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     ))
     texto_normalizado = _normalizar_texto_relevancia(texto_fonte)
-    tokens = re.findall(r"[\\wÀ-ÿ][\\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+    tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
     correspondencias = []
 
     for token in dict.fromkeys(tokens):
@@ -640,7 +640,7 @@ def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[
             continue
         variantes = _SINONIMOS_RELEVANCIA.get(token_normalizado, (token_normalizado,))
         encontrou = any(
-            re.search(rf"\\b{re.escape(_normalizar_texto_relevancia(variante))}\\b", texto_normalizado)
+            re.search(rf"\b{re.escape(_normalizar_texto_relevancia(variante))}\b", texto_normalizado)
             for variante in variantes
         )
         if encontrou:
