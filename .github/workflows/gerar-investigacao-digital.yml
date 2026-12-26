@@ -36,10 +36,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: digitaltech-investigacao-publicacao
-  cancel-in-progress: false
-
 jobs:
 
   validar-codigo:
@@ -160,6 +156,9 @@ jobs:
           PY
 
   gerar-publicar:
+    concurrency:
+      group: digitaltech-investigacao-publicacao
+      cancel-in-progress: false
     needs: validar-codigo
     if: >-
       always() &&
