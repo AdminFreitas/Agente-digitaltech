@@ -3,7 +3,7 @@
 > Documentação normativa para o agente **Agente-digitaltech**. O agente DEVE ler e obedecer estes arquivos
 > antes de gerar ou publicar qualquer conteúdo em rede social.
 
-Última revisão geral: **2026-12-04**
+Última revisão geral: **2026-12-26**
 
 ## Como ler os rótulos de confiança
 
@@ -36,7 +36,7 @@ Todo fato nestes documentos recebe um rótulo. O agente **só pode tratar como r
 
 | Rede | Viável hoje? | Motivo central |
 |---|---|---|
-| LinkedIn | Sim (perfil pessoal) | `w_member_social` permite postar como membro; precisa trocar `article` por `image` post |
+| LinkedIn | Sim (perfil pessoal) | `w_member_social` permite post textual ou com imagem nativa; imagem é opcional quando não há capa licenciada |
 | Facebook | Sim (Página) | Pages API publica foto + texto; precisa Página e token de Página |
 | Instagram | Sim (conta profissional própria) | Standard Access basta para conta própria |
 | X | **Não, por requisito de custo zero** | A criação via API custa US$ 0,015 mesmo sem URL; com URL, US$ 0,20. Não ativar API paga. |
