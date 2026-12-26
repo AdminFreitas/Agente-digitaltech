@@ -478,6 +478,7 @@ jobs:
               raise SystemExit("O agente não confirmou a publicação do artigo.")
           PY
 
+      # Recuperação controlada após correção de pesquisa editorial — 26/12/2026.
       - name: Gerar e publicar artigo automático
         if: ${{ github.event_name != 'workflow_dispatch' }}
         run: python rodar_agente.py --artigo
