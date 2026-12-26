@@ -901,7 +901,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "prática", "estrategias", "estratégias", "executar", "planejar",
     "implementar", "entender", "melhor", "descobrir", "localização",
     "localizacao", "física", "fisica", "antes", "bloqueado", "bloqueada",
-    "domínio", "dominio", "avançado", "avancado", "mercado", "operação", "operacao", "oculto", "oculta", "vale", "milhões",
+    "domínio", "dominio", "avançado", "avancado", "operação", "operacao", "oculto", "oculta", "vale", "milhões",
     "milhoes", "onde", "sem", "pode", "podem", "investigador",
     "investigadores", "pesquisador", "pesquisadores", "redes", "mapear", "mapa", "mapas", "digital", "identificar", "identificacao",
     "identificação", "perfilar", "infraestrutura",
