@@ -107,6 +107,7 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
              AND sp.conta_destino = :conta_destino
              AND sp.versao_conteudo = 1
             WHERE a.status = 'publicado'
+              AND a.criado_em >= NOW() - INTERVAL '14 days'
               AND (
                 sp.id IS NULL
                 OR (
@@ -118,7 +119,7 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
                   ) <= NOW()
                 )
               )
-            ORDER BY COALESCE(a.data_publicacao, a.criado_em) ASC, a.id ASC
+            ORDER BY COALESCE(a.data_publicacao, a.criado_em) DESC, a.id DESC
             LIMIT :limite
         """), {
             "conta_destino": os.getenv("LINKEDIN_PERSON_URN", "").strip(),
