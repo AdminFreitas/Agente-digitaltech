@@ -37,25 +37,29 @@ def data_local_referencia(agora: datetime | None = None):
 def _cotas_instaladas(db) -> bool:
     """Só usa a cota quando tabela, permissões e sequence estão disponíveis."""
     return bool(db.execute(text("""
-        SELECT
-            to_regclass('public.daily_publication_reservations') IS NOT NULL
-            AND has_table_privilege(
-                current_user, 'public.daily_publication_reservations', 'SELECT'
-            )
-            AND has_table_privilege(
-                current_user, 'public.daily_publication_reservations', 'INSERT'
-            )
-            AND has_table_privilege(
-                current_user, 'public.daily_publication_reservations', 'UPDATE'
-            )
-            AND (
-                has_sequence_privilege(
-                    current_user, 'public.daily_publication_reservations_id_seq', 'USAGE'
+        SELECT CASE
+            WHEN to_regclass('public.daily_publication_reservations') IS NULL
+              OR to_regclass('public.daily_publication_reservations_id_seq') IS NULL
+            THEN false
+            ELSE
+                has_table_privilege(
+                    current_user, 'public.daily_publication_reservations', 'SELECT'
                 )
-                OR has_sequence_privilege(
-                    current_user, 'public.daily_publication_reservations_id_seq', 'UPDATE'
+                AND has_table_privilege(
+                    current_user, 'public.daily_publication_reservations', 'INSERT'
                 )
-            )
+                AND has_table_privilege(
+                    current_user, 'public.daily_publication_reservations', 'UPDATE'
+                )
+                AND (
+                    has_sequence_privilege(
+                        current_user, 'public.daily_publication_reservations_id_seq', 'USAGE'
+                    )
+                    OR has_sequence_privilege(
+                        current_user, 'public.daily_publication_reservations_id_seq', 'UPDATE'
+                    )
+                )
+        END
     """)).scalar_one())
 
 
