@@ -147,3 +147,29 @@ def atualizar_reserva_cota(db, reservation_id: int, status: str) -> None:
         """),
         {"id": reservation_id, "status": status},
     )
+
+
+def categoria_cota_conteudo(db, tipo: str, content_id: int) -> str:
+    """Distingue artigos evergreen de investigações na tabela compartilhada artigos."""
+    if tipo == "noticia":
+        return "noticia"
+    if tipo != "artigo":
+        raise ValueError(f"tipo_de_conteudo_invalido_para_cota:{tipo}")
+    row = db.execute(
+        text("""
+            SELECT CASE
+                WHEN c.slug = 'investigacao-digital'
+                  OR p.slug = 'investigacao-digital'
+                THEN 'investigacao'
+                ELSE 'artigo'
+            END
+            FROM public.artigos a
+            LEFT JOIN public.categorias c ON c.id = a.categoria_id
+            LEFT JOIN public.categorias p ON p.id = c.parent_id
+            WHERE a.id = :content_id
+        """),
+        {"content_id": int(content_id)},
+    ).scalar_one_or_none()
+    if row not in {"artigo", "investigacao"}:
+        raise ValueError(f"categoria_de_cota_nao_identificada:artigo:{content_id}")
+    return row
