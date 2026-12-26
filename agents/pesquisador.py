@@ -2839,38 +2839,132 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tenden
     return tema
 
 
-def _fallback_sugerir_tema(categoria: str) -> str:
-    """Fallback determinístico para sugestão de tema."""
+def _fallback_sugerir_tema(
+    categoria: str,
+    temas_recentes: list[str] | None = None,
+) -> str:
+    """Escolhe pauta evergreen da categoria sem repetir títulos já publicados."""
     fallbacks_por_categoria = {
-        "investigação digital — submundo digital": "Como identificar domínios de phishing usando registros DNS públicos e Certificate Transparency",
-        "investigação digital — arquivos ocultos": "Como verificar a autenticidade de documentos digitais usando metadados, hashes e registros públicos",
-        "investigação digital — teorias sob investigação": "Como verificar alegações sobre incidentes cibernéticos usando documentos oficiais e fontes independentes",
-        "investigação digital — laboratório hacker": "Como mapear a superfície de ataque de um domínio próprio usando fontes públicas e OWASP",
-        "investigação digital — fronteiras da tecnologia": "Como funciona a criptografia pós-quântica e quais padrões do NIST já foram publicados",
-        "engenharia de software": "Como aplicar testes de contrato com Pact em APIs Node.js e Go",
-        "desenvolvimento web": "Como proteger APIs web com OAuth 2.0 e PKCE",
-        "open source": "Como auditar dependências open source usando SBOM e o banco de vulnerabilidades OSV",
-        "carreira": "Como montar um portfólio backend com projetos documentados e APIs funcionais",
-        "inteligencia artificial": "Como avaliar respostas de IA generativa com conjuntos de testes e critérios reproduzíveis",
-        "ciberseguranca": "Como identificar phishing usando apenas análise de cabeçalhos de e-mail",
-        "programacao": "Como estruturar testes de integração para APIs RESTful",
-        "cloud": "Como reduzir custos de armazenamento S3 sem perder performance",
-        "devops": "Como implementar rollback automático em pipelines de CI/CD",
-        "privacidade": "Como verificar se seus dados vazaram em breaches conhecidos",
-        "osint": "Como mapear infraestrutura de um domínio usando ferramentas públicas",
-        "dark tech": "Como identificar domínios de phishing usando registros DNS públicos e fontes independentes",
-        "submundo digital": "Como identificar domínios de phishing usando registros DNS públicos e Certificate Transparency",
-        "arquivos ocultos": "Como verificar a autenticidade de documentos digitais usando metadados, hashes e registros públicos",
-        "teorias sob investigação": "Como verificar alegações sobre incidentes cibernéticos usando documentos oficiais e fontes independentes",
-        "laboratório hacker": "Como mapear a superfície de ataque de um domínio próprio usando fontes públicas e OWASP",
-        "fronteiras da tecnologia": "Como funciona a criptografia pós-quântica e quais padrões do NIST já foram publicados",
-        "hardware": "Como escolher SSD NVMe para workstations de desenvolvimento",
-        "banco de dados": "Como otimizar índices PostgreSQL para consultas analíticas",
-        "infraestrutura": "Como configurar failover DNS para alta disponibilidade",
-        "ferramentas": "Como automatizar relatórios de segurança com Python e APIs gratuitas",
+        "investigação digital — submundo digital": [
+            "Como identificar domínios de phishing usando registros DNS públicos e Certificate Transparency",
+            "Como investigar domínios suspeitos usando DNS passivo e certificados TLS públicos",
+            "Como verificar subdomínios e certificados suspeitos com Certificate Transparency",
+        ],
+        "investigação digital — arquivos ocultos": [
+            "Como verificar a autenticidade de documentos digitais usando metadados, hashes e registros públicos",
+            "Como validar a integridade de arquivos digitais com SHA-256 e assinaturas digitais",
+            "Como consultar arquivos da web e registros públicos para reconstruir a origem de um documento",
+        ],
+        "investigação digital — teorias sob investigação": [
+            "Como verificar alegações sobre incidentes cibernéticos usando documentos oficiais e fontes independentes",
+            "Como verificar imagens e vídeos de incidentes usando geolocalização e busca reversa",
+            "Como diferenciar rumor, hipótese e fato em relatos de incidentes tecnológicos",
+        ],
+        "investigação digital — laboratório hacker": [
+            "Como mapear a superfície de ataque de um domínio próprio usando fontes públicas e OWASP",
+            "Como configurar um laboratório local para testar a segurança de APIs próprias",
+            "Como usar OWASP ZAP para identificar problemas comuns em aplicações web próprias",
+        ],
+        "investigação digital — fronteiras da tecnologia": [
+            "Como funciona a criptografia pós-quântica e quais padrões do NIST já foram publicados",
+            "Como funciona a computação confidencial e quais riscos ela reduz",
+            "Como passkeys e WebAuthn reduzem a dependência de senhas",
+        ],
+        "engenharia de software": [
+            "Como aplicar testes de contrato com Pact em APIs Node.js e Go",
+            "Como aplicar versionamento semântico e compatibilidade em APIs REST",
+            "Como usar arquitetura hexagonal para separar domínio e infraestrutura em aplicações backend",
+        ],
+        "desenvolvimento web": [
+            "Como proteger APIs web com OAuth 2.0 e PKCE",
+            "Como implementar autenticação por passkeys com WebAuthn",
+            "Como proteger cookies de sessão com HttpOnly, Secure e SameSite",
+        ],
+        "open source": [
+            "Como auditar dependências open source usando SBOM e o banco de vulnerabilidades OSV",
+            "Como verificar assinaturas e proveniência de pacotes open source com Sigstore e SLSA",
+            "Como identificar vulnerabilidades em dependências JavaScript usando o GitHub Advisory Database e npm audit",
+        ],
+        "carreira": [
+            "Como montar um portfólio backend com projetos documentados e APIs funcionais",
+            "Como documentar APIs backend com OpenAPI e exemplos de uso",
+            "Como estruturar projetos de portfólio com testes automatizados e deploy contínuo",
+        ],
+        "inteligencia artificial": [
+            "Como avaliar respostas de IA generativa com conjuntos de testes e critérios reproduzíveis",
+            "Como implementar RAG com documentos internos e medir a qualidade das respostas",
+            "Como comparar modelos de linguagem usando benchmarks e tarefas reproduzíveis",
+        ],
+        "ciberseguranca": [
+            "Como identificar phishing usando análise de cabeçalhos de e-mail",
+            "Como usar DMARC, DKIM e SPF para reduzir falsificação de e-mails",
+            "Como analisar registros DNS passivos para investigar domínios suspeitos",
+        ],
+        "programacao": [
+            "Como estruturar testes de integração para APIs RESTful",
+            "Como validar contratos de APIs com OpenAPI e ferramentas de teste",
+            "Como usar tipagem estática no Python para reduzir erros em APIs",
+        ],
+        "cloud": [
+            "Como reduzir custos de armazenamento S3 sem perder performance",
+            "Como implementar políticas de ciclo de vida no Amazon S3 para reduzir custos de armazenamento",
+            "Como medir custos de infraestrutura cloud usando tags e práticas FinOps",
+        ],
+        "devops": [
+            "Como implementar rollback automático em pipelines de CI/CD",
+            "Como automatizar releases com aprovação e rollback usando GitHub Actions",
+            "Como aplicar GitOps com Argo CD para manter ambientes Kubernetes sincronizados",
+        ],
+        "privacidade": [
+            "Como verificar se seus dados vazaram em breaches conhecidos",
+            "Como reduzir rastreamento entre sites usando controles de privacidade do navegador",
+            "Como avaliar permissões de aplicativos e limitar coleta desnecessária de dados",
+        ],
+        "osint": [
+            "Como mapear infraestrutura de um domínio usando ferramentas públicas",
+            "Como correlacionar DNS passivo e Certificate Transparency em pesquisas OSINT",
+            "Como validar imagens públicas com busca reversa e metadados verificáveis",
+        ],
+        "dark tech": [
+            "Como identificar domínios de phishing usando registros DNS públicos e fontes independentes",
+            "Como analisar sinais públicos de infraestrutura maliciosa sem interagir com sistemas de terceiros",
+            "Como verificar certificados TLS suspeitos usando fontes públicas",
+        ],
+        "hardware": [
+            "Como escolher SSD NVMe para workstations de desenvolvimento",
+            "Como comparar memória RAM e armazenamento para cargas de desenvolvimento local",
+            "Como monitorar temperatura e saúde de SSDs em workstations",
+        ],
+        "banco de dados": [
+            "Como otimizar índices PostgreSQL para consultas analíticas",
+            "Como analisar planos de execução no PostgreSQL usando EXPLAIN ANALYZE",
+            "Como configurar backups e recuperação point-in-time no PostgreSQL",
+        ],
+        "infraestrutura": [
+            "Como configurar failover DNS para alta disponibilidade",
+            "Como monitorar disponibilidade de serviços com health checks e alertas",
+            "Como planejar redundância de rede para serviços críticos",
+        ],
+        "ferramentas": [
+            "Como automatizar relatórios de segurança com Python e APIs gratuitas",
+            "Como gerar documentação de APIs automaticamente com OpenAPI",
+            "Como automatizar tarefas repetitivas de infraestrutura com Python",
+        ],
     }
     cat_lower = categoria.lower()
-    for key, val in fallbacks_por_categoria.items():
-        if key in cat_lower:
-            return val
-    return f"Como {categoria.lower()} pode melhorar a produtividade de equipes técnicas"
+    candidatos = next(
+        (valores for chave, valores in fallbacks_por_categoria.items() if chave in cat_lower),
+        [f"Como {categoria.lower()} pode melhorar a produtividade de equipes técnicas"],
+    )
+    recentes = [_normalizar_texto(titulo) for titulo in (temas_recentes or []) if str(titulo).strip()]
+    pontuados = []
+    for candidato in candidatos:
+        tokens = _normalizar_texto(candidato)
+        similaridade = max(
+            (_calcular_similaridade_jaccard(tokens, titulo) for titulo in recentes),
+            default=0.0,
+        )
+        pontuados.append((similaridade, candidato))
+        if similaridade < 0.45:
+            return candidato
+    return min(pontuados, key=lambda item: item[0])[1]
