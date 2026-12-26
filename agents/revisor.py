@@ -269,13 +269,13 @@ def _montar_prompt_correcao_factual(artigo: dict, verificacao: dict, tentativa: 
         item for item in verificacao.get("afirmacoes", [])
         if isinstance(item, dict) and not item.get("suportada", False)
     ]
-    lista = "\\n".join(
+    lista = "\n".join(
         f"- Afirmação reprovada: {item.get('texto', '')}\\n"
         f"  Motivo: {item.get('motivo', '')}"
         for item in nao_suportadas
     ) or "- A verificação factual não aprovou o texto; revise as afirmações verificáveis."
 
-    return f\'''Você é o revisor factual do DigitalTech. Esta é a tentativa direcionada {tentativa}/2.
+    return f"""Você é o revisor factual do DigitalTech. Esta é a tentativa direcionada {tentativa}/2.
 
 O verificador identificou as afirmações abaixo como NÃO SUSTENTADAS pelas fontes extraídas:
 {lista}
@@ -301,7 +301,7 @@ FONTES E EVIDÊNCIAS (única base permitida):
 
 CORPO MARKDOWN:
 {_obter_conteudo_artigo(artigo)}
-\'''
+"""
 
 
 def _erro_verificacao(erro: str, detalhe: str | None = None) -> dict:
