@@ -573,16 +573,18 @@ def _papel_fonte_por_url(url: str) -> str:
 
 def _selecionar_evidencias_diversas(evidencias: list[dict], max_fontes: int = 5) -> list[dict]:
     """Prioriza uma fonte primária e uma secundária de domínios distintos."""
-    avaliadas = []
-    dominios_vistos = set()
+    por_dominio = {}
+    prioridade = {"alta": 0, "media": 1, "nao_verificada": 2, "baixa": 3}
     for evidencia in evidencias:
         url = str(evidencia.get("url_canonica_fonte") or evidencia.get("url") or "").strip()
         dominio = dominio_registravel(url)
-        if not dominio or dominio in dominios_vistos:
+        if not dominio:
             continue
-        dominios_vistos.add(dominio)
         nivel = classificar_confiabilidade(url).get("nivel", "nao_verificada")
-        avaliadas.append((evidencia, dominio, nivel))
+        atual = por_dominio.get(dominio)
+        if atual is None or prioridade.get(nivel, 4) < prioridade.get(atual[2], 4):
+            por_dominio[dominio] = (evidencia, dominio, nivel)
+    avaliadas = list(por_dominio.values())
 
     primaria = next((item for item in avaliadas if item[2] == "alta"), None)
     secundaria = next(
