@@ -4,7 +4,12 @@ on:
   pull_request:
     paths:
       - "services/automatic_publication.py"
+      - "services/daily_publication_limits.py"
+      - "services/painel_publicacao_manual.py"
       - "migrations/008_automatic_publication_runs.sql"
+      - "migrations/009_daily_publication_limits.sql"
+      - "app.py"
+      - "pipeline/gerar_radar.py"
       - "repositories/artigo_repository.py"
       - "repositories/noticia_repository.py"
       - "agents/publisher.py"
