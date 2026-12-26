@@ -700,6 +700,17 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
 
+    if "pact" in texto_tema and any(
+        termo in texto_tema for termo in ("go", "golang", "api", "rest")
+    ):
+        return "pact" in texto_fonte and any(
+            termo in texto_fonte
+            for termo in (
+                "contract testing", "consumer-driven", "provider verification",
+                "golang", "go language", "pact provider",
+            )
+        )
+
     if "commonjs" in texto_tema and any(
         termo in texto_tema for termo in ("es modules", "esm", "node.js", "nodejs")
     ):
@@ -1224,6 +1235,24 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if "pact" in texto_tema_normalizado and any(
+        termo in texto_tema_normalizado for termo in ("go", "golang", "api", "rest")
+    ):
+        consulta_pact_secundaria = (
+            '"Pact" "contract testing" "Go" '
+            '(site:infoq.com OR site:thenewstack.io OR site:martinfowler.com '
+            'OR site:betterstack.com OR site:dev.to OR site:logrocket.com)'
+        )
+        consulta_pact_primaria = (
+            '"Pact" "contract testing" "Go" '
+            '(site:docs.pact.io OR site:github.com/pact-foundation '
+            'OR site:pkg.go.dev OR site:go.dev)'
+        )
+        if consulta_pact_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_pact_secundaria)
+        if consulta_pact_primaria not in consultas_google:
+            consultas_google.append(consulta_pact_primaria)
+
     if "commonjs" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado for termo in ("es modules", "esm", "node.js", "nodejs")
     ):
