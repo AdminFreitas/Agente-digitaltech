@@ -199,9 +199,9 @@ def _buscar_no_unsplash(query: str) -> dict | None:
             return None
         foto = random.choice(resultados)
         return {
-            "url": foto["urls"]["small"],
+            "url": foto["urls"].get("regular") or foto["urls"]["full"] or foto["urls"]["small"],
             "autor": foto["user"]["name"],
-            "link": foto["user"]["links"]["html"],
+            "link": foto.get("links", {}).get("html") or foto["user"]["links"]["html"],
             "fonte": "Unsplash",
             "query": query,
             "alt": foto.get("alt_description") or query,
@@ -230,7 +230,7 @@ def _buscar_no_pexels(query: str) -> dict | None:
         return {
             "url": foto["src"]["large"],
             "autor": foto["photographer"],
-            "link": foto["photographer_url"],
+            "link": foto.get("url") or foto["photographer_url"],
             "fonte": "Pexels",
             "query": query,
             "alt": foto.get("alt") or query,
@@ -397,7 +397,6 @@ def buscar_imagem_capa(
 
     provedores_stock = (
         (_buscar_no_unsplash, "Unsplash License", "https://unsplash.com/license"),
-        (_buscar_no_pexels, "Pexels License", "https://www.pexels.com/license/"),
         (_buscar_no_pixabay, "Pixabay Content License", "https://pixabay.com/service/license-summary/"),
     )
 
