@@ -1,7 +1,6 @@
 """Imagens editoriais do Radar Tech, com busca específica por item visual.
 
-Este módulo é exclusivo do Radar Tech; a recuperação é limitada; consultas distintas continuam sendo avaliadas pelos provedores. Não altera o serviço de imagens dos
-artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não usa geração de imagem nem serviços pagos. Cada fonte exige validação de relevância, acessibilidade e licença.
+Este módulo é exclusivo do Radar Tech; a recuperação é limitada; consultas distintas continuam sendo avaliadas pelos provedores. Mantém Openverse, Wikimedia Commons e Pexels, amplia 20 fontes do catálogo Openverse e gera uma ilustração quando nenhum banco retorna imagem adequada. Cada imagem de banco exige validação de relevância, acessibilidade e licença.
 """
 from __future__ import annotations
 
