@@ -1997,6 +1997,107 @@ def _descobrir_e_extrair_fontes(
 
     total_extraidas_brutas = len(evidencias_brutas)
     evidencias_brutas = _deduplicar_evidencias_republicadas(evidencias_brutas)
+    evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
+
+    niveis_iniciais = {
+        classificar_confiabilidade(
+            str(item.get("url_canonica_fonte") or item.get("url") or "")
+        ).get("nivel")
+        for item in evidencias_relevantes
+    }
+    dominios_iniciais = {
+        dominio_registravel(str(item.get("url_canonica_fonte") or item.get("url") or ""))
+        for item in evidencias_relevantes
+    }
+    precisa_segunda_tentativa = (
+        len(evidencias_relevantes) < 2
+        or len(dominios_iniciais) < 2
+        or "alta" not in niveis_iniciais
+        or "media" not in niveis_iniciais
+    )
+
+    # Segunda tentativa condicional: amplia termos PT/EN e veículos reconhecidos,
+    # sem relaxar o filtro temático, a classificação ou a corroboração.
+    if _tema_eh_darkweb(tema) and precisa_segunda_tentativa:
+        consultas_recuperacao = [
+            (
+                '("mercado clandestino" OR "credenciais vazadas" '
+                'OR "dados roubados" OR "fórum de vazamentos" '
+                'OR "apreensão darknet" OR "operação dark web") '
+                '(site:bleepingcomputer.com OR site:therecord.media '
+                'OR site:404media.co OR site:cyberscoop.com '
+                'OR site:bellingcat.com OR site:occrp.org '
+                'OR site:europol.europa.eu OR site:fbi.gov)',
+                "&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+            ),
+            (
+                '("cybercrime marketplace" OR "darknet forum" '
+                'OR "credential leak forum" OR "stolen database marketplace" '
+                'OR "infostealer logs" OR "dark web takedown" '
+                'OR "marketplace seizure") '
+                '(site:bleepingcomputer.com OR site:therecord.media '
+                'OR site:404media.co OR site:cyberscoop.com '
+                'OR site:krebsonsecurity.com OR site:bellingcat.com '
+                'OR site:occrp.org OR site:europol.europa.eu '
+                'OR site:fbi.gov OR site:justice.gov OR site:interpol.int)',
+                "&hl=en-US&gl=US&ceid=US:en",
+            ),
+        ]
+        recuperadas = 0
+        print(
+            "[Investigação] Corroboração insuficiente; iniciando segunda pesquisa "
+            "PT/EN com termos e fontes especializadas.",
+            flush=True,
+        )
+        for consulta_recuperacao, parametros_idioma in consultas_recuperacao:
+            try:
+                url_recuperacao = (
+                    "https://news.google.com/rss/search?q="
+                    + quote_plus(consulta_recuperacao)
+                    + parametros_idioma
+                )
+                feed_recuperacao = _baixar_e_parsear_feed(url_recuperacao, feedparser)
+            except Exception:
+                erros.append("falha_na_segunda_tentativa_de_pesquisa")
+                continue
+
+            adicionadas_consulta = 0
+            for entrada in getattr(feed_recuperacao, "entries", [])[:20]:
+                if adicionadas_consulta >= 8:
+                    break
+                url = str(getattr(entrada, "link", "") or "").strip()
+                if not url.startswith(("http://", "https://")) or url in urls_tentadas:
+                    continue
+                urls_tentadas.add(url)
+                titulo = str(getattr(entrada, "title", "") or "").strip()
+                resumo = str(getattr(entrada, "summary", "") or "").strip()
+                fonte = str(getattr(getattr(entrada, "source", {}), "title", "") or "").strip()
+                extraido = extrair_conteudo_fonte(url)
+                if extraido.get("fonte_extraida") and extraido.get("conteudo_fonte"):
+                    evidencias_brutas.append({
+                        "url": url,
+                        "titulo": titulo,
+                        "resumo": resumo,
+                        "fonte": fonte or "Google News RSS — segunda pesquisa",
+                        "source_type": "rss_recovery",
+                        "source_role": _papel_fonte_por_url(url),
+                        **extraido,
+                    })
+                    recuperadas += 1
+                    adicionadas_consulta += 1
+                else:
+                    erro = extraido.get("erro_extracao", "desconhecida")
+                    erros.append(f"falha_extracao_fonte_recuperacao:{erro}")
+
+        evidencias_brutas = _deduplicar_evidencias_republicadas(evidencias_brutas)
+        evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
+        print(
+            "[Investigação] "
+            f"segunda_tentativa_extraidas={recuperadas}; "
+            f"relevantes_após_recuperação={len(evidencias_relevantes)}",
+            flush=True,
+        )
+
     print(
         "[Investigação] "
         f"deduplicação de republicações: {total_extraidas_brutas} → {len(evidencias_brutas)} "
@@ -2014,7 +2115,6 @@ def _descobrir_e_extrair_fontes(
         })
     print("[Investigação] fontes_extraidas=" + json.dumps(fontes_extraidas, ensure_ascii=False))
 
-    evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
     print(
         "[Investigação] "
         f"relevantes={len(evidencias_relevantes)}/{len(evidencias_brutas)} "
