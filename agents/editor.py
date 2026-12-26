@@ -278,6 +278,9 @@ Regras editoriais obrigatorias:
 - O titulo deve ser claro, especifico e sem clickbait.
 - Nunca invente fatos.
 - Toda afirmação factual deve ser sustentada pelas evidências extraídas acima.
+- Não liste, recomende, compare ou descreva ferramentas, plataformas, serviços, APIs, comandos ou técnicas operacionais que não sejam citados e descritos explicitamente nas evidências extraídas.
+- Não complete lacunas das fontes com conhecimento geral do modelo, mesmo que a informação pareça correta.
+- Se as fontes não sustentarem um passo a passo ou uma lista de ferramentas, não invente uma seção prática; explique somente o que as fontes comprovam e indique as limitações.
 - Se uma informação não estiver nas evidências, omita-a ou indique que não foi verificada.
 - Nunca invente URLs.
 - So utilize URLs presentes na lista fornecida.
