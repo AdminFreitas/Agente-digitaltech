@@ -389,24 +389,46 @@ def _tepapa(q: str) -> dict | None:
     return None
 
 
-def _mia(q: str) -> dict | None:
-    data = _get(f"https://search.artsmia.org/{quote(q)}")
-    hits = data.get("hits", {}).get("hits", []) if isinstance(data.get("hits"), dict) else data.get("results", [])
-    for hit in hits:
-        item = hit.get("_source", hit)
-        if str(item.get("restricted", "1")) != "0" or item.get("image") != "valid":
-            continue
-        if "public domain" not in _texto(item.get("rights_type")).casefold():
-            continue
-        object_id = str(item.get("id") or "").rstrip("/").split("/")[-1]
-        url = f"https://api.artsmia.org/images/{object_id}/large.jpg"
-        result = _resultado("Minneapolis Institute of Art", url, item.get("title"),
-            item.get("artist"), f"https://collections.artsmia.org/art/{object_id}",
-            "Public Domain", "https://new.artsmia.org/copyright-and-image-access",
-            q, item.get("description"))
-        if result:
-            return result
+def _science_museum_group(q: str) -> dict | None:
+    data = _get("https://collection.sciencemuseumgroup.org.uk/search", {
+        "q": q, "images": "true", "page[size]": 12,
+    })
+    def percorrer(valor):
+        if isinstance(valor, dict):
+            yield valor
+            for filho in valor.values():
+                yield from percorrer(filho)
+        elif isinstance(valor, list):
+            for filho in valor:
+                yield from percorrer(filho)
+    for registro in data.get("data", []):
+        attrs = registro.get("attributes") or {}
+        titulo = attrs.get("title") or attrs.get("primary_title") or registro.get("id")
+        pagina = registro.get("links", {}).get("self") or (
+            f"https://collection.sciencemuseumgroup.org.uk/objects/{registro.get('id')}"
+        )
+        for item in percorrer(attrs):
+            legal = item.get("legal") or {}
+            direitos = legal.get("rights") or item.get("rights") or []
+            if isinstance(direitos, dict):
+                direitos = [direitos]
+            for direito in direitos:
+                licenca = _texto(direito.get("licence") or direito.get("license"))
+                if not _licenca_permitida(licenca):
+                    continue
+                location = _texto(item.get("location") or item.get("url"))
+                if not location:
+                    continue
+                image_url = location if location.startswith("https://") else (
+                    "https://coimages.sciencemuseumgroup.org.uk/" + location.lstrip("/")
+                )
+                result = _resultado("Science Museum Group", image_url, titulo,
+                    item.get("credit") or "Science Museum Group", pagina,
+                    licenca, direito.get("url") or licenca, q)
+                if result:
+                    return result
     return None
+
 
 
 def _vam(q: str) -> dict | None:
@@ -508,7 +530,7 @@ PROVEDORES_ADICIONAIS = (
     ("Rijksmuseum", _rijksmuseum),
     ("Harvard Art Museums", _harvard),
     ("Museum of New Zealand Te Papa", _tepapa),
-    ("Minneapolis Institute of Art", _mia),
+    ("Science Museum Group", _science_museum_group),
     ("Victoria and Albert Museum", _vam),
     ("Getty Open Content", _getty),
     ("Museum Data Service", _mds),
