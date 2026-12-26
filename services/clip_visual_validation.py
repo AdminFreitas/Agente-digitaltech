@@ -20,7 +20,7 @@ from urllib.request import urlopen
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 MODEL_REPO = "Xenova/clip-vit-base-patch32"
-MODEL_REVISION = "6ef1ebc"
+MODEL_REVISION = "6ef1ebc8b0766a7a8d11b146462c99cdf74dd22d"
 MODEL_FILES = {
     "vision": {
         "name": "onnx/vision_model_quantized.onnx",
