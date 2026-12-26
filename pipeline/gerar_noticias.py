@@ -122,7 +122,7 @@ def gerar_e_processar_noticia(
     # O EditorChefe precisa comparar um conjunto amplo antes de limitar as tentativas.
     # O limite padrão do pesquisador (8) cortava candidatos por recência antes
     # de aplicar o score editorial de confiabilidade, corroboração e completude.
-    candidatos_brutos = pesquisador.pesquisar_noticias(max_itens=100)
+    candidatos_brutos = pesquisador.pesquisar_noticias(max_itens=None)
     if not candidatos_brutos:
         raise SemNoticiaNova("Nenhuma notícia encontrada nos feeds RSS configurados")
 
