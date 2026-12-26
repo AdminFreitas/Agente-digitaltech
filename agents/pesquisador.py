@@ -1634,9 +1634,45 @@ def _deduplicar_por_similaridade(candidatos: list[CandidatoNoticia]) -> list[Can
 
     unicos: list[CandidatoNoticia] = []
     for candidato in candidatos_ordenados:
-        if _eh_duplicata(candidato, unicos):
+        correspondente = next(
+            (
+                existente for existente in unicos
+                if _eh_duplicata(candidato, [existente])
+            ),
+            None,
+        )
+        if correspondente is None:
+            unicos.append(candidato)
             continue
-        unicos.append(candidato)
+
+        # A deduplicação escolhe um representante, mas não pode descartar
+        # a cobertura independente. Preservar a URL da outra publicação
+        # para que o pipeline possa extrair e revisar a evidência real.
+        url_nova = str(candidato.link or "").strip()
+        url_principal = str(correspondente.link or "").strip()
+        dominio_novo = dominio_registravel(url_nova)
+        dominio_principal = dominio_registravel(url_principal)
+        if (
+            url_nova.startswith(("https://", "http://"))
+            and url_nova != url_principal
+            and dominio_novo
+            and dominio_principal
+            and dominio_novo != dominio_principal
+        ):
+            adicionais = list(correspondente.fontes_adicionais or [])
+            urls_existentes = {
+                str(item.get("link") or "").strip()
+                for item in adicionais
+                if isinstance(item, dict)
+            }
+            if url_nova not in urls_existentes:
+                adicionais.append({
+                    "fonte": str(candidato.fonte or "").strip(),
+                    "titulo": str(candidato.titulo or "").strip(),
+                    "link": url_nova,
+                })
+                correspondente.fontes_adicionais = adicionais
+                correspondente.total_fontes = 1 + len(adicionais)
 
     return unicos
 
@@ -1811,16 +1847,27 @@ def _agrupar_fontes(candidatos: list[CandidatoNoticia]) -> list[CandidatoNoticia
         if i in processados:
             continue
 
-        fontes_adicionais: list[dict] = []
+        fontes_adicionais: list[dict] = [
+            dict(item)
+            for item in (principal.fontes_adicionais or [])
+            if isinstance(item, dict)
+        ]
+        urls_adicionais = {
+            str(item.get("link") or "").strip()
+            for item in fontes_adicionais
+        }
         for j, outro in enumerate(candidatos):
             if i == j or j in processados:
                 continue
             if _sao_mesma_historia(principal, outro):
-                fontes_adicionais.append({
-                    "fonte": outro.fonte,
-                    "titulo": outro.titulo,
-                    "link": outro.link,
-                })
+                url_outro = str(outro.link or "").strip()
+                if url_outro and url_outro not in urls_adicionais:
+                    fontes_adicionais.append({
+                        "fonte": outro.fonte,
+                        "titulo": outro.titulo,
+                        "link": url_outro,
+                    })
+                    urls_adicionais.add(url_outro)
                 processados.add(j)
 
         if fontes_adicionais:
