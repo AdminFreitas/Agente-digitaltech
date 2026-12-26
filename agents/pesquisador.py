@@ -780,6 +780,29 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     if consulta_fallback and consulta_fallback not in consultas_google:
         consultas_google.append(consulta_fallback)
 
+    # Recuperação complementar: busca fontes secundárias reconhecidas fora
+    # do conjunto de resultados genéricos do Google News. A classificação
+    # continua determinística e a corroboração permanece obrigatória.
+    grupos_consulta_secundaria = (grupos_prioritarios + grupos_secundarios)[:2]
+    dominios_secundarios_alvo = (
+        "bleepingcomputer.com", "securityweek.com", "darkreading.com",
+        "thehackernews.com", "krebsonsecurity.com", "therecord.media",
+        "helpnetsecurity.com", "infosecurity-magazine.com",
+        "scmagazine.com", "csoonline.com", "theregister.com",
+        "arstechnica.com", "techcrunch.com", "wired.com",
+    )
+    if grupos_consulta_secundaria:
+        conceitos_secundarios = " ".join(
+            "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
+            for grupo in grupos_consulta_secundaria
+        )
+        sites_secundarios = " OR ".join(
+            f"site:{dominio}" for dominio in dominios_secundarios_alvo
+        )
+        consulta_secundaria = f"{conceitos_secundarios} ({sites_secundarios})"
+        if consulta_secundaria not in consultas_google:
+            consultas_google.append(consulta_secundaria)
+
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
