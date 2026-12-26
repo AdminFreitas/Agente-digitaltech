@@ -195,3 +195,52 @@ def categoria_cota_por_categoria_id(db, categoria_id: int) -> str:
     if row not in {"artigo", "investigacao"}:
         raise ValueError(f"categoria_de_cota_nao_identificada:{categoria_id}")
     return row
+
+
+def verificar_cota_diaria(
+    db,
+    categoria: str,
+    *,
+    channel: str = "site",
+    agora: datetime | None = None,
+) -> int:
+    """Consulta a disponibilidade antes de gerar conteúdo; não substitui a reserva."""
+    if channel == "site":
+        if categoria not in LIMITES_SITE:
+            raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+        limite = LIMITES_SITE[categoria]
+    elif channel == "linkedin":
+        if categoria not in {"noticia", "artigo", "investigacao", "radar", "social"}:
+            raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+        limite = LIMITE_LINKEDIN
+    else:
+        raise ValueError(f"canal_de_cota_invalido:{channel}")
+
+    dia = data_local_referencia(agora)
+    chave_lock = f"digitaltech:{channel}:{dia.isoformat()}"
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(20261225, hashtext(:chave))"),
+        {"chave": chave_lock},
+    )
+    total = db.execute(
+        text("""
+            SELECT COUNT(*)
+            FROM public.daily_publication_reservations
+            WHERE channel = :channel
+              AND local_date = :dia
+              AND status IN ('reserved', 'published', 'uncertain')
+              AND (:filtrar_categoria IS FALSE OR category = :categoria)
+        """),
+        {
+            "channel": channel,
+            "dia": dia,
+            "categoria": categoria,
+            "filtrar_categoria": channel == "site",
+        },
+    ).scalar_one()
+    disponivel = limite - int(total)
+    if disponivel <= 0:
+        raise LimiteDiarioAtingido(
+            f"limite_diario_atingido:{channel}:{categoria}:{dia.isoformat()}:{limite}"
+        )
+    return disponivel
