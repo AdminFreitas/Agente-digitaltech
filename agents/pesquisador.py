@@ -1009,9 +1009,9 @@ def _consulta_oficial_darknet(tema: str) -> str:
     )
     if any(termo in texto for termo in termos_dados_ilegais):
         return (
-            '("illegal data marketplace" OR "stolen data marketplace" '
+            '("illegal marketplace" OR "illegal data marketplace" OR "stolen data marketplace" '
             'OR "data leak marketplace" OR "stolen credentials market" '
-            'OR "darknet market" OR "dark web marketplace") '
+            'OR "darknet market" OR "dark web marketplace" OR "deep web marketplace") '
             '(site:europol.europa.eu OR site:justice.gov OR site:fbi.gov '
             'OR site:interpol.int)'
         )
@@ -1077,7 +1077,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consulta_secundaria_dados = (
             '("illegal data marketplace" OR "stolen data marketplace" '
             'OR "data leak marketplace" OR "stolen credentials market" '
-            'OR "darknet market") '
+            'OR "darknet market" OR "deep web marketplace") '
             '(site:bleepingcomputer.com OR site:therecord.media '
             'OR site:securityweek.com OR site:darkreading.com '
             'OR site:krebsonsecurity.com OR site:arstechnica.com)'
