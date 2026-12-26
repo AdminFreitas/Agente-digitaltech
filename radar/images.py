@@ -431,7 +431,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, An
             response = http_get(
                 OPENVERSE_API,
                 # 20 é compatível com a paginação anônima documentada pelo Openverse.
-                params={**{"q": termo, "page_size": 20, "mature": "false"}, **({"source": fontes} if fontes else {})},
+                params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial,modification", "extension": "jpg,jpeg,png,gif", **({"source": fontes} if fontes else {})},
                 headers=headers,
                 timeout=TIMEOUT,
             )
@@ -445,7 +445,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, An
                 try:
                     geral = http_get(
                         OPENVERSE_API,
-                        params={"q": termo, "page_size": 20, "mature": "false"},
+                        params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial,modification", "extension": "jpg,jpeg,png,gif"},
                         headers=headers,
                         timeout=TIMEOUT,
                     )
