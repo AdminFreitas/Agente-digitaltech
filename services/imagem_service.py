@@ -379,6 +379,12 @@ def _buscar_no_pixabay(query: str, validador=None) -> dict | None:
                 candidato["imagem_validacao_visual"] = detalhes_candidato.get(
                     "imagem_validacao_visual"
                 )
+                candidato["imagem_validacao_status"] = detalhes_candidato.get(
+                    "imagem_validacao_status"
+                )
+                candidato["imagem_validacao_motivo"] = detalhes_candidato.get(
+                    "imagem_validacao_motivo"
+                )
                 return candidato
         return None
     except Exception as e:
@@ -604,6 +610,8 @@ def buscar_imagem_capa(
             "imagem_autor": autor_publicado,
             "imagem_link": credito,
             "imagem_validacao_visual": imagem.get("imagem_validacao_visual"),
+            "imagem_validacao_status": imagem.get("imagem_validacao_status"),
+            "imagem_validacao_motivo": imagem.get("imagem_validacao_motivo"),
             "imagem_licenca": licenca,
             "imagem_licenca_url": licenca_url,
             "imagem_credito_url": credito,
@@ -630,6 +638,8 @@ def buscar_imagem_capa(
             "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
             "imagem_credito_url": pixabay.get("link") or "https://pixabay.com/",
             "imagem_validacao_visual": pixabay.get("imagem_validacao_visual"),
+            "imagem_validacao_status": pixabay.get("imagem_validacao_status"),
+            "imagem_validacao_motivo": pixabay.get("imagem_validacao_motivo"),
         }
 
     print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'.")
