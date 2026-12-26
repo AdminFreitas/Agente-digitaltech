@@ -68,6 +68,28 @@ class RevisorEvidenceTests(unittest.TestCase):
         revisor.assert_called_once_with(generated, briefing=briefing)
         self.assertEqual(resultado["id"], 7)
 
+    def test_research_failure_blocks_editor_image_and_persistence(self):
+        from pipeline import gerar_artigos
+
+        briefing = {
+            "estado_pesquisa": "erro_extracao",
+            "problemas": ["nenhuma fonte pôde ser extraída"],
+            "evidencias": [],
+        }
+        with patch.object(gerar_artigos.pesquisador, "pesquisar_tema", return_value=briefing), \
+             patch.object(gerar_artigos.editor, "gerar_artigo_base") as editor, \
+             patch.object(gerar_artigos, "_sessao_curta", return_value=nullcontext(object())), \
+             patch.object(gerar_artigos, "ArtigoRepository") as repo, \
+             patch.object(gerar_artigos, "criar_capa_artigo") as capa, \
+             patch.object(gerar_artigos.publisher, "salvar_artigo") as persistir:
+            repo.return_value.listar_titulos_recentes.return_value = []
+            with self.assertRaisesRegex(RuntimeError, "erro_extracao"):
+                gerar_artigos.gerar_e_processar_artigo("Tema sem fontes", "Tecnologia")
+
+        editor.assert_not_called()
+        capa.assert_not_called()
+        persistir.assert_not_called()
+
     def test_validates_supported_claim_and_source(self):
         with patch("agents.revisor.gerar_texto", return_value=resposta({
             "texto": "A afirmação foi publicada.",
