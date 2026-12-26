@@ -1,7 +1,7 @@
 """Geração de imagens editoriais por provedores gratuitos.
 
 A cadeia não usa modelos pagos. AI Horde é a primeira opção (workers voluntários);
-Pollinations Classic é o segundo fallback gratuito, limitado a uma imagem/45 s/IP.
+Pollinations é o segundo fallback, selecionando exclusivamente modelos com preço zero.
 Toda resposta é validada como imagem antes de ser devolvida.
 """
 from __future__ import annotations
@@ -14,7 +14,6 @@ import httpx
 
 TIMEOUT = 30
 HORDE_BASE = "https://aihorde.net/api/v2"
-POLLINATIONS_BASE = "https://image.pollinations.ai/prompt"
 
 
 def _baixar_imagem(url: str, *, timeout: int = TIMEOUT) -> bytes:
@@ -81,7 +80,11 @@ def _gerar_ai_horde(prompt: str, timeout_total: int = 360) -> bytes:
                 raise RuntimeError("AI Horde retornou formato de imagem não reconhecido.")
             time.sleep(min(8, max(3, int(status.get("wait_time") or 5))))
     try:
-        client.delete(f"{HORDE_BASE}/generate/status/{request_id}", headers=headers)
+        httpx.delete(
+            f"{HORDE_BASE}/generate/status/{request_id}",
+            headers=headers,
+            timeout=10,
+        )
     except Exception:
         pass
     raise TimeoutError("AI Horde excedeu o tempo máximo de espera.")
@@ -159,7 +162,7 @@ def gerar_imagem_ia(prompt: str) -> tuple[bytes, str]:
     erros = []
     for provedor, funcao in (
         ("AI Horde", _gerar_ai_horde),
-        ("Pollinations Classic", _gerar_pollinations),
+        ("Pollinations (modelo gratuito)", _gerar_pollinations),
     ):
         try:
             dados = funcao(prompt.strip())
