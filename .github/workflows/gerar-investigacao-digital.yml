@@ -75,9 +75,9 @@ jobs:
           from services.source_reliability import classificar_confiabilidade
 
           evidencias = [
-              {"url": "https://owasp.org/www-project-web-security-testing-guide/", "titulo": "OWASP Attack Surface Guidance"},
-              {"url": "https://www.bleepingcomputer.com/news/security/osint-infrastructure-research/", "titulo": "Independent OSINT Infrastructure Research"},
               {"url": "https://www.amazon.com/dp/example", "titulo": "Commercial Product Listing"},
+              {"url": "https://aws.amazon.com/blogs/security/", "titulo": "AWS Security Guidance"},
+              {"url": "https://www.bleepingcomputer.com/news/security/osint-infrastructure-research/", "titulo": "Independent OSINT Infrastructure Research"},
           ]
           selecionadas = _selecionar_evidencias_diversas(evidencias)
           fontes = [
@@ -89,6 +89,7 @@ jobs:
               for item in selecionadas
           ]
           assert validar_corroboracao(fontes)["aprovada"], "Primária + secundária independente deveria passar"
+          assert any(item["url"].startswith("https://aws.amazon.com/") for item in selecionadas), "A melhor fonte do domínio amazon.com deve prevalecer sobre marketplace"
           assert classificar_confiabilidade("https://www.amazon.com/dp/example")["nivel"] == "baixa", "Marketplace não pode corroborar"
           assert not validar_corroboracao([
               {"url": "https://owasp.org/a", "titulo": "Fonte A", "confiabilidade": {"nivel": "alta"}},
