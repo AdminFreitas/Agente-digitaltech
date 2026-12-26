@@ -1,4 +1,4 @@
-"""Fila idempotente de distribuição das atualizações aprovadas do Radar."""
+"""Fila idempotente de distribuição das atualizações aprovadas no fluxo editorial do Radar."""
 from __future__ import annotations
 
 import json
@@ -56,8 +56,6 @@ def _pendentes(db, limite: int, radar_update_id: int | None = None) -> list[dict
         FROM radar_updates ru
         WHERE (:radar_update_id IS NULL OR ru.id = :radar_update_id)
           AND ru.status = 'aprovado'
-          AND COALESCE(ru.verificacao_factual->>'estado', '') = 'ok'
-          AND COALESCE(ru.verificacao_factual->>'aprovada', 'false') = 'true'
           AND jsonb_array_length(COALESCE(ru.evidencias, '[]'::jsonb)) > 0
           AND EXISTS (
               SELECT 1
