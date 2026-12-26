@@ -167,7 +167,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           SKIP_DOTENV: "1"
         run: |
-          python -m compileall -q agents editorial pipeline services repositories social
+          python -m compileall -q agents editorial pipeline services repositories social radar
           python - <<'PY'
           import social
           from pipeline.gerar_artigos import gerar_e_processar_artigo
