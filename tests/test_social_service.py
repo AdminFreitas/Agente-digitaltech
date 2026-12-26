@@ -41,7 +41,11 @@ class FakeSession:
 
 class LinkedInPendingQueueTests(unittest.TestCase):
     def test_queue_caps_batch_at_two_and_publishes_oldest_pending_ids(self):
-        db = FakeSession(rows=[{"id": 163}, {"id": 164}, {"id": 165}])
+        db = FakeSession(rows=[
+            {"id": 163, "slug": "artigo-163"},
+            {"id": 164, "slug": "artigo-164"},
+            {"id": 165, "slug": "artigo-165"},
+        ])
         with (
             patch.object(social_service, "SessionLocal", return_value=db),
             patch.object(social_service, "publicar_artigo_linkedin", side_effect=[
@@ -83,7 +87,10 @@ class LinkedInPendingQueueTests(unittest.TestCase):
         self.assertTrue(db.closed)
 
     def test_daily_global_limit_is_a_normal_queue_stop(self):
-        db = FakeSession(rows=[{"id": 163}, {"id": 164}])
+        db = FakeSession(rows=[
+            {"id": 163, "slug": "artigo-163"},
+            {"id": 164, "slug": "artigo-164"},
+        ])
         with (
             patch.object(social_service, "SessionLocal", return_value=db),
             patch.object(
