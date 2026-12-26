@@ -437,8 +437,8 @@ def _padronizar(resultado: dict) -> dict:
 def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None) -> list[str]:
     """Prioriza a combinação do assunto com os termos concretos do resumo."""
     candidatos = []
-    kw_titulo = _extrair_palavras_chave(titulo)
-    kw_tema = _extrair_palavras_chave(tema or "")
+    kw_titulo = _extrair_palavras_chave(titulo, max_palavras=8)
+    kw_tema = _extrair_palavras_chave(tema or "", max_palavras=8)
     kw_titulo_en = _traduzir_consulta_imagem(kw_titulo)
     kw_tema_en = _traduzir_consulta_imagem(kw_tema)
     kw_categoria_en = _query_para_categoria(categoria or "")
