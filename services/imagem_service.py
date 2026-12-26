@@ -589,6 +589,7 @@ def buscar_imagem_capa(
             "imagem_alt": str(imagem.get("imagem_alt") or titulo)[:255],
             "imagem_autor": autor_publicado,
             "imagem_link": credito,
+            "imagem_validacao_visual": imagem.get("imagem_validacao_visual"),
             "imagem_licenca": licenca,
             "imagem_licenca_url": licenca_url,
             "imagem_credito_url": credito,
