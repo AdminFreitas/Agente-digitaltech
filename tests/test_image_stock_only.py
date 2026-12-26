@@ -510,5 +510,17 @@ class StockImageOnlyTests(unittest.TestCase):
             )
 
 
+    def test_image_queries_include_editorial_category(self):
+        consultas = imagem_service._montar_queries(
+            "O novo PostgreSQL 17",
+            "Banco de dados com melhorias de desempenho",
+            "Banco de Dados",
+        )
+        self.assertTrue(
+            any("banco" in consulta.casefold() or "dados" in consulta.casefold()
+                for consulta in consultas)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
