@@ -371,6 +371,8 @@ REGRAS:
 4. Deve ser original e não repetir temas já publicados.
 5. Deve estar alinhado com a linha editorial: IA, cibersegurança, OSINT, programação, cloud, DevOps, privacidade, ferramentas.
 6. A pergunta central deve guiar o conteúdo.
+7. Prefira temas com documentação pública abundante, fonte primária oficial e cobertura secundária independente facilmente localizáveis.
+8. Evite temas excessivamente nichados, mercados clandestinos, serviços ocultos ou assuntos que dependam de fontes inacessíveis. Não proponha um tema se não houver caminho claro para corroborá-lo publicamente.
 
 Exemplos RUINS (genéricos):
 - "Entenda a importância da inteligência artificial"
@@ -627,6 +629,8 @@ _SINONIMOS_RELEVANCIA = {
     "cryptocurrency": ("cryptocurrency", "cryptocurrencies", "crypto", "bitcoin", "blockchain"),
     "pagamentos": ("pagamento", "pagamentos", "payment", "payments", "ransom payment"),
     "opentelemetry": ("opentelemetry", "open telemetry", "observability", "distributed tracing"),
+    "commonjs": ("commonjs", "common js", "common javascript", "require"),
+    "esm": ("esm", "es modules", "ecmascript modules", "import"),
     "ilegal": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "ilegais": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "oculta": ("oculta", "oculto", "hidden", "underground", "covert"),
@@ -695,6 +699,15 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("resumo") or ""),
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
+
+    if "commonjs" in texto_tema and any(
+        termo in texto_tema for termo in ("es modules", "esm", "node.js", "nodejs")
+    ):
+        return "commonjs" in texto_fonte and any(
+            termo in texto_fonte
+            for termo in ("es modules", "ecmascript modules", "node.js",
+                          "nodejs", "package.json", "require", "import")
+        )
 
     if "opentelemetry" in texto_tema:
         return "opentelemetry" in texto_fonte and any(
@@ -1156,6 +1169,24 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if "commonjs" in texto_tema_normalizado and any(
+        termo in texto_tema_normalizado for termo in ("es modules", "esm", "node.js", "nodejs")
+    ):
+        consulta_commonjs_secundaria = (
+            '"Node.js" "CommonJS" "ES modules" '
+            '(site:thenewstack.io OR site:infoq.com OR site:betterstack.com '
+            'OR site:logrocket.com OR site:snyk.io OR site:stackoverflow.blog)'
+        )
+        consulta_commonjs_primaria = (
+            '"Node.js" "CommonJS" "ES modules" '
+            '(site:nodejs.org OR site:developer.mozilla.org '
+            'OR site:github.com/nodejs)'
+        )
+        if consulta_commonjs_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_commonjs_secundaria)
+        if consulta_commonjs_primaria not in consultas_google:
+            consultas_google.append(consulta_commonjs_primaria)
+
     if "opentelemetry" in texto_tema_normalizado:
         consulta_otel_secundaria = (
             '"OpenTelemetry" "Node.js" '
@@ -2469,7 +2500,7 @@ def _fallback_sugerir_tema(categoria: str) -> str:
         "devops": "Como implementar rollback automático em pipelines de CI/CD",
         "privacidade": "Como verificar se seus dados vazaram em breaches conhecidos",
         "osint": "Como mapear infraestrutura de um domínio usando ferramentas públicas",
-        "dark tech": "Como funcionam os mercados de credenciais na dark web",
+        "dark tech": "Como identificar domínios de phishing usando registros DNS públicos e fontes independentes",
         "hardware": "Como escolher SSD NVMe para workstations de desenvolvimento",
         "banco de dados": "Como otimar índices PostgreSQL para consultas analíticas",
         "infraestrutura": "Como configurar failover DNS para alta disponibilidade",
