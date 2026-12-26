@@ -5,6 +5,7 @@ artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -629,6 +630,57 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
+def _gerar_imagem_radar(nome: str, consulta: str) -> dict[str, str]:
+    """Gera e armazena uma ilustração quando os bancos não têm imagem adequada."""
+    from services.image_generation import gerar_imagem_ia
+    from services.github_service import publicar_imagem_capa, url_imagem_capa_github
+    from services.capa_original_service import (
+        _gerar_capa_local,
+        _normalizar_gerada,
+        _verificar_capa_publicada,
+    )
+
+    contexto = " ".join((consulta or nome).split())
+    prompt = (
+        "Create an editorial technology illustration, landscape 16:9, "
+        f"visual subject: {nome}. Context: {contexto}. "
+        "No text, no letters, no logos, no watermark, no fake product branding. "
+        "Professional, realistic, technically plausible, suitable for a technology news card."
+    )
+    erros = []
+    try:
+        dados, provedor = gerar_imagem_ia(prompt)
+        fonte = f"Imagem gerada por IA — {provedor}"
+    except Exception as erro:
+        erros.append(f"IA: {str(erro)[:300]}")
+        dados = _gerar_capa_local(nome, contexto, "Radar Tech")
+        fonte = "DigitalTech — arte editorial local emergencial"
+
+    bytes_validos = _normalizar_gerada(dados)
+    slug_base = re.sub(r"[^a-z0-9]+", "-", _normalizar_texto(nome)).strip("-")[:42] or "item"
+    sufixo = hashlib.sha256(f"{nome}|{contexto}".encode("utf-8")).hexdigest()[:10]
+    slug = f"radar-{slug_base}-{sufixo}"
+    url = publicar_imagem_capa(slug, bytes_validos, "jpg")
+    fallback = url_imagem_capa_github(slug, "jpg")
+    url = _verificar_capa_publicada(url, fallback_url=fallback)
+    return {
+        "produto": nome,
+        "nome": nome,
+        "consulta": consulta,
+        "imagem_url": url,
+        "imagem_alt": f"Ilustração editorial sobre {nome}"[:300],
+        "imagem_fonte": fonte,
+        "imagem_autor": "DigitalTech / IA",
+        "imagem_credito_url": "https://digitaltech.digital/",
+        "imagem_licenca": "AI-generated",
+        "imagem_licenca_url": "",
+        "imagem_largura": "1200",
+        "imagem_altura": "630",
+        "imagem_validacao_status": "aprovada",
+        "imagem_validacao_motivo": "busca_em_bancos_sem_correspondencia; geracao_ia; imagem_validada; armazenamento_publico",
+    }
+
+
 def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
     """Exige uma imagem correspondente para cada item visual declarado."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
@@ -662,9 +714,17 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, val
                 if tentativa < 2:
                     time.sleep(2 ** tentativa)
         if imagem is None:
-            raise RadarImageError(
-                f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}"
-            )
+            try:
+                imagem = _gerar_imagem_radar(nome, consulta)
+                print(
+                    f"[Radar Images] Imagem gerada após busca sem correspondência | item={nome[:100]}",
+                    flush=True,
+                )
+            except Exception as erro_geracao:
+                raise RadarImageError(
+                    f"imagem_nao_encontrada_nem_gerada:{nome}:"
+                    f"busca={erro_final}:geracao={str(erro_geracao)[:300]}"
+                ) from erro_geracao
         imagens.append(imagem)
     if len(imagens) != len(itens):
         raise RadarImageError("quantidade_de_imagens_incompleta")
