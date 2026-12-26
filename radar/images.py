@@ -91,6 +91,8 @@ _CANONICAL_VISUAL_TOKENS = {
     "programacao": "programming", "programming": "programming",
     "coding": "programming", "code": "programming",
     "banco": "database", "database": "database", "databases": "database",
+    "postgresql": "database", "mysql": "database", "sqlite": "database",
+    "mongodb": "database",
     "rede": "network", "network": "network",
     "nuvem": "cloud", "cloud": "cloud",
     "servidor": "server", "server": "server",
