@@ -107,6 +107,58 @@ def _corresponde_ao_item(
         if seguranca_encontrada and (ia_encontrada or tecnologia_encontrada):
             correspondencias = ia_encontrada | seguranca_encontrada | tecnologia_encontrada
             return True, len(correspondencias)
+    # Temas de tecnologia com vocabulário visual diferente do título editorial.
+    # Cada regra exige sinais semânticos concretos; não libera fotografias genéricas.
+    if "starlink" in tokens or "spacex" in tokens:
+        sinais_satellite = {"starlink", "spacex", "satellite", "dish", "antenna", "internet"}
+        if (
+            "starlink" in encontrados
+            or "spacex" in encontrados
+            or {"satellite", "dish"}.issubset(encontrados)
+            or {"satellite", "internet"}.issubset(encontrados)
+        ):
+            return True, len(sinais_satellite.intersection(encontrados))
+    if "rivian" in tokens:
+        sinais_mobilidade = {"rivian", "electric", "vehicle", "truck", "bike", "bicycle", "delivery", "amazon"}
+        if (
+            "rivian" in encontrados
+            or ("electric" in encontrados and sinais_mobilidade.intersection(encontrados & {"vehicle", "truck", "bike", "bicycle", "delivery"}))
+        ):
+            return True, len(sinais_mobilidade.intersection(encontrados))
+    if any(token.startswith("twitterwebviewer") for token in tokens) or {"twitter", "viewer"}.issubset(tokens):
+        sinais_social = {"twitter", "social", "media", "logo", "platform", "network", "bird"}
+        if "twitter" in encontrados and sinais_social.intersection(encontrados - {"twitter"}):
+            return True, len(sinais_social.intersection(encontrados))
+    if ({"gerador", "senhas"}.issubset(tokens) or {"password", "generator"}.issubset(tokens)):
+        sinais_senha = {"password", "senha", "security", "privacy", "lock", "browser", "computer", "keyboard", "encryption"}
+        if sinais_senha.intersection(encontrados) and (
+            {"lock", "browser", "computer", "keyboard", "encryption"}.intersection(encontrados)
+        ):
+            return True, len(sinais_senha.intersection(encontrados))
+    if any(token in tokens for token in {"agi64", "c64", "commodore", "sierra"}):
+        sinais_retro = {"commodore", "c64", "retro", "computer", "game", "gaming", "sierra", "adventure"}
+        if (
+            "commodore" in encontrados
+            or "c64" in encontrados
+            or {"retro", "computer", "game"}.issubset(encontrados)
+        ):
+            return True, len(sinais_retro.intersection(encontrados))
+    if {"cartazes", "design"}.issubset(tokens) or {"poster", "design"}.issubset(tokens):
+        sinais_poster = {"poster", "posters", "design", "graphic", "art", "event", "ai", "artificial", "intelligence"}
+        if (
+            {"poster", "design"}.issubset(encontrados)
+            or ({"artificial", "intelligence"}.issubset(encontrados) and sinais_poster.intersection(encontrados & {"poster", "posters", "design", "graphic", "art", "event"}))
+            or ("ai" in encontrados and sinais_poster.intersection(encontrados & {"poster", "posters", "design", "graphic", "art", "event"}))
+        ):
+            return True, len(sinais_poster.intersection(encontrados))
+    if "openai" in tokens or any(token.startswith("gpt") for token in tokens):
+        sinais_modelo = {"openai", "gpt", "artificial", "intelligence", "ai", "chatbot", "computer", "robot", "multimodal"}
+        if (
+            "openai" in encontrados
+            or any(token.startswith("gpt") for token in encontrados)
+            or ({"artificial", "intelligence"}.issubset(encontrados) and sinais_modelo.intersection(encontrados & {"chatbot", "computer", "robot", "multimodal"}))
+        ):
+            return True, len(sinais_modelo.intersection(encontrados))
     # Nome de ferramenta pouco conhecido pode não aparecer no catálogo de imagens.
     # Para pesquisa de canal lateral de GPU, exige ao menos dois sinais técnicos
     # coincidentes; uma foto genérica de placa de vídeo não é suficiente.
@@ -569,6 +621,42 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             consulta, f"{nome} GPU side-channel diagram",
             "GPU side-channel attack visualization",
             "browser GPU side-channel attack diagram", nome,
+        ]
+    elif "starlink" in tokens or "spacex" in tokens:
+        alternativas = [
+            consulta, "Starlink satellite internet dish", "SpaceX Starlink terminal",
+            "satellite internet terminal Ukraine", "satellite communication dish", nome,
+        ]
+    elif "rivian" in tokens:
+        alternativas = [
+            consulta, "Rivian electric delivery truck", "electric delivery vehicle",
+            "electric cargo bicycle delivery", nome,
+        ]
+    elif any(token.startswith("twitterwebviewer") for token in tokens) or {"twitter", "viewer"}.issubset(tokens):
+        alternativas = [
+            consulta, "Twitter X social media logo", "Twitter platform bird logo",
+            "social media platform icon", nome,
+        ]
+    elif {"gerador", "senhas"}.issubset(tokens) or {"password", "generator"}.issubset(tokens):
+        alternativas = [
+            consulta, "password security privacy lock browser",
+            "password generator computer keyboard", "digital password protection",
+            nome,
+        ]
+    elif any(token in tokens for token in {"agi64", "c64", "commodore", "sierra"}):
+        alternativas = [
+            consulta, "Commodore 64 retro computer", "C64 retro gaming computer",
+            "Sierra adventure games Commodore 64", nome,
+        ]
+    elif {"cartazes", "design"}.issubset(tokens) or {"poster", "design"}.issubset(tokens):
+        alternativas = [
+            consulta, "AI event poster design", "artificial intelligence graphic design",
+            "AI generated event posters", nome,
+        ]
+    elif "openai" in tokens or any(token.startswith("gpt") for token in tokens):
+        alternativas = [
+            consulta, "OpenAI GPT artificial intelligence", "AI multimodal chatbot",
+            "artificial intelligence computer technology", nome,
         ]
     elif {"prompt", "injection"}.issubset(tokens):
         alternativas = [
