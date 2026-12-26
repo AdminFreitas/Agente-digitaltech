@@ -786,6 +786,8 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
                 "phishing infrastructure", "phishing domain",
                 "phishing campaign", "open source intelligence",
                 "osint", "domain tracking", "domain registration",
+                "passive dns", "pdns", "dns data", "malicious infrastructure",
+                "attacker infrastructure",
             )
         )
         return tem_phishing and tem_ancora
@@ -997,6 +999,31 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         adicionar(
             "https://developers.cloudflare.com/dns/",
             "Cloudflare — DNS Documentation",
+            "Cloudflare",
+        )
+        adicionar(
+            "https://attack.mitre.org/datacomponents/DC0096/",
+            "MITRE ATT&CK — Passive DNS Data Component",
+            "MITRE ATT&CK",
+        )
+        adicionar(
+            "https://www.ren-isac.net/services/pDNS.html",
+            "REN-ISAC — Passive DNS Service",
+            "REN-ISAC",
+        )
+        adicionar(
+            "https://www.spamhaus.com/resource-center/supporting-researchers-with-passive-dns/",
+            "Spamhaus — Passive DNS and Phishing Domain Research",
+            "Spamhaus",
+        )
+        adicionar(
+            "https://unit42.paloaltonetworks.com/connecting-the-dots-in-cyber-threat-campaigns-part-2-passive-dns/",
+            "Unit 42 — Connecting the Dots with Passive DNS",
+            "Palo Alto Networks Unit 42",
+        )
+        adicionar(
+            "https://blog.cloudflare.com/phishing-threat-indicators-in-zero-trust/",
+            "Cloudflare — Phishing Threat Indicators",
             "Cloudflare",
         )
 
@@ -1381,15 +1408,15 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         termo in texto_tema_normalizado for termo in ("osint", "rastrear", "infraestrutura")
     ):
         consulta_phishing_secundaria = (
-            '"phishing infrastructure" '
+            '("phishing domains" OR "phishing infrastructure" OR "passive DNS phishing") '
             '(site:bleepingcomputer.com OR site:therecord.media '
             'OR site:securityweek.com OR site:darkreading.com '
             'OR site:helpnetsecurity.com OR site:arstechnica.com)'
         )
         consulta_phishing_primaria = (
-            '"phishing infrastructure" '
-            '(site:cisa.gov OR site:microsoft.com OR site:cloudflare.com '
-            'OR site:proofpoint.com OR site:unit42.paloaltonetworks.com)'
+            '("passive DNS" phishing OR "phishing infrastructure") '
+            '(site:spamhaus.com OR site:unit42.paloaltonetworks.com '
+            'OR site:ren-isac.net OR site:mitre.org OR site:cloudflare.com)'
         )
         if consulta_phishing_secundaria not in consultas_google:
             consultas_google.insert(0, consulta_phishing_secundaria)
