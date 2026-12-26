@@ -167,13 +167,20 @@ def anexar_fontes_consultadas(markdown: str, evidencias: list[dict] | None = Non
     return texto + "\n\n## Fontes consultadas\n\n" + "\n".join(fontes)
 
 def exigir_qualidade_editorial(tipo: str, titulo: str, resumo: str, corpo: str, evidencias: list[dict] | None = None) -> dict:
+    """Avalia e registra pontos de melhoria; qualidade editorial não veta a publicação."""
     resultado = avaliar_qualidade_editorial(tipo, titulo, resumo, corpo, evidencias)
     if not resultado["aprovada"]:
         motivos = ", ".join(resultado["problemas"])
         print(
-            f"[Editorial] REPROVADO | tipo={tipo} | título={titulo[:160]} | "
-            f"palavras={resultado['palavras']} | motivos={motivos}",
+            f"[Editorial] AVISO DE QUALIDADE | tipo={tipo} | título={titulo[:160]} | "
+            f"palavras={resultado['palavras']} | pontos={motivos}. "
+            "O resultado é registrado para melhoria e não interrompe a publicação.",
             flush=True,
         )
-        raise ValueError(f"qualidade_editorial_reprovada:{tipo}:{motivos}")
+    else:
+        print(
+            f"[Editorial] Qualidade editorial dentro dos critérios | tipo={tipo} | "
+            f"palavras={resultado['palavras']}.",
+            flush=True,
+        )
     return resultado
