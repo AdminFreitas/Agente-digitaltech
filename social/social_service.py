@@ -137,5 +137,11 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
                 flush=True,
             )
             if "Limite diário global do LinkedIn atingido" in mensagem:
+                resultados[-1] = {
+                    "ok": True,
+                    "artigo_id": artigo_id,
+                    "status": "limite_diario_atingido",
+                    "mensagem": mensagem,
+                }
                 break
     return resultados
