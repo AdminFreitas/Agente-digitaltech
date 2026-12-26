@@ -88,7 +88,7 @@ def _download_file(filename: str, expected_sha256: str | None) -> Path:
     url = MODEL_BASE_URL + filename
     digest = hashlib.sha256()
     fd, temporary_name = tempfile.mkstemp(
-        prefix=f".{filename}.", suffix=".part", dir=MODEL_CACHE_DIR
+        prefix=f".{target.name}.", suffix=".part", dir=target.parent
     )
     try:
         with os.fdopen(fd, "wb") as output, urlopen(url, timeout=45) as response:
