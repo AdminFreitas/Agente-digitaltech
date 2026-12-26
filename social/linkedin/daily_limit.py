@@ -25,7 +25,7 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
         WHERE sr.codigo = 'linkedin'
           AND (COALESCE(sp.enviado_em, sp.publicado_em, sp.criado_em) AT TIME ZONE :fuso)::date =
               (NOW() AT TIME ZONE :fuso)::date
-          AND sp.estado IN ('enviando', 'publicado', 'requer_conferencia')
+          AND sp.estado IN ('reservado', 'enviando', 'publicado', 'requer_conferencia')
     """), {"fuso": FUSO_HORARIO}).scalar_one())
 
     publicacoes_radar = int(db.execute(text("""
