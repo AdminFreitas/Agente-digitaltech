@@ -183,32 +183,67 @@ def _buscar_no_openverse(query: str) -> dict | None:
     return None
 
 
-def _buscar_no_unsplash(query: str) -> dict | None:
+def _buscar_no_unsplash(query: str, validador=None) -> dict | None:
+    """Busca no Unsplash e só aceita candidatos semanticamente compatíveis e validados."""
     if not UNSPLASH_ACCESS_KEY:
         return None
     print(f'[Imagem] Buscando "{query}" no Unsplash')
     try:
         resp = httpx.get(
             "https://api.unsplash.com/search/photos",
-            params={"query": query, "per_page": 10, "orientation": "landscape"},
+            params={"query": query, "per_page": 30, "orientation": "landscape"},
             headers={"Authorization": f"Client-ID {UNSPLASH_ACCESS_KEY}"},
             timeout=TIMEOUT,
         )
         resp.raise_for_status()
         resultados = resp.json().get("results", [])
-        if not resultados:
-            return None
-        foto = random.choice(resultados)
-        return {
-            "url": foto["urls"]["small"],
-            "autor": foto["user"]["name"],
-            "link": foto["user"]["links"]["html"],
-            "fonte": "Unsplash",
-            "query": query,
-            "alt": foto.get("alt_description") or query,
+        termos = {
+            token.casefold() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", query)
         }
+        candidatos = []
+        for foto in resultados:
+            if not isinstance(foto, dict):
+                continue
+            alt = str(foto.get("alt_description") or foto.get("description") or "").strip()
+            texto = f"{alt} {foto.get('description') or ''}"
+            tokens = {
+                token.casefold() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", texto)
+            }
+            score = len(termos & tokens)
+            urls = foto.get("urls") or {}
+            url = urls.get("regular") or urls.get("full") or urls.get("small")
+            usuario = foto.get("user") or {}
+            links = usuario.get("links") or {}
+            autor = str(usuario.get("name") or "").strip()
+            credito = str(links.get("html") or "").strip()
+            if score <= 0 or not url or not autor or not credito:
+                continue
+            candidato = {
+                "url": url,
+                "autor": autor,
+                "link": credito,
+                "fonte": "Unsplash",
+                "query": query,
+                "alt": alt or query,
+                "licenca": "Unsplash License",
+                "licenca_url": "https://unsplash.com/license",
+            }
+            if validador is not None and not validador({
+                "imagem_url": candidato["url"],
+                "imagem_alt": candidato["alt"],
+                "imagem_fonte": candidato["fonte"],
+                "imagem_autor": candidato["autor"],
+                "imagem_credito_url": candidato["link"],
+                "imagem_licenca": candidato["licenca"],
+                "imagem_licenca_url": candidato["licenca_url"],
+            }):
+                continue
+            candidatos.append((score, candidato))
+        if not candidatos:
+            return None
+        return max(candidatos, key=lambda item: item[0])[1]
     except Exception as e:
-        print(f"[Imagem] Unsplash falhou para '{query}': {e}")
+        print(f"[Imagem] Unsplash falhou para '{query}': {type(e).__name__}: {str(e)[:180]}")
         return None
 
 
@@ -451,6 +486,18 @@ def buscar_imagem_capa(
             "imagem_largura": imagem.get("imagem_largura"),
             "imagem_altura": imagem.get("imagem_altura"),
         }
+    # Unsplash é consultado diretamente após Openverse/Commons/Pexels.
+    # A licença permite uso editorial; autor, crédito e URL da licença são preservados.
+    for consulta in _montar_queries(titulo, tema, categoria):
+        unsplash = _buscar_no_unsplash(consulta, validador=validador)
+        if unsplash and unsplash.get("url"):
+            return {
+                **_padronizar(unsplash),
+                "imagem_licenca": unsplash["licenca"],
+                "imagem_licenca_url": unsplash["licenca_url"],
+                "imagem_credito_url": unsplash["link"],
+            }
+
     # Pixabay é uma fonte adicional já configurada; baixa e armazena a imagem
     # no repositório porque a URL temporária do provedor não deve ser hotlink permanente.
     pixabay = _buscar_no_pixabay(nome, validador=validador)
