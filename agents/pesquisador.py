@@ -683,10 +683,60 @@ def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[
     return len(correspondencias), correspondencias
 
 
+def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
+    """Impede que termos genéricos façam uma fonte alheia parecer relevante."""
+    texto_tema = _normalizar_texto_relevancia(tema)
+    texto_fonte = _normalizar_texto_relevancia(" ".join((
+        str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or ""),
+        str(evidencia.get("resumo") or ""),
+        str(evidencia.get("conteudo_fonte") or "")[:16000],
+    )))
+
+    if "credential stuffing" in texto_tema or (
+        "credential" in texto_tema and "stuffing" in texto_tema
+    ):
+        return any(
+            termo in texto_fonte
+            for termo in (
+                "credential stuffing", "password stuffing",
+                "credential reuse", "password reuse",
+            )
+        )
+
+    if "phishing" in texto_tema and any(
+        termo in texto_tema for termo in ("osint", "rastrear", "infraestrutura")
+    ):
+        tem_phishing = "phishing" in texto_fonte
+        tem_ancora = any(
+            termo in texto_fonte
+            for termo in (
+                "phishing infrastructure", "phishing domain",
+                "phishing campaign", "open source intelligence",
+                "osint", "domain tracking", "domain registration",
+            )
+        )
+        return tem_phishing and tem_ancora
+
+    if any(
+        termo in texto_tema
+        for termo in ("mercados ilegais", "mercado ilegal", "mercados de dados",
+                      "mercado de dados", "deep web", "dark web", "darknet")
+    ):
+        return any(
+            termo in texto_fonte
+            for termo in (
+                "darknet market", "dark web market", "deep web market",
+                "illegal marketplace", "market takedown",
+            )
+        )
+
+    return True
+
+
 def _filtrar_evidencias_relevantes(
     tema: str, evidencias: list[dict], minimo_conceitos: int | None = None
 ) -> list[dict]:
-    """Descarta fontes confiáveis que não sustentam o tema investigado."""
+    """Descarta fontes sem correspondência temática específica e âncora verificável."""
     minimo = (
         _minimo_conceitos_relevancia(tema)
         if minimo_conceitos is None
@@ -696,6 +746,8 @@ def _filtrar_evidencias_relevantes(
         return []
     relevantes = []
     for evidencia in evidencias:
+        if not _evidencia_tem_ancora_tematica(tema, evidencia):
+            continue
         pontuacao, conceitos = _pontuar_relevancia_tematica(tema, evidencia)
         if pontuacao < minimo:
             continue
@@ -1068,6 +1120,25 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if "phishing" in texto_tema_normalizado and any(
+        termo in texto_tema_normalizado for termo in ("osint", "rastrear", "infraestrutura")
+    ):
+        consulta_phishing_secundaria = (
+            '"phishing infrastructure" '
+            '(site:bleepingcomputer.com OR site:therecord.media '
+            'OR site:securityweek.com OR site:darkreading.com '
+            'OR site:helpnetsecurity.com OR site:arstechnica.com)'
+        )
+        consulta_phishing_primaria = (
+            '"phishing infrastructure" '
+            '(site:cisa.gov OR site:microsoft.com OR site:cloudflare.com '
+            'OR site:proofpoint.com OR site:unit42.paloaltonetworks.com)'
+        )
+        if consulta_phishing_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_phishing_secundaria)
+        if consulta_phishing_primaria not in consultas_google:
+            consultas_google.append(consulta_phishing_primaria)
+
     if "credential stuffing" in texto_tema_normalizado or (
         "credential" in texto_tema_normalizado and "stuffing" in texto_tema_normalizado
     ):
