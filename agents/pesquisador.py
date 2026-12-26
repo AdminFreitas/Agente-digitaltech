@@ -1385,35 +1385,79 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
     return prioritarios, secundarios
 
 
-def _consulta_oficial_darknet(tema: str) -> str:
-    """Busca fontes oficiais também quando a pauta descreve mercados de dados ilegais."""
+def _tema_eh_darkweb(tema: str) -> bool:
+    """Reconhece pautas sobre mercados clandestinos, dados roubados e operações."""
     texto = _normalizar_texto_relevancia(tema)
-    termos_darknet = (
-        "mercado escuro", "mercados escuros", "darknet", "dark web",
-        "dark market", "darknet market", "marketplace", "mercado negro",
-        "deep web", "mercado ilegal", "mercados ilegais", "illegal marketplace",
+    marcadores = (
+        "dark web", "darknet", "deep web", "dark market",
+        "mercado clandestino", "mercados clandestinos",
+        "mercado negro", "mercados negros",
+        "mercado ilegal", "mercados ilegais",
+        "mercado de dados", "mercados de dados",
+        "mercado de credenciais", "mercados de credenciais",
+        "dados roubados", "credenciais roubadas",
+        "forum clandestino", "foruns clandestinos",
+        "forum underground", "underground forum",
+        "stolen credentials", "stolen data marketplace",
+        "illegal data marketplace", "data leak marketplace",
+        "breach forum", "stealer logs", "infostealer",
+        "cybercrime forum", "dark web marketplace",
+        "market takedown", "marketplace seizure",
     )
-    termos_dados_ilegais = (
-        "mercado de dados", "mercados de dados", "mercado de credenciais",
-        "mercados de credenciais", "dados roubados", "credenciais roubadas",
-        "illegal data market", "stolen data marketplace",
-        "mercado ilegal", "mercados ilegais", "illegal marketplace", "deep web",
+    return any(_contem_termo_exato(texto, termo) for termo in marcadores)
+
+
+def _consultas_especializadas_darkweb(tema: str) -> dict[str, str]:
+    """Consultas PT/EN separadas para imprensa especializada e órgãos oficiais."""
+    if not _tema_eh_darkweb(tema):
+        return {}
+
+    dominios_imprensa = (
+        "site:bleepingcomputer.com OR site:therecord.media "
+        "OR site:krebsonsecurity.com OR site:darkreading.com "
+        "OR site:securityweek.com OR site:404media.co "
+        "OR site:cyberscoop.com OR site:bellingcat.com "
+        "OR site:infosecurity-magazine.com OR site:scmagazine.com"
     )
-    if any(termo in texto for termo in termos_dados_ilegais):
-        return (
-            '("illegal marketplace" OR "illegal data marketplace" OR "stolen data marketplace" '
-            'OR "data leak marketplace" OR "stolen credentials market" '
-            'OR "darknet market" OR "dark web marketplace" OR "deep web marketplace") '
-            '(site:europol.europa.eu OR site:justice.gov OR site:fbi.gov '
-            'OR site:interpol.int)'
-        )
-    if not any(termo in texto for termo in termos_darknet):
-        return ""
-    return (
-        '("darknet market" OR "dark web marketplace" OR "dark market" '
-        'OR "market takedown" OR "darknet seizure") '
-        '(site:europol.europa.eu OR site:justice.gov OR site:interpol.int)'
+    dominios_oficiais = (
+        "site:europol.europa.eu OR site:fbi.gov "
+        "OR site:justice.gov OR site:interpol.int"
     )
+    return {
+        "secundaria_pt": (
+            '("mercado clandestino" OR "mercado ilegal" OR "dados roubados" '
+            'OR "credenciais roubadas" OR "fórum clandestino" '
+            'OR "fórum de cibercrime" OR "logs de infostealer" '
+            'OR "marketplace da dark web" OR "operação de desmantelamento") '
+            f"({dominios_imprensa})"
+        ),
+        "secundaria_en": (
+            '("darknet market" OR "dark web marketplace" '
+            'OR "underground cybercrime forum" OR "stolen credentials" '
+            'OR "stolen data marketplace" OR "stealer logs" '
+            'OR "infostealer logs" OR "breach forum" '
+            'OR "market takedown" OR "marketplace seizure") '
+            f"({dominios_imprensa})"
+        ),
+        "oficial_pt": (
+            '("mercado clandestino" OR "credenciais roubadas" '
+            'OR "marketplace darknet" OR "operação de desmantelamento" '
+            'OR "apreensão de mercado ilegal") '
+            f"({dominios_oficiais})"
+        ),
+        "oficial_en": (
+            '("darknet market" OR "stolen credentials" '
+            'OR "marketplace seizure" OR "market takedown" '
+            'OR "law enforcement operation") '
+            f"({dominios_oficiais})"
+        ),
+    }
+
+
+def _consulta_oficial_darknet(tema: str) -> str:
+    """Mantém compatibilidade com chamadores antigos e prioriza busca oficial PT."""
+    consultas = _consultas_especializadas_darkweb(tema)
+    return consultas.get("oficial_pt", "")
 
 
 def _normalizar_contexto_pesquisa(contexto: str) -> str:
