@@ -396,6 +396,33 @@ def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None)
     return queries
 
 
+def _fonte_imagem_para_coluna(fonte: str, licenca: str) -> str:
+    """Resume a origem/licença para caber em artigos.imagem_fonte VARCHAR(50)."""
+    fonte_texto = str(fonte or "").strip()
+    licenca_texto = str(licenca or "").strip()
+    normalizada = fonte_texto.casefold()
+
+    if "pexels" in normalizada:
+        base = "Pexels"
+        licenca_curta = "Pexels License"
+    elif "pixabay" in normalizada:
+        base = "Pixabay"
+        licenca_curta = "Content License"
+    elif "wikimedia commons" in normalizada:
+        base = "Wikimedia Commons"
+        licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
+    elif "openverse" in normalizada:
+        match = re.search(r"acervo\\s+([^\\s)]+)", fonte_texto, flags=re.IGNORECASE)
+        base = f"Openverse: {match.group(1)}" if match else "Openverse"
+        licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
+    else:
+        base = fonte_texto[:30] or "Banco de imagens"
+        licenca_curta = licenca_texto[:16]
+
+    resultado = f"{base} — {licenca_curta}".strip(" —")
+    return resultado[:50]
+
+
 def buscar_imagem_capa(
     titulo: str = "",
     tema: str | None = None,
@@ -453,12 +480,17 @@ def buscar_imagem_capa(
                 f"para '{consulta}'; descartado."
             )
             continue
+        fonte_detalhe = (
+            f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
+            f"licença {licenca} ({licenca_url})"
+        )
         return {
             "imagem_url": imagem["imagem_url"],
-            "imagem_fonte": (
-                f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
-                f"licença {licenca} ({licenca_url})"
+            "imagem_fonte": _fonte_imagem_para_coluna(
+                str(imagem.get("imagem_fonte") or "Openverse/Wikimedia Commons"),
+                str(licenca),
             ),
+            "imagem_fonte_detalhe": fonte_detalhe,
             "imagem_query": consulta,
             "imagem_alt": imagem.get("imagem_alt") or titulo,
             "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
@@ -475,7 +507,8 @@ def buscar_imagem_capa(
     if pixabay and pixabay.get("url"):
         return {
             "imagem_url": pixabay["url"],
-            "imagem_fonte": "Pixabay — Pixabay Content License",
+            "imagem_fonte": _fonte_imagem_para_coluna("Pixabay", "Pixabay Content License"),
+            "imagem_fonte_detalhe": "Pixabay — Pixabay Content License (https://pixabay.com/service/license-summary/)",
             "imagem_query": pixabay.get("query") or nome,
             "imagem_alt": pixabay.get("alt") or titulo,
             "imagem_autor": pixabay.get("autor") or "Pixabay contributor",
