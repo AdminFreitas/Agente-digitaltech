@@ -706,6 +706,18 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         )
 
     if "ransomware" in texto_tema and any(
+        termo in texto_tema for termo in ("marketplace", "mercado", "osint", "dns", "domain")
+    ):
+        return "ransomware" in texto_fonte and any(
+            termo in texto_fonte
+            for termo in (
+                "ransomware marketplace", "darknet market", "dark web market",
+                "ransomware infrastructure", "ransomware group", "ransomware domain",
+                "ransomware dns",
+            )
+        )
+
+    if "ransomware" in texto_tema and any(
         termo in texto_tema for termo in ("criptomoeda", "criptomoedas", "bitcoin", "blockchain", "pagamentos")
     ):
         return "ransomware" in texto_fonte and any(
@@ -1159,6 +1171,29 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             consultas_google.insert(0, consulta_otel_secundaria)
         if consulta_otel_primaria not in consultas_google:
             consultas_google.append(consulta_otel_primaria)
+
+    if "ransomware" in texto_tema_normalizado and any(
+        termo in texto_tema_normalizado
+        for termo in ("marketplace", "mercado", "osint", "dns", "domain")
+    ):
+        consulta_ransomware_marketplace_secundaria = (
+            '("ransomware marketplace" OR "ransomware infrastructure" '
+            'OR "darknet ransomware" OR "ransomware domain") '
+            '(site:bleepingcomputer.com OR site:therecord.media '
+            'OR site:securityweek.com OR site:darkreading.com '
+            'OR site:malwarebytes.com OR site:arstechnica.com)'
+        )
+        consulta_ransomware_marketplace_primaria = (
+            '("ransomware infrastructure" OR "ransomware domain" '
+            'OR "ransomware marketplace" OR "darknet market") '
+            '(site:cisa.gov OR site:fbi.gov OR site:europol.europa.eu '
+            'OR site:justice.gov OR site:cloudflare.com '
+            'OR site:unit42.paloaltonetworks.com)'
+        )
+        if consulta_ransomware_marketplace_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_ransomware_marketplace_secundaria)
+        if consulta_ransomware_marketplace_primaria not in consultas_google:
+            consultas_google.append(consulta_ransomware_marketplace_primaria)
 
     if "ransomware" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado

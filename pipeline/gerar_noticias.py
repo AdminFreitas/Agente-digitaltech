@@ -174,6 +174,7 @@ def gerar_e_processar_noticia(
     artigo = None
     item_escolhido = None
     falhas_factuais = []
+    falhas_geracao = []
 
     for item in pauta[:max_tentativas]:
         rss_guid = getattr(item, "rss_guid", None)
@@ -247,16 +248,28 @@ def gerar_e_processar_noticia(
         )
 
         # ↓ chamada lenta ao LLM — nenhuma sessão de banco aberta aqui
-        candidato_artigo = editor.gerar_noticia_base(
-            {
-                "titulo": item.titulo,
-                "resumo": item.resumo,
-                "fonte": item.fonte,
-                "link": item.link,
-                "evidencias": evidencias,
-            },
-            categoria=categoria,
-        )
+        try:
+            candidato_artigo = editor.gerar_noticia_base(
+                {
+                    "titulo": item.titulo,
+                    "resumo": item.resumo,
+                    "fonte": item.fonte,
+                    "link": item.link,
+                    "evidencias": evidencias,
+                },
+                categoria=categoria,
+            )
+        except Exception as erro:
+            detalhe = _sanitizar_detalhe_verificacao(
+                f"{type(erro).__name__}: {erro}"
+            )
+            falhas_geracao.append(f"{item.titulo[:120]}: {detalhe}")
+            print(
+                "[Noticias] Falha na geração desta pauta; tentando a próxima. "
+                f"detalhe={detalhe}",
+                flush=True,
+            )
+            continue
 
         with _sessao_curta() as db:
             ja_existe = NoticiaRepository(db).buscar_por_slug(candidato_artigo["slug"])
@@ -306,6 +319,12 @@ def gerar_e_processar_noticia(
                 "Nenhuma das pautas tentadas passou na validação factual; "
                 "armazenamento bloqueado. Última reprovação: "
                 + falhas_factuais[-1]
+            )
+        if falhas_geracao:
+            raise RuntimeError(
+                "Nenhuma das pautas tentadas pôde ser gerada; "
+                "nenhum conteúdo foi persistido. Última falha: "
+                + falhas_geracao[-1]
             )
         raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
     qualidade = exigir_qualidade_editorial(

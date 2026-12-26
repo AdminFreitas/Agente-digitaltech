@@ -33,7 +33,7 @@ jobs:
     concurrency:
       group: digitaltech-investigacao-publicacao
       cancel-in-progress: false
-    if: github.repository == 'AdminFreitas/Agente-digitaltech'
+    if: github.repository == 'AdminFreitas/Agente-digitaltech' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -57,14 +57,15 @@ jobs:
       DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GROQ_MODEL: "openai/gpt-oss-120b"
+      GROQ_MAX_COMPLETION_TOKENS: "3000"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: "gemini-3.6-flash"
-      GEMINI_MAX_OUTPUT_TOKENS: "1800"
+      GEMINI_MAX_OUTPUT_TOKENS: "3000"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       FALLBACK_ORDER: "groq,gemini,openrouter"
       OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
       OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
-      OPENROUTER_MAX_TOKENS: "1800"
+      OPENROUTER_MAX_TOKENS: "3000"
       SUBCATEGORIA: ${{ inputs.subcategoria }}
       TEMA: ${{ inputs.tema }}
 

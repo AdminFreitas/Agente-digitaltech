@@ -76,9 +76,11 @@ env:
   # IA: Groq como primeiro fallback; Ollama local não é usado no runner hospedado
   GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
   GROQ_MODEL: "openai/gpt-oss-120b"
+  GROQ_MAX_COMPLETION_TOKENS: "3000"
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
-  FALLBACK_ORDER: "groq,openrouter,gemini,huggingface,mistral,deepseek,openai,claude,grok,perplexity,cohere,together,kimi"
+  GEMINI_MAX_OUTPUT_TOKENS: "3000"
+  FALLBACK_ORDER: "groq,gemini,openrouter"
 
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -96,7 +98,7 @@ env:
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
   OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
   OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
-  OPENROUTER_MAX_TOKENS: "1800"
+  OPENROUTER_MAX_TOKENS: "3000"
 
   # Imagens e pesquisa
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
@@ -164,7 +166,7 @@ jobs:
 
 
   gerar:
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[production-publish]')) }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[production-publish]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
