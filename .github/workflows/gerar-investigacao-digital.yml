@@ -75,6 +75,10 @@ jobs:
           from agents.revisor import _interpretar_resposta_verificacao, _montar_prompt_retentativa_verificacao, _normalizar_url_evidencia
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
+          from services.github_service import url_imagem_capa_github
+          from services.capa_original_service import _verificar_capa_publicada
+          from types import SimpleNamespace
+          from unittest.mock import patch
 
           evidencias = [
               {"url": "https://www.amazon.com/dp/example", "titulo": "Commercial Product Listing"},
@@ -128,7 +132,31 @@ jobs:
               assert "fonte_nao_presente_nas_evidencias" in str(erro), "Fonte externa deve continuar bloqueada"
           else:
               raise AssertionError("Fonte não evidenciada não pode ser aprovada")
-          print("Validações de corroboração aprovadas.")
+          capa_slug = "fingerprinting-passivo-de-infraestrutura-de-nuvem"
+          url_site = f"https://digitaltech.digital/images/covers/{capa_slug}.jpg"
+          url_raw = url_imagem_capa_github(capa_slug, "jpg")
+          assert url_raw == f"https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/public/images/covers/{capa_slug}.jpg", "Fallback deve apontar para o arquivo versionado no repositório público do site"
+          respostas_http = [
+              SimpleNamespace(status_code=404, headers={"Content-Type": "text/html"}, content=b"not found"),
+              SimpleNamespace(status_code=200, headers={"Content-Type": "image/jpeg"}, content=b"jpeg-validado"),
+          ]
+          with patch("services.capa_original_service.httpx.get", side_effect=respostas_http):
+              url_validada = _verificar_capa_publicada(url_site, fallback_url=url_raw, tentativas=1, intervalo=1)
+          assert url_validada == url_raw, "Quando Vercel retorna 404, deve usar somente o fallback GitHub Raw validado"
+          respostas_invalidas = [
+              SimpleNamespace(status_code=404, headers={"Content-Type": "text/html"}, content=b"not found"),
+              SimpleNamespace(status_code=404, headers={"Content-Type": "text/html"}, content=b"not found"),
+              SimpleNamespace(status_code=404, headers={"Content-Type": "text/html"}, content=b"not found"),
+              SimpleNamespace(status_code=404, headers={"Content-Type": "text/html"}, content=b"not found"),
+          ]
+          with patch("services.capa_original_service.httpx.get", side_effect=respostas_invalidas):
+              try:
+                  _verificar_capa_publicada(url_site, fallback_url=url_raw, tentativas=1, intervalo=1)
+              except RuntimeError as erro:
+                  assert "nenhuma URL pública foi validada" in str(erro), "Capa não acessível deve continuar bloqueando a publicação"
+              else:
+                  raise AssertionError("Não pode aprovar capa sem HTTP 200 e Content-Type image/*")
+          print("Validações de corroboração e fallback de capa aprovadas.")
           PY
 
   gerar-publicar:
