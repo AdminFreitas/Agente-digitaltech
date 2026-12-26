@@ -148,6 +148,8 @@ window.saveContent = async function(publish, statusOverride) {
         meta_title: (get('seo-title') || '').trim() || null,
         meta_description: (get('seo-description') || '').trim() || null,
         slug: (get('form-slug') || '').trim() || null,
+        substituir_conteudo: document.getElementById('manual-replace-content')?.checked === true,
+        substituir_imagem: document.getElementById('manual-replace-image')?.checked === true,
     };
 
     if (!payload.titulo || !payload.conteudo.trim()) {

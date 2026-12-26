@@ -1,4 +1,4 @@
-name: Gerar Artigos DigitalTech
+name: Geração de Artigos por IA — DigitalTech
 run-name: Publicação automática de Artigos — ${{ github.event_name }}
 
 on:
@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       tema:
-        description: "Tema do artigo a gerar e publicar"
+        description: "Tema para geração por IA. Este fluxo não publica texto manual fornecido pelo proprietário."
         required: true
         type: string
         default: "Como funcionam as vulnerabilidades zero-day e como reduzir riscos em dispositivos móveis"
