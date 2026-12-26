@@ -351,9 +351,9 @@ def gerar_e_processar_noticia(
             if limpo != valor:
                 artigo[campo] = limpo
                 alterou = True
-        if not artigo.get("titulo_seo", "").strip():
+        if not str(artigo.get("titulo_seo") or "").strip():
             artigo["titulo_seo"] = artigo.get("titulo", "")
-        if not artigo.get("meta_description", "").strip():
+        if not str(artigo.get("meta_description") or "").strip():
             artigo["meta_description"] = artigo.get("excerpt", "")
         if alterou:
             artigo_para_verificacao_final = dict(artigo)
