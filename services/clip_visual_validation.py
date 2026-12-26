@@ -48,10 +48,17 @@ MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_TEXT_LENGTH = 77
 
 # Limiares conservadores: zona intermediária é inconclusiva, nunca aprovada.
-MIN_ACCEPT_SCORE = float(os.getenv("DIGITALTECH_CLIP_MIN_SCORE", "0.22"))
-MIN_ACCEPT_MARGIN = float(os.getenv("DIGITALTECH_CLIP_MIN_MARGIN", "0.02"))
-MAX_REJECT_SCORE = float(os.getenv("DIGITALTECH_CLIP_MAX_REJECT_SCORE", "0.16"))
-MIN_REJECT_GAP = float(os.getenv("DIGITALTECH_CLIP_MIN_REJECT_GAP", "0.025"))
+def _float_env(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+
+
+MIN_ACCEPT_SCORE = _float_env("DIGITALTECH_CLIP_MIN_SCORE", 0.22)
+MIN_ACCEPT_MARGIN = _float_env("DIGITALTECH_CLIP_MIN_MARGIN", 0.02)
+MAX_REJECT_SCORE = _float_env("DIGITALTECH_CLIP_MAX_REJECT_SCORE", 0.16)
+MIN_REJECT_GAP = _float_env("DIGITALTECH_CLIP_MIN_REJECT_GAP", 0.025)
 
 NEGATIVE_PROMPTS = (
     "An unrelated photograph of food, cooking, a meal or dessert.",
@@ -62,6 +69,7 @@ NEGATIVE_PROMPTS = (
 
 _runtime_lock = threading.Lock()
 _runtime: "ClipRuntime | None" = None
+_runtime_error: str | None = None
 
 
 class ClipUnavailable(RuntimeError):
@@ -221,12 +229,23 @@ def _normalizar_vetor(value: Any) -> np.ndarray:
 
 
 def _obter_runtime() -> ClipRuntime:
-    global _runtime
+    global _runtime, _runtime_error
     if _runtime is not None:
         return _runtime
+    if _runtime_error is not None:
+        raise ClipUnavailable(_runtime_error)
     with _runtime_lock:
-        if _runtime is None:
+        if _runtime is not None:
+            return _runtime
+        if _runtime_error is not None:
+            raise ClipUnavailable(_runtime_error)
+        try:
             _runtime = ClipRuntime()
+        except Exception as exc:
+            _runtime_error = (
+                f"CLIP indisponível nesta execução: {type(exc).__name__}: {str(exc)[:180]}"
+            )
+            raise ClipUnavailable(_runtime_error) from exc
     return _runtime
 
 
