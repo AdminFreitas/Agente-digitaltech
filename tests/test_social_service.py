@@ -98,7 +98,7 @@ class LinkedInPendingQueueTests(unittest.TestCase):
                 "publicar_artigo_linkedin",
                 side_effect=RuntimeError("Limite diário global do LinkedIn atingido"),
             ),
-            patch("services.github_service.artigo_existe", return_value=True),
+            patch("services.site_content_recovery.garantir_artigo_publicado_no_site", return_value={"status": "ja_existia"}),
             patch.dict(os.environ, {
                 "LINKEDIN_ACCESS_TOKEN": "token-test",
                 "LINKEDIN_PERSON_URN": "urn:li:person:123",
