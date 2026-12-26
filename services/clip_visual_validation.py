@@ -250,10 +250,19 @@ def _obter_runtime() -> ClipRuntime:
 
 
 def _texto_alvo(titulo: str, tema: str, categoria: str) -> str:
+    """Prefere inglês para o CLIP, preservando termos técnicos não traduzíveis."""
+    try:
+        from services.imagem_service import _traduzir_consulta_imagem
+
+        titulo_modelo = _traduzir_consulta_imagem(str(titulo or ""))
+        tema_modelo = _traduzir_consulta_imagem(str(tema or ""))
+        categoria_modelo = _traduzir_consulta_imagem(str(categoria or ""))
+    except Exception:
+        titulo_modelo, tema_modelo, categoria_modelo = titulo, tema, categoria
     partes = [
-        str(titulo or "").strip(),
-        str(tema or "").strip(),
-        f"Editorial category: {str(categoria or '').strip()}",
+        str(titulo_modelo or titulo or "").strip(),
+        str(tema_modelo or tema or "").strip(),
+        f"Editorial category: {str(categoria_modelo or categoria or '').strip()}",
     ]
     contexto = " ".join(parte for parte in partes if parte.strip())
     return f"A photograph that visually illustrates this editorial subject: {contexto}"[:900]
