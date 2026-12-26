@@ -15,6 +15,7 @@ services.llm_service.gerar_texto().
 
 import json
 import re
+import unicodedata
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from radar.evidence import compactar_evidencias_para_prompt
@@ -297,13 +298,33 @@ def revisar_artigo(artigo: dict, briefing: dict | None = None) -> dict:
 
 
 def _remover_afirmacoes_nao_suportadas(texto: str, verificacao: dict) -> str:
-    """Remove a frase que contém cada alegação reprovada, preservando o restante."""
-    alegacoes = [
-        " ".join(str(item.get("texto") or "").casefold().split())
-        for item in verificacao.get("afirmacoes", [])
-        if isinstance(item, dict) and not item.get("suportada", False)
-        and str(item.get("texto") or "").strip()
-    ]
+    """Remove frases reprovadas por correspondência literal ou semântica conservadora."""
+    stopwords = {
+        "que", "uma", "uns", "umas", "para", "por", "com", "sem", "dos", "das",
+        "nos", "nas", "aos", "aquelas", "aqueles", "esta", "esse", "essa",
+        "isso", "isto", "sua", "seu", "seus", "suas", "como", "mais", "menos",
+        "ainda", "pode", "podem", "ser", "foi", "sao", "são", "não", "nao",
+        "the", "and", "for", "with", "from", "that", "this", "will", "has",
+    }
+
+    def tokens(valor: str) -> set[str]:
+        normalizado = unicodedata.normalize("NFKD", str(valor or ""))
+        normalizado = normalizado.encode("ascii", "ignore").decode("ascii").casefold()
+        return {
+            token for token in re.findall(r"[a-z0-9]{3,}", normalizado)
+            if token not in stopwords
+        }
+
+    alegacoes = []
+    for item in verificacao.get("afirmacoes", []):
+        if not isinstance(item, dict) or item.get("suportada", False):
+            continue
+        frase = str(item.get("texto") or "").strip()
+        if frase:
+            alegacoes.append({
+                "literal": " ".join(re.sub(r"[*_]", "", frase).casefold().split()),
+                "tokens": tokens(frase),
+            })
     if not alegacoes:
         return texto
 
@@ -315,15 +336,24 @@ def _remover_afirmacoes_nao_suportadas(texto: str, verificacao: dict) -> str:
 
         marcador = re.match(r"^(\s*(?:[-*+]\s+|\d+[.)]\s+|>\s*)?)(.*)$", linha)
         prefixo, corpo = marcador.group(1), marcador.group(2)
-        frases = re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])", corpo)
+        frases = re.split(r"(?<=[.!?])\s+", corpo)
         mantidas = []
         for frase in frases:
-            normalizada = " ".join(
-                re.sub(r"[*_]", "", frase).casefold().split()
-            )
-            if any(alegacao in normalizada for alegacao in alegacoes):
-                continue
-            mantidas.append(frase)
+            normalizada = " ".join(re.sub(r"[*_]", "", frase).casefold().split())
+            tokens_frase = tokens(frase)
+            reprovada = False
+            for alegacao in alegacoes:
+                if alegacao["literal"] and alegacao["literal"] in normalizada:
+                    reprovada = True
+                    break
+                tokens_alegacao = alegacao["tokens"]
+                if len(tokens_alegacao) >= 4:
+                    intersecao = len(tokens_alegacao & tokens_frase)
+                    if intersecao >= 3 and intersecao / len(tokens_alegacao) >= 0.55:
+                        reprovada = True
+                        break
+            if not reprovada:
+                mantidas.append(frase)
 
         restante = " ".join(parte.strip() for parte in mantidas if parte.strip()).strip()
         if restante:
