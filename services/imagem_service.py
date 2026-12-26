@@ -477,7 +477,7 @@ def buscar_imagem_capa(
         except Exception as erro:
             print(f"[Imagem] Bancos adicionais indisponíveis: {type(erro).__name__}")
             adicional = None
-        if adicional and adicional.get("imagem_url") and _candidato_valido(adicional):
+        if adicional and adicional.get("imagem_url"):
             return adicional
 
     print(
