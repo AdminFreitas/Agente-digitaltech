@@ -173,3 +173,25 @@ def categoria_cota_conteudo(db, tipo: str, content_id: int) -> str:
     if row not in {"artigo", "investigacao"}:
         raise ValueError(f"categoria_de_cota_nao_identificada:artigo:{content_id}")
     return row
+
+
+def categoria_cota_por_categoria_id(db, categoria_id: int) -> str:
+    """Classifica a categoria editorial antes de persistir uma publicação manual."""
+    row = db.execute(
+        text("""
+            SELECT CASE
+                WHEN c.slug = 'investigacao-digital'
+                  OR p.slug = 'investigacao-digital'
+                THEN 'investigacao'
+                ELSE 'artigo'
+            END
+            FROM public.categorias c
+            LEFT JOIN public.categorias p ON p.id = c.parent_id
+            WHERE c.id = :categoria_id
+              AND c.ativo = true
+        """),
+        {"categoria_id": int(categoria_id)},
+    ).scalar_one_or_none()
+    if row not in {"artigo", "investigacao"}:
+        raise ValueError(f"categoria_de_cota_nao_identificada:{categoria_id}")
+    return row
