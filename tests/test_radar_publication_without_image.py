@@ -49,6 +49,13 @@ class FakeRepository:
 
 
 class RadarPublicationWithoutImageTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch(
+            "pipeline.gerar_radar.pesquisador._descobrir_e_extrair_fontes",
+            return_value=([], []),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
     def test_imagem_especifica_ausente_bloqueia_publicacao(self):
         now = datetime(2026, 12, 15, tzinfo=timezone.utc)
         signal = SimpleNamespace(
@@ -83,6 +90,14 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável que contextualiza a alteração técnica observada.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "titulo": "Segunda fonte técnica independente",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda evidência independente com análise própria e contexto técnico verificável.",
             },
         ]
         generated = {
@@ -128,7 +143,12 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             repository.saved_update.verificacao_factual["estado_visual"],
             "reprovado",
         )
-        self.assertEqual(repository.saved_update.evidencias, source_evidence)
+        self.assertEqual(len(repository.saved_update.evidencias), len(source_evidence))
+        for original, salvo in zip(source_evidence, repository.saved_update.evidencias):
+            for chave, valor in original.items():
+                self.assertEqual(salvo.get(chave), valor)
+        self.assertEqual(repository.saved_update.evidencias[0]["source_role"], "primary")
+        self.assertEqual(repository.saved_update.evidencias[0]["papel_fonte"], "primary")
         self.assertTrue(repository.saved_update.verificacao_factual["publicacao_bloqueada"])
 
 
@@ -155,6 +175,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Confirmação editorial independente extraída e verificada com contexto suficiente.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda confirmação editorial independente com contexto técnico próprio, descrição verificável dos impactos e detalhes adicionais obtidos por apuração separada.",
             },
         ]
         generated = {
@@ -272,6 +299,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável sobre a alteração técnica observada no projeto.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda análise técnica independente com contexto próprio sobre o projeto, detalhes verificáveis de implementação e confirmação separada dos impactos técnicos observados.",
             },
         ]
         pauta_inconsistente = {

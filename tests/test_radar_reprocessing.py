@@ -4,6 +4,7 @@ from unittest.mock import patch
 from scripts.reprocessar_rascunhos_radar import (
     _mesclar_evidencias,
     _pesquisar_fontes_com_retry,
+    _reclassificar_evidencias_registradas,
     _sinais_das_fontes_registradas,
     _remover_anexos_visuais_antigos,
     _consulta_pesquisa_registro,
@@ -59,10 +60,19 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
             "fonte_extraida": True,
             "conteudo_fonte": "Reportagem independente confirma o anúncio, descreve os fatos observados e apresenta declarações de fontes externas sem republicar o texto original.",
             "titulo_fonte": "Cobertura independente",
+            "autor": "Reuters Staff",
+        }
+        independente2 = {
+            "url": "https://apnews.com/article/project",
+            "source_role": "independent",
+            "fonte_extraida": True,
+            "conteudo_fonte": "Segunda reportagem independente confirma os fatos por apuração própria e apresenta contexto adicional sem republicar a primeira cobertura.",
+            "titulo_fonte": "Segunda cobertura independente",
+            "autor": "AP News Staff",
         }
         with patch(
             "scripts.reprocessar_rascunhos_radar._descobrir_e_extrair_fontes",
-            side_effect=[([], ["nenhuma fonte nova"]), ([independente], [])],
+            side_effect=[([], ["nenhuma fonte nova"]), ([independente, independente2], [])],
         ) as pesquisa, patch("scripts.reprocessar_rascunhos_radar.time.sleep"):
             evidencias, fontes, erros, tentativas = _pesquisar_fontes_com_retry(
                 "projeto de tecnologia", [primaria], max_tentativas=3
@@ -72,7 +82,7 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertEqual(tentativas, 2)
         self.assertEqual(pesquisa.call_count, 2)
         self.assertIn("nenhuma fonte nova", erros)
-        self.assertEqual(len(evidencias), 2)
+        self.assertEqual(len(evidencias), 3)
 
     def test_research_retry_has_a_hard_limit_and_keeps_publication_blocked(self):
         primaria = {
@@ -118,6 +128,55 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertEqual(papeis["https://projectzero.google/2026/example.html"], "independent")
         self.assertEqual(papeis["https://docs.nestjs.com/providers"], "primary")
         self.assertEqual(papeis["https://example.org/research"], "unclassified")
+
+    def test_source_gate_reclassifies_legacy_evidence_before_evaluation(self):
+        texto = "Documentação técnica detalhada e verificável. " * 20
+        evidencias = [
+            {
+                "url": "https://github.blog/2026/ai/example",
+                "titulo_fonte": "GitHub Blog — AI",
+                "fonte": "GitHub Blog",
+                "source_type": "rss",
+                "source_role": "unclassified",
+                "fonte_extraida": True,
+                "conteudo_fonte": texto,
+                "autor": "GitHub Editorial",
+            },
+            {
+                "url": "https://www.thoughtworks.com/insights/blog/example",
+                "titulo_fonte": "Thoughtworks — AI engineering",
+                "fonte": "Thoughtworks",
+                "source_type": "rss",
+                "source_role": "unclassified",
+                "fonte_extraida": True,
+                "conteudo_fonte": texto + " Evidência independente com metodologia e contexto próprios.",
+                "autor": "Thoughtworks Research",
+            },
+            {
+                "url": "https://anmolkabra.com/blog/research/example",
+                "titulo_fonte": "Anmol Kabra — Research",
+                "fonte": "Anmol Kabra",
+                "source_type": "rss",
+                "source_role": "unclassified",
+                "fonte_extraida": True,
+                "conteudo_fonte": texto + " Pesquisa independente com experimento e resultados próprios.",
+                "autor": "Anmol Kabra",
+            },
+        ]
+        with patch(
+            "scripts.reprocessar_rascunhos_radar._descobrir_e_extrair_fontes",
+            return_value=([], []),
+        ):
+            resultado, validacao, erros, tentativas = _pesquisar_fontes_com_retry(
+                "Agentes de IA e desenvolvimento", evidencias, max_tentativas=1
+            )
+
+        self.assertEqual(resultado[0]["source_role"], "primary")
+        self.assertEqual(resultado[1]["source_role"], "independent")
+        self.assertEqual(resultado[2]["source_role"], "independent")
+        self.assertTrue(validacao["aprovada"])
+        self.assertEqual(tentativas, 0)
+        self.assertEqual(erros, [])
 
     def test_reprocessing_preserves_original_source_role_metadata(self):
         agora = __import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").timezone.utc)
