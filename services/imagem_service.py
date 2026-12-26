@@ -1,7 +1,7 @@
 """
 imagem_service.py — Busca de capas editoriais com licença verificável.
 
-O serviço central consulta Openverse (incluindo 21 acervos/provedores adicionais),
+O serviço central consulta Openverse (incluindo 20 acervos/provedores adicionais),
 Wikimedia Commons, Pexels e Pixabay. A seleção exige correspondência temática,
 URL pública acessível, formato raster e licença permitida. A geração por IA
 é orquestrada por services.capa_original_service quando os bancos não encontram
