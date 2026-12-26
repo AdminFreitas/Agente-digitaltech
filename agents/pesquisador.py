@@ -829,6 +829,82 @@ def _montar_consulta_secundaria(grupos: list[tuple[str, ...]], dominios: tuple[s
     return f"({consulta_termos}) ({consulta_sites})"
 
 
+_STOPWORDS_BUSCA_TEMA = frozenset({
+    "como", "um", "uma", "para", "sobre", "qual", "quem", "com", "das", "dos",
+    "que", "por", "entre", "usar", "usando", "fazer", "guia", "pratico",
+    "prática", "estrategias", "estratégias", "executar", "planejar",
+    "implementar", "entender", "melhor", "descobrir", "localização",
+    "localizacao", "física", "fisica", "antes", "bloqueado", "bloqueada",
+    "domínio", "dominio", "mercado", "oculto", "oculta", "vale", "milhões",
+    "milhoes", "onde", "sem", "pode", "podem", "investigador",
+    "investigadores", "digital", "identificar", "identificacao",
+    "identificação", "perfilar", "infraestrutura", "servidores", "servidor",
+    "ambientes", "ambiente", "nuvem", "pública", "publica", "usando",
+    "apenas", "ferramentas", "ferramenta", "de", "da", "do", "em", "no",
+    "na", "nos", "nas", "e", "ou", "a", "o", "os", "as",
+})
+
+_SIGLAS_TECNICAS_BUSCA = frozenset({
+    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp",
+    "ip", "url", "osint", "sql", "iam",
+})
+
+_SINONIMOS_BUSCA_TEMA = {
+    "migração": "migration", "migracao": "migration",
+    "monólito": "monolith", "monolito": "monolith",
+    "microsserviços": "microservices", "microsservicos": "microservices",
+    "arquitetura": "architecture", "segurança": "security",
+    "cibersegurança": "cybersecurity", "ciberseguranca": "cybersecurity",
+    "nuvem": "cloud", "aprendizado": "learning",
+    "desenvolvimento": "development", "banco": "database",
+    "dados": "data", "vulnerabilidade": "vulnerability",
+    "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
+    "ameacas": "threats", "criptografia": "cryptography",
+    "ferramentas": "tools", "redes": "networking",
+    "zero-day": "zero day", "zero_day": "zero day",
+    "falha": "vulnerability", "falhas": "vulnerabilities",
+    "celular": "mobile", "celulares": "mobile devices",
+    "smartphone": "mobile", "smartphones": "mobile devices",
+    "osint": "open source intelligence",
+    "rastrear": "track", "rastreamento": "tracking",
+    "anônimo": "anonymous", "anonimo": "anonymous", "anonimato": "anonymity",
+    "proxy": "proxy server", "proxies": "proxy servers",
+    "identidade": "identity", "privacidade": "privacy",
+    "metadados": "metadata", "metadado": "metadata",
+    "dns": "domain name system", "cabeçalhos": "headers",
+    "cabecalhos": "headers", "http": "hypertext transfer protocol",
+    "varredura": "scanning", "varreduras": "scans",
+    "ativa": "active", "passiva": "passive",
+    "cibercrime": "cybercrime",
+}
+
+
+def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    """Prioriza termos técnicos específicos e descarta palavras genéricas da consulta."""
+    tokens = [
+        termo.strip(".+#-")
+        for termo in re.findall(r"[\\wÀ-ÿ][\\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+    ]
+    grupos = []
+    for termo in tokens:
+        if (
+            len(termo) < 4
+            and termo not in _SIGLAS_TECNICAS_BUSCA
+        ) or termo in _STOPWORDS_BUSCA_TEMA:
+            continue
+        equivalente = _SINONIMOS_BUSCA_TEMA.get(termo)
+        variantes = [termo]
+        if equivalente and equivalente not in variantes:
+            variantes.append(equivalente)
+        grupo = tuple(variantes)
+        if grupo not in grupos:
+            grupos.append(grupo)
+
+    prioritarios = [grupo for grupo in grupos if len(grupo) > 1]
+    secundarios = [grupo for grupo in grupos if grupo not in prioritarios]
+    return prioritarios, secundarios
+
+
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
     """Coleta candidatos em lote, extrai páginas e seleciona fontes diversas."""
     try:
@@ -842,61 +918,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     erros = []
 
     from urllib.parse import quote_plus
-    tokens_tema = [
-        termo.strip(".+#-")
-        for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower())
-    ]
-    sinonimos_busca = {
-        "migração": "migration", "migracao": "migration",
-        "monólito": "monolith", "monolito": "monolith",
-        "microsserviços": "microservices", "microsservicos": "microservices",
-        "arquitetura": "architecture", "segurança": "security",
-        "cibersegurança": "cybersecurity", "ciberseguranca": "cybersecurity",
-        "nuvem": "cloud", "aprendizado": "learning",
-        "desenvolvimento": "development", "banco": "database",
-        "dados": "data", "vulnerabilidade": "vulnerability",
-        "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
-        "ameacas": "threats", "criptografia": "cryptography",
-        "ferramentas": "tools", "redes": "networking",
-        "zero-day": "zero day", "zero_day": "zero day",
-        "falha": "vulnerability", "falhas": "vulnerabilities",
-        "celular": "mobile", "celulares": "mobile devices",
-        "smartphone": "mobile", "smartphones": "mobile devices",
-        "osint": "open source intelligence",
-        "rastrear": "track", "rastreamento": "tracking",
-        "anônimo": "anonymous", "anonimo": "anonymous", "anonimato": "anonymity",
-        "proxy": "proxy server", "proxies": "proxy servers",
-        "identidade": "identity", "privacidade": "privacy",
-    }
-    grupos_encontrados = []
-    for termo in tokens_tema:
-        if len(termo) < 4 or termo in {
-            "como", "para", "sobre", "qual", "quem", "com", "uma", "das",
-            "dos", "entre", "usar", "usando", "fazer", "guia", "pratico",
-            "prática", "estrategias", "estratégias", "executar", "planejar",
-            "implementar", "entender", "melhor", "descobrir",
-            "localização", "localizacao", "física", "fisica", "antes",
-            "bloqueado", "bloqueada", "domínio", "dominio",
-            "mercado", "oculto", "oculta", "vale", "milhões", "milhoes",
-            "onde",
-        }:
-            continue
-        variantes = [termo]
-        equivalente = sinonimos_busca.get(termo)
-        if equivalente and equivalente not in variantes:
-            variantes.append(equivalente)
-        grupo = tuple(variantes)
-        if grupo not in grupos_encontrados:
-            grupos_encontrados.append(grupo)
-
-    termos_genericos_prioridade_baixa = {"arquitetura", "architecture"}
-    grupos_prioritarios = [
-        grupo for grupo in grupos_encontrados
-        if len(grupo) > 1 and grupo[0] not in termos_genericos_prioridade_baixa
-    ]
-    grupos_secundarios = [
-        grupo for grupo in grupos_encontrados if grupo not in grupos_prioritarios
-    ]
+    grupos_prioritarios, grupos_secundarios = _grupos_busca_por_tema(tema)
     grupos_consulta = (grupos_prioritarios + grupos_secundarios)[:4]
     consulta_google = " ".join(
         "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
