@@ -1,0 +1,97 @@
+import os
+import unittest
+from unittest.mock import patch
+
+from social import social_service
+
+
+class FakeResult:
+    def __init__(self, rows=None, scalar=True):
+        self.rows = rows or []
+        self.scalar = scalar
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+    def scalar_one(self):
+        return self.scalar
+
+
+class FakeSession:
+    def __init__(self, rows=None, active=True):
+        self.rows = rows or []
+        self.active = active
+        self.statements = []
+        self.closed = False
+
+    def execute(self, statement, params=None):
+        sql = str(statement)
+        self.statements.append((sql, params or {}))
+        if "SELECT COALESCE" in sql:
+            return FakeResult(scalar=self.active)
+        return FakeResult(rows=self.rows)
+
+    def close(self):
+        self.closed = True
+
+
+class LinkedInPendingQueueTests(unittest.TestCase):
+    def test_queue_caps_batch_at_two_and_publishes_oldest_pending_ids(self):
+        db = FakeSession(rows=[{"id": 163}, {"id": 164}, {"id": 165}])
+        with (
+            patch.object(social_service, "SessionLocal", return_value=db),
+            patch.object(social_service, "publicar_artigo_linkedin", side_effect=[
+                {"ok": True, "artigo_id": 163},
+                {"ok": True, "artigo_id": 164},
+            ]) as publicar,
+            patch.dict(os.environ, {
+                "LINKEDIN_ACCESS_TOKEN": "token-test",
+                "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "SOCIAL_KILL_SWITCH": "false",
+            }),
+        ):
+            result = social_service.publicar_artigos_pendentes(limite=10)
+
+        self.assertEqual([item["artigo_id"] for item in result], [163, 164])
+        self.assertEqual([call.args[0] for call in publicar.call_args_list], [163, 164])
+        self.assertTrue(db.closed)
+        query, params = db.statements[-1]
+        self.assertIn("LEFT JOIN social_publicacoes", query)
+        self.assertIn("sp.estado = 'erro_temporario'", query)
+        self.assertEqual(params["limite"], 2)
+
+    def test_queue_stops_when_linkedin_is_inactive(self):
+        db = FakeSession(active=False)
+        with (
+            patch.object(social_service, "SessionLocal", return_value=db),
+            patch.dict(os.environ, {
+                "LINKEDIN_ACCESS_TOKEN": "token-test",
+                "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "SOCIAL_KILL_SWITCH": "false",
+            }),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "desativado"):
+                social_service.publicar_artigos_pendentes()
+
+        self.assertTrue(db.closed)
+
+    def test_kill_switch_prevents_database_access(self):
+        with (
+            patch.object(social_service, "SessionLocal") as session,
+            patch.dict(os.environ, {
+                "LINKEDIN_ACCESS_TOKEN": "token-test",
+                "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "SOCIAL_KILL_SWITCH": "true",
+            }),
+        ):
+            result = social_service.publicar_artigos_pendentes()
+
+        session.assert_not_called()
+        self.assertEqual(result[0]["status"], "pausado_kill_switch")
+
+
+if __name__ == "__main__":
+    unittest.main()
