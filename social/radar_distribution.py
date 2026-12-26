@@ -159,6 +159,15 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                         "external_id": external_id,
                         "external_url": external_url,
                     })
+                except ResultadoPublicacaoIndeterminado as error:
+                    mensagem = str(error)[:2000]
+                    # Mantém a reserva ativa: a API pode ter aceitado o post.
+                    # Assim a cota diária não é liberada e a publicação não é repetida.
+                    _atualizar_falha(db, reserved, "reserved", mensagem)
+                    resultado[platform].append({
+                        "update_id": row["id"], "ok": False,
+                        "indeterminado": True, "error": mensagem,
+                    })
                 except FalhaPublicacaoTemporaria as error:
                     mensagem = str(error)[:2000]
                     _atualizar_falha(db, reserved, "temporary_error", mensagem)
