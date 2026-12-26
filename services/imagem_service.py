@@ -380,13 +380,16 @@ def _padronizar(resultado: dict) -> dict:
 
 
 def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None) -> list[str]:
-    """Monta somente consultas específicas; categoria e 'technology' não são fallbacks."""
+    """Prioriza a combinação do assunto com os termos concretos do resumo."""
     candidatos = []
     kw_titulo = _extrair_palavras_chave(titulo)
+    kw_tema = _extrair_palavras_chave(tema or "")
+    if kw_titulo and kw_tema:
+        candidatos.append(f"{kw_titulo} {kw_tema}"[:240])
+    if kw_tema:
+        candidatos.append(kw_tema)
     if kw_titulo:
         candidatos.append(kw_titulo)
-    if tema and tema.strip():
-        candidatos.append(tema.strip())
     vistos, queries = set(), []
     for consulta in candidatos:
         chave = consulta.casefold()
