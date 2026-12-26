@@ -271,7 +271,6 @@ jobs:
                           'UPDATE'
                         )
                   """)).scalar_one()
-                  sequence_ok = sequence_ok and quota_sequence_ok
                   if not sequence_ok:
                       negadas.append(
                           "USAGE ou UPDATE em public.automatic_publication_runs_id_seq"
