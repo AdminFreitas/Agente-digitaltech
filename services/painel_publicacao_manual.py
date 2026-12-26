@@ -18,7 +18,6 @@ from agents.seo import otimizar_seo
 from repositories.artigo_repository import ArtigoRepository
 from repositories.noticia_repository import NoticiaRepository
 from services import github_service
-from services.capa_original_service import criar_capa_artigo
 from agents import publisher
 from services.daily_publication_limits import (
     LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
@@ -127,7 +126,7 @@ def _frontmatter_noticia(conteudo: dict, imagem: dict) -> str:
     tags = conteudo.get("tags") or []
     linhas = [
         "---",
-        f"title: {q(conteudo.get('titulo_seo') or conteudo['titulo'])}",
+        f"title: {q(conteudo['titulo'])}",
         f"slug: {q(conteudo['slug'])}",
         f"category: {q(conteudo['categoria'])}",
         f"description: {q(conteudo.get('meta_description') or conteudo.get('resumo'))}",
@@ -198,7 +197,7 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         titulo = _valor_registro(registro_existente, "titulo", default="")
         corpo = _valor_registro(registro_existente, "conteudo_md", "conteudo", default="")
         categoria = _valor_registro(registro_existente, "categoria", default=None)
-        if not categoria and tipo == "artigo":
+        if not categoria:
             categoria_id_atual = _valor_registro(registro_existente, "categoria_id")
             categoria = db.execute(text("SELECT nome FROM categorias WHERE id=:id"), {"id": categoria_id_atual}).scalar()
         resumo = _valor_registro(registro_existente, "resumo", default="")
@@ -285,13 +284,16 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     excerpt_final = dados_seo["meta_description"] or resumo
 
     categoria_id = None
-    if tipo == "artigo" or tipo == "noticia":
+    if tipo == "noticia":
+        categoria_id = ArtigoRepository(db).buscar_categoria_id(categoria)
+        if categoria_id is None:
+            raise ValueError(f"Categoria '{categoria}' não existe.")
+        categoria_cota = "noticia"
+    else:
         categoria_id = ArtigoRepository(db).buscar_categoria_id(categoria)
         if categoria_id is None:
             raise ValueError(f"Categoria '{categoria}' não existe.")
         categoria_cota = categoria_cota_por_categoria_id(db, categoria_id)
-    else:
-        categoria_cota = "noticia"
 
     chave_cota = f"manual:{tipo}:{content_id or slug}"
     try:
