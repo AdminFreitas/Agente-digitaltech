@@ -42,11 +42,11 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
     categoria_count = artigo_count if categoria == "artigo" else radar_count
     categoria_limite = MAXIMO_ARTIGOS_DIA if categoria == "artigo" else MAXIMO_RADAR_DIA
 
+    if total >= MAXIMO_TOTAL_DIA:
+        raise RuntimeError("Limite global diário do LinkedIn atingido: máximo de 2 publicações por dia.")
     if categoria_count >= categoria_limite:
         nome = "Artigo" if categoria == "artigo" else "Radar Tech"
         raise RuntimeError(f"Limite diário do LinkedIn atingido: já existe 1 publicação de {nome} hoje.")
-    if total >= MAXIMO_TOTAL_DIA:
-        raise RuntimeError("Limite global diário do LinkedIn atingido: máximo de 2 publicações por dia.")
 
     return {
         "categoria": categoria,
