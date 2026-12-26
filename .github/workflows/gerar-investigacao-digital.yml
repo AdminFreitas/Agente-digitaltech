@@ -55,6 +55,20 @@ jobs:
       SOCIAL_KILL_SWITCH: ${{ vars.SOCIAL_KILL_SWITCH || 'false' }}
       GITHUB_OWNER: "AdminFreitas"
       DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+        # Bancos adicionais de imagens (credenciais opcionais; ausência não bloqueia os demais).
+        FLICKR_API_KEY: ${{ secrets.FLICKR_API_KEY }}
+        SMITHSONIAN_API_KEY: ${{ secrets.SMITHSONIAN_API_KEY }}
+        EUROPEANA_API_KEY: ${{ secrets.EUROPEANA_API_KEY }}
+        DPLA_API_KEY: ${{ secrets.DPLA_API_KEY }}
+        BHL_API_KEY: ${{ secrets.BHL_API_KEY }}
+        RIJKSMUSEUM_API_KEY: ${{ secrets.RIJKSMUSEUM_API_KEY }}
+        HARVARD_API_KEY: ${{ secrets.HARVARD_API_KEY }}
+        TEPAPA_API_KEY: ${{ secrets.TEPAPA_API_KEY }}
+        MDS_API_TOKEN: ${{ secrets.MDS_API_TOKEN }}
+        # Geradores gratuitos de imagem: Cloudflare tem cota gratuita; AI Horde é comunitário.
+        CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GROQ_MODEL: "openai/gpt-oss-120b"
       GROQ_MAX_COMPLETION_TOKENS: "3000"
