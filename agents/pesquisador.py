@@ -621,6 +621,8 @@ _SINONIMOS_RELEVANCIA = {
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
     "mercados": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
+    "credential": ("credential", "credentials", "credential stuffing", "credential reuse"),
+    "stuffing": ("stuffing", "credential stuffing", "password stuffing"),
     "ilegal": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "ilegais": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "oculta": ("oculta", "oculto", "hidden", "underground", "covert"),
@@ -1066,6 +1068,25 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if "credential stuffing" in texto_tema_normalizado or (
+        "credential" in texto_tema_normalizado and "stuffing" in texto_tema_normalizado
+    ):
+        consulta_credential_stuffing_secundaria = (
+            '"credential stuffing" '
+            '(site:bleepingcomputer.com OR site:therecord.media '
+            'OR site:securityweek.com OR site:darkreading.com '
+            'OR site:helpnetsecurity.com OR site:arstechnica.com)'
+        )
+        consulta_credential_stuffing_primaria = (
+            '"credential stuffing" '
+            '(site:owasp.org OR site:cisa.gov OR site:cloudflare.com '
+            'OR site:microsoft.com OR site:auth0.com)'
+        )
+        if consulta_credential_stuffing_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_credential_stuffing_secundaria)
+        if consulta_credential_stuffing_primaria not in consultas_google:
+            consultas_google.append(consulta_credential_stuffing_primaria)
+
     if any(
         termo in texto_tema_normalizado
         for termo in (
