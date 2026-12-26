@@ -11,6 +11,7 @@ import os
 import re
 import time
 import unicodedata
+import uuid
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
@@ -413,6 +414,59 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
 
+def _gerar_imagem_item_por_ia(nome: str, consulta: str) -> dict[str, str]:
+    """Gera e armazena imagem do item quando todos os bancos falham."""
+    from services.image_generation import gerar_imagem_por_ia
+    from services.capa_original_service import _normalizar_gerada, _verificar_capa_publicada
+    from services.github_service import publicar_imagem_capa, url_imagem_capa_github
+
+    conteudo, fonte = gerar_imagem_por_ia(
+        titulo=nome,
+        contexto=consulta,
+        categoria="Radar Tech",
+    )
+    normalizada = _normalizar_gerada(conteudo)
+    nome_slug = re.sub(r"[^a-z0-9]+", "-", _normalizar_texto(nome)).strip("-")[:48] or "item"
+    slug = f"radar-{nome_slug}-{uuid.uuid4().hex[:10]}"
+    url = publicar_imagem_capa(slug, normalizada, "jpg")
+    url = _verificar_capa_publicada(
+        url,
+        fallback_url=url_imagem_capa_github(slug, "jpg"),
+    )
+    try:
+        from services.image_audit import registrar_evento_imagem
+        registrar_evento_imagem("radar_imagem_ia_armazenada", slug, "sucesso", {
+            "fonte": fonte,
+            "item": nome,
+            "url": url,
+        })
+    except Exception as erro_auditoria:
+        print(
+            f"[Radar Images] Não foi possível registrar auditoria da IA | "
+            f"tipo={type(erro_auditoria).__name__}",
+            flush=True,
+        )
+    termos = "https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/"
+    if "AI Horde" in fonte:
+        termos = "https://aihorde.net/"
+    return {
+        "produto": nome,
+        "nome": nome,
+        "consulta": consulta,
+        "imagem_url": url,
+        "imagem_alt": f"Imagem gerada por IA sobre {nome}",
+        "imagem_fonte": f"DigitalTech — {fonte}",
+        "imagem_autor": "DigitalTech",
+        "imagem_credito_url": termos,
+        "imagem_licenca": "Imagem gerada por IA; termos do provedor aplicáveis",
+        "imagem_licenca_url": termos,
+        "imagem_largura": "1200",
+        "imagem_altura": "630",
+        "imagem_validacao_status": "aprovada",
+        "imagem_validacao_motivo": "geracao_ia; arquivo_validado; armazenado_no_portal; URL_publica_confirmada",
+    }
+
+
 def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None) -> dict[str, str]:
     """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
     nome = " ".join(str(nome or "").split())[:180]
@@ -616,9 +670,23 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             flush=True,
         )
 
-    if erro_servico is not None:
-        raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
-    raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
+    # Última etapa da cadeia: gerar a imagem por IA gratuita, nunca encerrar
+    # a busca apenas porque os bancos não retornaram uma correspondência.
+    try:
+        return _gerar_imagem_item_por_ia(nome, consulta)
+    except Exception as erro_ia:
+        print(
+            f"[Radar Images] Geração por IA falhou | item={nome[:100]} | "
+            f"tipo={type(erro_ia).__name__}: {str(erro_ia)[:180]}",
+            flush=True,
+        )
+        if erro_servico is not None:
+            raise RadarImageError(
+                f"bancos_sem_resultado_e_ia_indisponivel:{nome}:{type(erro_ia).__name__}"
+            ) from erro_ia
+        raise RadarImageError(
+            f"imagem_nao_encontrada_ou_gerada:{nome}:{type(erro_ia).__name__}"
+        ) from erro_ia
 
 
 def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
