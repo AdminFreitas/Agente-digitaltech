@@ -8,6 +8,7 @@ on:
       - "editorial/**"
       - "pipeline/**"
       - "services/**"
+      - "radar/**"
       - "repositories/**"
       - "social/**"
       - "requirements.txt"
