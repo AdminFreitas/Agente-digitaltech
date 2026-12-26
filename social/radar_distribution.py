@@ -113,7 +113,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 reserved = db.execute(text("""
                     UPDATE radar_social_publications
                     SET status='reserved', attempts=attempts + 1, correlation_id=:correlation_id,
-                        updated_at=NOW(), error_message=NULL
+                        attempted_at=NOW(), updated_at=NOW(), error_message=NULL
                     WHERE radar_update_id=:update_id AND platform=:platform
                       AND status='temporary_error' AND attempts < 3
                     RETURNING id
@@ -122,8 +122,8 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 if reserved is None:
                     reserved = db.execute(text("""
                         INSERT INTO radar_social_publications
-                            (radar_update_id, platform, status, payload, attempts, correlation_id)
-                        VALUES (:update_id, :platform, 'reserved', '{}'::jsonb, 1, :correlation_id)
+                            (radar_update_id, platform, status, payload, attempts, correlation_id, attempted_at)
+                        VALUES (:update_id, :platform, 'reserved', '{}'::jsonb, 1, :correlation_id, NOW())
                         ON CONFLICT (radar_update_id, platform) DO NOTHING
                         RETURNING id
                     """), {"update_id": row["id"], "platform": platform, "correlation_id": correlation_id}).scalar()
