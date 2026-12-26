@@ -56,6 +56,8 @@ FEEDS_NOTICIAS_TECH = [
     "https://blog.cloudflare.com/tag/security/rss/",
     "https://projectzero.google/feed.xml",
     "https://isc.sans.edu/rssfeed.xml",
+    "https://www.bellingcat.com/feed/",
+    "https://osintcurio.us/feed/",
     "https://techcrunch.com/feed/",
     "https://www.theverge.com/rss/index.xml",
     "https://feeds.arstechnica.com/arstechnica/technology-lab",
@@ -536,9 +538,17 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         "celular": "mobile", "celulares": "mobile devices",
         "smartphone": "mobile", "smartphones": "mobile devices",
         "osint": "open source intelligence",
+        "rastrear": "track", "rastreamento": "tracking",
+        "anônimo": "anonymous", "anonimo": "anonymous", "anonimato": "anonymity",
+        "proxy": "proxy server", "proxies": "proxy servers",
+        "identidade": "identity", "privacidade": "privacy",
         "phishing": "phishing infrastructure",
         "infraestrutura": "infrastructure",
         "servidores": "servers",
+        "rastrear": "track", "rastreamento": "tracking",
+        "anônimo": "anonymous", "anonimo": "anonymous", "anonimato": "anonymity",
+        "proxy": "proxy server", "proxies": "proxy servers",
+        "identidade": "identity", "privacidade": "privacy",
         "zero-day": "zero day",
         "zero_day": "zero day",
         "falha": "vulnerability",
@@ -692,6 +702,22 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
     return fontes
 
 
+def _montar_consulta_secundaria(grupos: list[tuple[str, ...]], dominios: tuple[str, ...]) -> str:
+    """Monta busca OR ampla, mas limitada a publicações secundárias reconhecidas."""
+    termos = []
+    for grupo in grupos[:5]:
+        for variante in grupo:
+            termo = str(variante or "").strip()
+            if termo and termo not in termos:
+                termos.append(termo)
+    sites = [str(dominio).strip() for dominio in dominios if str(dominio).strip()]
+    if not termos or not sites:
+        return ""
+    consulta_termos = " OR ".join(f'"{termo}"' for termo in termos[:12])
+    consulta_sites = " OR ".join(f"site:{dominio}" for dominio in sites)
+    return f"({consulta_termos}) ({consulta_sites})"
+
+
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
     """Coleta candidatos em lote, extrai páginas e seleciona fontes diversas."""
     try:
@@ -725,6 +751,11 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         "falha": "vulnerability", "falhas": "vulnerabilities",
         "celular": "mobile", "celulares": "mobile devices",
         "smartphone": "mobile", "smartphones": "mobile devices",
+        "osint": "open source intelligence",
+        "rastrear": "track", "rastreamento": "tracking",
+        "anônimo": "anonymous", "anonimo": "anonymous", "anonimato": "anonymity",
+        "proxy": "proxy server", "proxies": "proxy servers",
+        "identidade": "identity", "privacidade": "privacy",
     }
     grupos_encontrados = []
     for termo in tokens_tema:
@@ -785,31 +816,29 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     # Recuperação complementar: busca fontes secundárias reconhecidas fora
     # do conjunto de resultados genéricos do Google News. A classificação
     # continua determinística e a corroboração permanece obrigatória.
-    grupos_consulta_secundaria = (grupos_prioritarios + grupos_secundarios)[:2]
+    grupos_consulta_secundaria = (grupos_prioritarios + grupos_secundarios)[:5]
     dominios_secundarios_alvo = (
-        "bleepingcomputer.com", "securityweek.com", "darkreading.com",
-        "thehackernews.com", "krebsonsecurity.com", "therecord.media",
-        "helpnetsecurity.com", "infosecurity-magazine.com",
-        "scmagazine.com", "csoonline.com", "theregister.com",
-        "arstechnica.com", "techcrunch.com", "wired.com",
+        "bellingcat.com", "osintcurio.us", "inteltechniques.com",
+        "privacyguides.org", "sector035.nl", "bleepingcomputer.com",
+        "securityweek.com", "darkreading.com", "thehackernews.com",
+        "krebsonsecurity.com", "therecord.media", "helpnetsecurity.com",
+        "infosecurity-magazine.com", "scmagazine.com", "csoonline.com",
+        "theregister.com", "arstechnica.com", "techcrunch.com", "wired.com",
     )
-    if grupos_consulta_secundaria:
-        conceitos_secundarios = " ".join(
-            "(" + " OR ".join(f'"{variante}"' for variante in grupo) + ")"
-            for grupo in grupos_consulta_secundaria
-        )
-        sites_secundarios = " OR ".join(
-            f"site:{dominio}" for dominio in dominios_secundarios_alvo
-        )
-        consulta_secundaria = f"{conceitos_secundarios} ({sites_secundarios})"
-        if consulta_secundaria not in consultas_google:
-            consultas_google.append(consulta_secundaria)
+    consulta_secundaria = _montar_consulta_secundaria(
+        grupos_consulta_secundaria,
+        dominios_secundarios_alvo,
+    )
+    if consulta_secundaria and consulta_secundaria not in consultas_google:
+        # Prioriza a recuperação de fontes secundárias antes dos resultados genéricos.
+        consultas_google.insert(0, consulta_secundaria)
 
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
         f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
-        f"consulta_principal={consulta_google[:180]!r}"
+        f"consulta_principal={consulta_google[:180]!r}; "
+        f"consulta_secundaria={consulta_secundaria[:220]!r}"
     )
 
     # Consulta precisa e fallback são coletados em conjunto para ampliar a
@@ -842,6 +871,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
                     "source_role": _papel_fonte_por_url(url),
                 })
                 adicionados_feed += 1
+        print(f"[Investigação] Google News {indice_consulta + 1}: {adicionados_feed} candidatas")
 
     # Feeds diretos: fontes oficiais/institucionais aparecem antes da imprensa.
     for url_feed in FEEDS_NOTICIAS_TECH:
@@ -888,6 +918,16 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         else:
             erro = extraido.get("erro_extracao", "desconhecida")
             erros.append(f"falha_extracao_fonte:{erro}")
+
+    fontes_extraidas = []
+    for item in evidencias_brutas:
+        url_extraida = str(item.get("url_canonica_fonte") or item.get("url") or "")
+        fontes_extraidas.append({
+            "url": url_extraida,
+            "nivel": classificar_confiabilidade(url_extraida).get("nivel", "nao_verificada"),
+            "titulo": str(item.get("titulo_fonte") or item.get("titulo") or "")[:140],
+        })
+    print("[Investigação] fontes_extraidas=" + json.dumps(fontes_extraidas, ensure_ascii=False))
 
     evidencias = _selecionar_evidencias_diversas(evidencias_brutas, max_fontes=max_fontes)
     niveis = {"alta": 0, "media": 0, "baixa": 0, "nao_verificada": 0}

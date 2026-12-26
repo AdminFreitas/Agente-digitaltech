@@ -70,7 +70,7 @@ jobs:
         run: |
           python -m compileall -q agents/pesquisador.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
-          from agents.pesquisador import _selecionar_evidencias_diversas
+          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
 
@@ -89,6 +89,9 @@ jobs:
               for item in selecionadas
           ]
           assert validar_corroboracao(fontes)["aprovada"], "Primária + secundária independente deveria passar"
+          consulta = _montar_consulta_secundaria([("osint", "open source intelligence"), ("proxy", "proxy server")], ("bellingcat.com", "bleepingcomputer.com"))
+          assert " OR " in consulta and "site:bellingcat.com" in consulta and '"proxy server"' in consulta, "Busca secundária deve usar OR e domínios especializados"
+          assert classificar_confiabilidade("https://www.bellingcat.com/about/")["nivel"] == "media", "Bellingcat deve ser reconhecida como fonte secundária"
           assert any(item["url"].startswith("https://aws.amazon.com/") for item in selecionadas), "A melhor fonte do domínio amazon.com deve prevalecer sobre marketplace"
           assert classificar_confiabilidade("https://www.amazon.com/dp/example")["nivel"] == "baixa", "Marketplace não pode corroborar"
           assert not validar_corroboracao([
