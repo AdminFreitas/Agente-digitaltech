@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -410,7 +411,9 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
             problemas=erros or ["pesquisa_insuficiente: nenhuma fonte encontrada"],
             evidencias=[],
             estado_pesquisa=(
-                "erro_extracao" if any("extracao" in erro for erro in erros)
+                "pesquisa_insuficiente"
+                if any("fontes_tematicamente_insuficientes" in erro for erro in erros)
+                else "erro_extracao" if any("extracao" in erro for erro in erros)
                 else "erro_descoberta"
             ),
         ).to_dict()
@@ -569,6 +572,99 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         if equivalente and equivalente not in termos:
             termos.append(equivalente)
     return termos
+
+
+_STOPWORDS_RELEVANCIA = frozenset({
+    "como", "usar", "para", "sobre", "qual", "quem", "com", "uma", "um",
+    "das", "dos", "que", "por", "entre", "sem", "apenas", "pode", "podem",
+    "seu", "sua", "seus", "suas", "nao", "not", "without", "de", "da", "do", "em", "no", "na",
+    "nos", "nas", "e", "ou", "a", "o", "os", "as", "um", "uma",
+})
+
+_TERMOS_GENERICOS_RELEVANCIA = frozenset({
+    "infraestrutura", "infrastructure", "servidor", "servidores", "server",
+    "servers", "seguranca", "security", "tecnologia", "technology",
+    "digital", "publico", "public", "informacao", "information",
+    "dados", "data", "sistema", "systems", "ferramenta", "tools",
+})
+
+_SINONIMOS_RELEVANCIA = {
+    "osint": ("osint", "open source intelligence"),
+    "rastrear": ("rastrear", "rastreamento", "track", "tracking", "trace", "tracing"),
+    "rastreamento": ("rastreamento", "rastrear", "tracking", "track", "trace"),
+    "proxy": ("proxy", "proxies", "proxy server", "proxy servers", "anonymous proxy", "open proxy", "forward proxy", "reverse proxy"),
+    "proxies": ("proxies", "proxy", "proxy server", "proxy servers", "anonymous proxy"),
+    "anonimo": ("anonimo", "anonimos", "anonymous", "anonymity"),
+    "anonimos": ("anonimo", "anonimos", "anonymous", "anonymity"),
+    "anonima": ("anonima", "anonymous", "anonymity"),
+    "anônimos": ("anonimo", "anonimos", "anonymous", "anonymity"),
+    "cibercrime": ("cibercrime", "cybercrime", "cyber crime"),
+    "violar": ("violar", "violacao", "violate", "violating", "legal compliance"),
+    "metadados": ("metadado", "metadados", "metadata", "metadata"),
+    "arquivos": ("arquivo", "arquivos", "file", "files"),
+    "registros": ("registro", "registros", "record", "records"),
+    "ransomware": ("ransomware",),
+    "phishing": ("phishing",),
+    "dns": ("dns", "domain name system"),
+    "mysql": ("mysql",),
+    "python": ("python",),
+    "vulnerabilidade": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
+    "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
+}
+
+
+def _normalizar_texto_relevancia(valor: str) -> str:
+    texto = unicodedata.normalize("NFKD", str(valor or ""))
+    texto = texto.encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[str]]:
+    """Conta conceitos específicos do tema presentes no conteúdo realmente extraído."""
+    texto_fonte = " ".join((
+        str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or ""),
+        str(evidencia.get("resumo") or ""),
+        str(evidencia.get("conteudo_fonte") or "")[:16000],
+    ))
+    texto_normalizado = _normalizar_texto_relevancia(texto_fonte)
+    tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+    correspondencias = []
+
+    for token in dict.fromkeys(tokens):
+        token_normalizado = _normalizar_texto_relevancia(token)
+        if (
+            len(token_normalizado) < 4
+            or token_normalizado in _STOPWORDS_RELEVANCIA
+            or token_normalizado in _TERMOS_GENERICOS_RELEVANCIA
+        ):
+            continue
+        variantes = _SINONIMOS_RELEVANCIA.get(token_normalizado, (token_normalizado,))
+        encontrou = any(
+            re.search(rf"\b{re.escape(_normalizar_texto_relevancia(variante))}\b", texto_normalizado)
+            for variante in variantes
+        )
+        if encontrou:
+            correspondencias.append(token_normalizado)
+
+    return len(correspondencias), correspondencias
+
+
+def _filtrar_evidencias_relevantes(
+    tema: str, evidencias: list[dict], minimo_conceitos: int = 2
+) -> list[dict]:
+    """Descarta fontes confiáveis que não sustentam o tema investigado."""
+    relevantes = []
+    for evidencia in evidencias:
+        pontuacao, conceitos = _pontuar_relevancia_tematica(tema, evidencia)
+        if pontuacao < minimo_conceitos:
+            continue
+        item = dict(evidencia)
+        item["relevancia_tematica"] = {
+            "pontuacao": pontuacao,
+            "conceitos": conceitos,
+        }
+        relevantes.append(item)
+    return relevantes
 
 
 def _papel_fonte_por_url(url: str) -> str:
@@ -929,7 +1025,38 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         })
     print("[Investigação] fontes_extraidas=" + json.dumps(fontes_extraidas, ensure_ascii=False))
 
-    evidencias = _selecionar_evidencias_diversas(evidencias_brutas, max_fontes=max_fontes)
+    evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
+    print(
+        "[Investigação] "
+        f"relevantes={len(evidencias_relevantes)}/{len(evidencias_brutas)} "
+        "após filtro temático (mínimo de dois conceitos por fonte).",
+        flush=True,
+    )
+    if len(evidencias_relevantes) < 2:
+        erros.append(
+            f"fontes_tematicamente_insuficientes:{len(evidencias_relevantes)}/2"
+        )
+        return [], erros
+
+    evidencias = _selecionar_evidencias_diversas(evidencias_relevantes, max_fontes=max_fontes)
+    dominios_relevantes = {
+        dominio_registravel(str(item.get("url_canonica_fonte") or item.get("url") or ""))
+        for item in evidencias
+    }
+    niveis_relevantes = {
+        classificar_confiabilidade(
+            str(item.get("url_canonica_fonte") or item.get("url") or "")
+        ).get("nivel")
+        for item in evidencias
+    }
+    if (
+        len(dominios_relevantes) < 2
+        or "alta" not in niveis_relevantes
+        or "media" not in niveis_relevantes
+    ):
+        erros.append("fontes_tematicamente_insuficientes:corroboracao_independente")
+        return [], erros
+
     niveis = {"alta": 0, "media": 0, "baixa": 0, "nao_verificada": 0}
     dominios_selecionados = []
     for evidencia in evidencias:
