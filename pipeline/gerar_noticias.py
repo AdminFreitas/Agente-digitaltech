@@ -35,7 +35,9 @@ from services.source_extractor import extrair_conteudo_fonte
 from agents.idioma import validar_texto_pt_br
 from editorial.discovery import carregar_topicos_last30days, priorizar_pauta_com_tendencias
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial
-from services.daily_publication_limits import reservar_cota_diaria, atualizar_reserva_cota
+from services.daily_publication_limits import (
+    reservar_cota_diaria, atualizar_reserva_cota, verificar_cota_diaria,
+)
 from services.automatic_publication import (
     iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
@@ -114,6 +116,8 @@ def gerar_e_processar_noticia(
                 "publicacoes_automaticas_pendentes: "
                 + str(recuperacao["falhas"][:3])
             )
+        with _sessao_curta() as db:
+            verificar_cota_diaria(db, "noticia")
 
     candidatos_brutos = pesquisador.pesquisar_noticias()
     if not candidatos_brutos:
