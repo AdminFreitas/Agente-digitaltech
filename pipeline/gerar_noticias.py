@@ -94,7 +94,7 @@ def _candidato_corresponde_a_pauta(candidato: object, tema: str) -> bool:
     """Compara a pauta com campos de candidatos dict ou objetos legados."""
     termos = [
         termo.casefold()
-        for termo in re.findall(r"[\\w-]{3,}", tema)
+        for termo in re.findall(r"[\w-]{3,}", tema)
         if termo.casefold() not in {"sobre", "para", "com", "uma", "dos", "das"}
     ]
 
