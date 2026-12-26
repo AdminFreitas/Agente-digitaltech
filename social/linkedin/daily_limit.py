@@ -1,25 +1,24 @@
-"""Cota global diária do LinkedIn compartilhada entre Artigos e Radar Tech."""
+"""Cota global diária do LinkedIn compartilhada entre todas as categorias."""
 from sqlalchemy import text
 
 FUSO_HORARIO = "America/Sao_Paulo"
-MAXIMO_ARTIGOS_DIA = 1
-MAXIMO_RADAR_DIA = 1
 MAXIMO_TOTAL_DIA = 2
 
 
 def reservar_cota_diaria(db, categoria: str) -> dict:
-    """Serializa reservas e valida cotas por categoria e total.
+    """Serializa reservas e bloqueia a terceira publicação do dia no LinkedIn.
 
-    Deve ser chamada na mesma transação que grava a reserva na fila de origem.
-    O advisory lock transacional é liberado somente no commit/rollback dessa
-    transação, impedindo que duas filas reservem simultaneamente a última vaga.
+    A cota é global: artigos, notícias, investigações, Radar e demais
+    categorias compartilham o mesmo teto de duas publicações por dia.
+    O advisory lock transacional impede que duas filas reservem a última vaga.
     """
-    if categoria not in {"artigo", "radar"}:
+    categorias_validas = {"artigo", "noticia", "investigacao", "radar", "social"}
+    if categoria not in categorias_validas:
         raise ValueError("Categoria inválida para a cota diária do LinkedIn.")
 
     db.execute(text("SELECT pg_advisory_xact_lock(741926, 1)"))
 
-    artigo_count = int(db.execute(text("""
+    publicacoes_site = int(db.execute(text("""
         SELECT COUNT(*)
         FROM social_publicacoes sp
         JOIN social_redes sr ON sr.id = sp.rede_id
@@ -29,7 +28,7 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
           AND sp.estado IN ('enviando', 'publicado', 'requer_conferencia')
     """), {"fuso": FUSO_HORARIO}).scalar_one())
 
-    radar_count = int(db.execute(text("""
+    publicacoes_radar = int(db.execute(text("""
         SELECT COUNT(*)
         FROM radar_social_publications
         WHERE platform = 'linkedin'
@@ -38,20 +37,17 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
           AND status IN ('reserved', 'published')
     """), {"fuso": FUSO_HORARIO}).scalar_one())
 
-    total = artigo_count + radar_count
-    categoria_count = artigo_count if categoria == "artigo" else radar_count
-    categoria_limite = MAXIMO_ARTIGOS_DIA if categoria == "artigo" else MAXIMO_RADAR_DIA
-
+    total = publicacoes_site + publicacoes_radar
     if total >= MAXIMO_TOTAL_DIA:
-        raise RuntimeError("Limite global diário do LinkedIn atingido: máximo de 2 publicações por dia.")
-    if categoria_count >= categoria_limite:
-        nome = "Artigo" if categoria == "artigo" else "Radar Tech"
-        raise RuntimeError(f"Limite diário do LinkedIn atingido: já existe 1 publicação de {nome} hoje.")
+        raise RuntimeError(
+            "Limite diário global do LinkedIn atingido: máximo de 2 publicações "
+            "somando notícias, artigos, investigações e Radar Tech."
+        )
 
     return {
-        "categoria": categoria,
-        "artigos_hoje": artigo_count,
-        "radar_hoje": radar_count,
+        "categoria_solicitada": categoria,
+        "publicacoes_site_hoje": publicacoes_site,
+        "publicacoes_radar_hoje": publicacoes_radar,
         "total_hoje": total,
         "disponivel": MAXIMO_TOTAL_DIA - total,
     }
