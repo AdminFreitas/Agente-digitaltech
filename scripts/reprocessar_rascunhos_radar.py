@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 # Permite executar este arquivo diretamente em GitHub Actions e localmente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -25,6 +25,17 @@ from agents import revisor
 from agents.pesquisador import _descobrir_e_extrair_fontes, _papel_fonte_por_url
 from editorial.quality_gate import exigir_qualidade_editorial
 from radar.images import RadarImageError, buscar_imagens_radar
+
+
+def _titulo_fonte_legacy(url: str) -> str:
+    """Deriva um rótulo da própria URL; nunca atribui à fonte o título da pauta."""
+    try:
+        parsed = urlsplit(url)
+        segmento = unquote(parsed.path.rstrip("/").rsplit("/", 1)[-1])
+    except ValueError:
+        segmento = ""
+    rotulo = " ".join(parte for parte in segmento.replace("_", "-").split("-") if parte)
+    return rotulo[:180] or (parsed.hostname if "parsed" in locals() else "Fonte legada")
 
 
 def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) -> list[RadarSignal]:
@@ -60,7 +71,7 @@ def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) ->
             vistos.add(url)
             sinais.append(RadarSignal(
                 topic=str(registro.get("topic") or ""),
-                title=str(item.get("titulo_fonte") or item.get("titulo") or registro.get("title") or registro.get("topic") or ""),
+                title=str(item.get("titulo_fonte") or item.get("titulo") or _titulo_fonte_legacy(url)),
                 summary=str(item.get("resumo_fonte") or item.get("resumo") or "Fonte registrada; conteúdo será extraído novamente."),
                 source_type=tipo,
                 source_name=str(item.get("source_name") or item.get("fonte") or "Fonte registrada no Radar"),
@@ -89,7 +100,7 @@ def _sinais_das_fontes_registradas(registro: dict[str, Any], agora: datetime) ->
             tipo = "github" if host == "github.com" else "rss"
             sinais.append(RadarSignal(
                 topic=str(registro.get("topic") or ""),
-                title=str(registro.get("title") or registro.get("topic") or ""),
+                title=_titulo_fonte_legacy(url),
                 summary="Fonte antiga registrada no Radar; conteúdo será extraído novamente.",
                 source_type=tipo,
                 source_name="Fonte registrada no Radar",
