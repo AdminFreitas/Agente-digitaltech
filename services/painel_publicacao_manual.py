@@ -22,7 +22,7 @@ from services.capa_original_service import criar_capa_artigo
 from agents import publisher
 from services.daily_publication_limits import (
     LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
-    categoria_cota_conteudo,
+    categoria_cota_conteudo, categoria_cota_por_categoria_id,
 )
 
 
@@ -200,6 +200,19 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
     }
     excerpt_final = dados_seo["meta_description"] or resumo
 
+    if tipo == "noticia":
+        categoria_cota = "noticia"
+    else:
+        categoria_id_cota = ArtigoRepository(db).buscar_categoria_id(categoria)
+        if categoria_id_cota is None:
+            raise ValueError(f"Categoria '{categoria}' não existe.")
+        categoria_cota = categoria_cota_por_categoria_id(db, categoria_id_cota)
+    chave_cota = f"manual:{tipo}:{content_id or slug}"
+    try:
+        reserva_cota_id = reservar_cota_diaria(db, categoria_cota, chave_cota)
+    except LimiteDiarioAtingido as exc:
+        raise ValueError(str(exc)) from exc
+
     if content_id:
         tipo_id, raw_id = content_id.split(":", 1) if ":" in content_id else ("artigo", content_id)
         if tipo_id != tipo or not raw_id.isdigit():
@@ -278,14 +291,6 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         "keyword_principal": dados_seo["keyword_principal"],
         "keywords_secundarias": dados_seo["keywords_secundarias"],
     }
-    categoria_cota = categoria_cota_conteudo(db, tipo, ref_id)
-    try:
-        reserva_cota_id = reservar_cota_diaria(
-            db, categoria_cota, f"manual:{tipo}:{ref_id}"
-        )
-    except LimiteDiarioAtingido as exc:
-        raise ValueError(str(exc)) from exc
-
     try:
         if tipo == "artigo":
             github = publisher.publicar_no_github(artigo_publicacao, imagem)
