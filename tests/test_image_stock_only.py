@@ -41,6 +41,20 @@ class StockImageOnlyTests(unittest.TestCase):
                 )
             )
 
+    def test_vercel_url_helper_supports_a_news_slug(self):
+        raw = (
+            "https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/"
+            "public/images/covers/noticia-starlink.jpg"
+        )
+        self.assertEqual(
+            _url_publica_digitaltech(raw, slug="noticia-starlink"),
+            "https://digitaltech.digital/images/covers/noticia-starlink.jpg",
+        )
+
+    def test_news_backfill_uses_only_the_seven_audited_ids(self):
+        from scripts.corrigir_imagens_noticias_sem_capa import NEWS_IDS
+        self.assertEqual(NEWS_IDS, (382, 209, 89, 38, 31, 2, 1))
+
     def test_github_raw_url_rejects_a_different_article_slug(self):
         raw = (
             "https://raw.githubusercontent.com/AdminFreitas/digitaltech/main/"
@@ -117,6 +131,62 @@ class StockImageOnlyTests(unittest.TestCase):
             )
         self.assertEqual(imagem["imagem_fonte"], "Openverse — acervo stocksnap (provedor flickr)")
 
+    def test_starlink_topic_matches_satellite_internet_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("SpaceX Starlink Ukraine drones"),
+            images._tokens("satellite dish internet terminal"),
+            "Starlink satellite internet dish",
+        )
+        self.assertTrue(ok)
+
+    def test_rivian_topic_matches_electric_delivery_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Rivian logistics products"),
+            images._tokens("electric delivery truck"),
+            "Rivian electric delivery truck",
+        )
+        self.assertTrue(ok)
+
+    def test_twitterwebviewer_topic_matches_social_platform_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Twitterwebviewer.com"),
+            images._tokens("Twitter social media platform logo"),
+            "Twitter X social media logo",
+        )
+        self.assertTrue(ok)
+
+    def test_password_generator_topic_matches_privacy_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Gerador de Senhas Local Privacidade"),
+            images._tokens("password security lock browser"),
+            "password security privacy lock browser",
+        )
+        self.assertTrue(ok)
+
+    def test_agi64_topic_matches_commodore_retro_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("AGI-64 Sierra C64"),
+            images._tokens("Commodore 64 retro computer games"),
+            "Commodore 64 retro computer",
+        )
+        self.assertTrue(ok)
+
+    def test_ai_poster_topic_matches_event_design_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("IA design de cartazes"),
+            images._tokens("AI event poster design"),
+            "AI event poster design",
+        )
+        self.assertTrue(ok)
+
+    def test_gpt5_topic_matches_multimodal_ai_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("OpenAI GPT-5 capacidades multimodais"),
+            images._tokens("artificial intelligence chatbot computer"),
+            "OpenAI GPT artificial intelligence",
+        )
+        self.assertTrue(ok)
+
     def test_prompt_injection_accepts_relevant_ai_security_visual(self):
         ok, score = images._corresponde_ao_item(
             images._tokens("Prompt injection agents IA"),
@@ -152,6 +222,52 @@ class StockImageOnlyTests(unittest.TestCase):
         termos = {call.args[0] for call in consulta.call_args_list}
         self.assertIn("AI agent cybersecurity", termos)
         self.assertIn("artificial intelligence security protection", termos)
+
+    def test_pexels_source_label_fits_article_varchar_50_and_keeps_full_audit_detail(self):
+        candidato = {
+            "imagem_url": "https://images.example/cybersecurity.jpg",
+            "imagem_alt": "Cybersecurity " + ("x" * 300),
+            "imagem_fonte": "Pexels",
+            "imagem_autor": "cottonbro studio",
+            "imagem_credito_url": "https://www.pexels.com/photo/example/",
+            "imagem_licenca": "Pexels License",
+            "imagem_licenca_url": "https://www.pexels.com/license/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Cybersecurity",
+                tema="Cybersecurity",
+                categoria="Tecnologia",
+            )
+        self.assertEqual(resultado["imagem_fonte"], "Pexels — Pexels License")
+        self.assertLessEqual(len(resultado["imagem_fonte"]), 50)
+        self.assertIn("https://www.pexels.com/license/", resultado["imagem_fonte_detalhe"])
+        self.assertLessEqual(len(resultado["imagem_alt"]), 255)
+
+    def test_openverse_source_label_fits_article_varchar_50(self):
+        candidato = {
+            "imagem_url": "https://images.example/cybersecurity.jpg",
+            "imagem_alt": "Cybersecurity agent shield",
+            "imagem_fonte": "Openverse — acervo stocksnap (provedor flickr)",
+            "imagem_autor": "Photo Author",
+            "imagem_credito_url": "https://stocksnap.io/photo/example",
+            "imagem_licenca": "by",
+            "imagem_licenca_url": "https://creativecommons.org/licenses/by/4.0/",
+        }
+        with (
+            patch("radar.images.buscar_imagem_item", return_value=candidato),
+            patch.object(imagem_service, "_buscar_no_pixabay", return_value=None),
+        ):
+            resultado = imagem_service.buscar_imagem_capa(
+                titulo="Cybersecurity agent",
+                tema="Cybersecurity agent",
+                categoria="Tecnologia",
+            )
+        self.assertEqual(resultado["imagem_fonte"], "Openverse: stocksnap — CC BY")
+        self.assertLessEqual(len(resultado["imagem_fonte"]), 50)
 
     def test_rejects_cc_by_result_without_real_author_or_specific_credit(self):
         candidato = {
