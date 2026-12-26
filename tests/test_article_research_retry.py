@@ -2,9 +2,27 @@ import unittest
 from unittest.mock import patch
 
 import rodar_agente
+from agents import pesquisador
 
 
 class ArticleResearchRecoveryTests(unittest.TestCase):
+    def test_accented_category_selects_its_curated_alternative_topics(self):
+        primeiro = pesquisador._fallback_sugerir_tema("Programação")
+        segundo = pesquisador._fallback_sugerir_tema(
+            "Programação",
+            temas_recentes=[primeiro],
+        )
+
+        self.assertEqual(
+            primeiro,
+            "Como estruturar testes de integração para APIs RESTful",
+        )
+        self.assertEqual(
+            segundo,
+            "Como validar contratos de APIs com OpenAPI e ferramentas de teste",
+        )
+        self.assertNotEqual(primeiro, segundo)
+
     @patch("rodar_agente.random.choice", return_value="Carreira")
     @patch("rodar_agente._buscar_temas_recentes", return_value=[])
     @patch("rodar_agente.carregar_topicos_last30days", return_value=[])

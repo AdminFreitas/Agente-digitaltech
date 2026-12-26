@@ -3307,9 +3307,19 @@ def _fallback_sugerir_tema(
             "Como automatizar tarefas repetitivas de infraestrutura com Python",
         ],
     }
-    cat_lower = categoria.lower()
+    def normalizar_categoria(valor: str) -> str:
+        sem_acentos = unicodedata.normalize("NFKD", str(valor or "").casefold())
+        return "".join(
+            caractere for caractere in sem_acentos
+            if not unicodedata.combining(caractere)
+        )
+
+    cat_normalizada = normalizar_categoria(categoria)
     candidatos = next(
-        (valores for chave, valores in fallbacks_por_categoria.items() if chave in cat_lower),
+        (
+            valores for chave, valores in fallbacks_por_categoria.items()
+            if normalizar_categoria(chave) in cat_normalizada
+        ),
         [f"Como {categoria.lower()} pode melhorar a produtividade de equipes técnicas"],
     )
     recentes = [_normalizar_texto(titulo) for titulo in (temas_recentes or []) if str(titulo).strip()]
