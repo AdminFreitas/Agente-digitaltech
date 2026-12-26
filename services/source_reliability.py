@@ -35,6 +35,7 @@ DOMINIOS_SECUNDARIOS = {
     "cloudzero.com", "finops.org", "cast.ai", "cloudability.com", "nops.io", "cloudforecast.io",
     "sonatype.com", "sonarsource.com",
     "bellingcat.com", "osintcurio.us", "inteltechniques.com",
+    "404media.co", "cyberscoop.com", "occrp.org",
     "privacyguides.org", "sector035.nl",
     "theregister.com",
 }
