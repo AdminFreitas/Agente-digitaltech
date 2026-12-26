@@ -1,4 +1,5 @@
 name: Gerar Investigação Digital
+run-name: Publicação automática de Investigação Digital — ${{ github.event_name }}
 
 on:
   # Gatilho pós-integração: valida modelo gratuito, persistência e publicação real.
