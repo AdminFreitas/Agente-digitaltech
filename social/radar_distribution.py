@@ -22,6 +22,25 @@ PLATAFORMAS = ("linkedin", "instagram", "facebook")
 DIGITALTECH_BASE_URL = os.getenv("DIGITALTECH_BASE_URL", "https://digitaltech.digital").rstrip("/")
 
 
+def _plataformas_configuradas() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Habilita cada rede somente quando suas próprias credenciais estão presentes.
+
+    A configuração social é independente da geração e publicação do Radar no site.
+    """
+    from social.linkedin.config import LINKEDIN_ACCESS_TOKEN, LINKEDIN_PERSON_URN
+    from social.facebook.config import FACEBOOK_ACCESS_TOKEN, FACEBOOK_PAGE_ID
+    from social.instagram.config import INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_BUSINESS_ACCOUNT_ID
+
+    credenciais = {
+        "linkedin": bool(LINKEDIN_ACCESS_TOKEN and LINKEDIN_PERSON_URN),
+        "facebook": bool(FACEBOOK_ACCESS_TOKEN and FACEBOOK_PAGE_ID),
+        "instagram": bool(INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_BUSINESS_ACCOUNT_ID),
+    }
+    habilitadas = tuple(plataforma for plataforma in PLATAFORMAS if credenciais[plataforma])
+    desabilitadas = tuple(plataforma for plataforma in PLATAFORMAS if not credenciais[plataforma])
+    return habilitadas, desabilitadas
+
+
 def _pendentes(db, limite: int, radar_update_id: int | None = None) -> list[dict[str, Any]]:
     rows = db.execute(text("""
         SELECT ru.id, ru.topic, ru.title, ru.resumo, ru.descricao, ru.classificacao,
@@ -61,11 +80,31 @@ def _atualizar_falha(db, publication_id: int, status: str, mensagem: str) -> Non
 
 def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] | None = None, platforms: tuple[str, ...] | None = None, radar_update_id: int | None = None) -> dict[str, Any]:
     """Publica atualizações aprovadas e evita repetir publicações de resultado incerto."""
-    plataformas = tuple(platforms) if platforms is not None else PLATAFORMAS
-    if not plataformas or len(set(plataformas)) != len(plataformas) or any(p not in PLATAFORMAS for p in plataformas):
+    if platforms is None:
+        plataformas, nao_configuradas = _plataformas_configuradas()
+    else:
+        plataformas = tuple(platforms)
+        nao_configuradas = tuple(p for p in PLATAFORMAS if p not in plataformas)
+    if (platforms is not None and not plataformas) or len(set(plataformas)) != len(plataformas) or any(p not in PLATAFORMAS for p in plataformas):
         raise ValueError("Plataformas inválidas para distribuição do Radar")
     if radar_update_id is not None and int(radar_update_id) <= 0:
         raise ValueError("radar_update_id deve ser positivo")
+
+    resultado = {platform: [] for platform in PLATAFORMAS}
+    resultado["ignorados_sem_imagem"] = []
+    resultado["plataformas_nao_configuradas"] = list(nao_configuradas)
+    if nao_configuradas:
+        print(
+            "[Radar Social] Redes não configuradas e ignoradas: "
+            + ", ".join(nao_configuradas)
+        )
+    if not plataformas:
+        print(
+            "[Radar Social] Nenhuma rede social habilitada. "
+            "A execução editorial e a publicação no site não dependem dessas credenciais."
+        )
+        return resultado
+
     owns_db = db is None
     if owns_db:
         if SessionLocal is None:
@@ -76,8 +115,6 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
         "instagram": publicar_instagram,
         "facebook": publicar_facebook,
     }
-    resultado = {platform: [] for platform in PLATAFORMAS}
-    resultado["ignorados_sem_imagem"] = []
     linkedin_limite_atingido = False
     try:
         for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
