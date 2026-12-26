@@ -16,6 +16,28 @@ ARTICLE_SLUG = "proteger-agentes-ia-contra-prompt-injection"
 SITE_ORIGIN = "https://digitaltech.digital"
 
 
+def _url_publica_digitaltech(url: str) -> str:
+    """Converte o fallback GitHub Raw para o caminho público correto no Vercel."""
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise RuntimeError("A URL retornada pela cadeia de imagens não é HTTPS.")
+
+    if parsed.hostname == "raw.githubusercontent.com":
+        nome_arquivo = parsed.path.rsplit("/", 1)[-1]
+        prefixo = f"{ARTICLE_SLUG}."
+        if not nome_arquivo.startswith(prefixo) or "." not in nome_arquivo:
+            raise RuntimeError("O arquivo GitHub Raw não corresponde ao slug do artigo 166.")
+        return f"{SITE_ORIGIN}/images/covers/{nome_arquivo}"
+
+    if parsed.hostname in {"digitaltech.digital", "www.digitaltech.digital"}:
+        caminho_esperado = f"/images/covers/{ARTICLE_SLUG}."
+        if not parsed.path.startswith(caminho_esperado):
+            raise RuntimeError("A URL do domínio DigitalTech não aponta para a capa esperada.")
+        return url
+
+    raise RuntimeError("A imagem não foi hospedada no domínio de produção DigitalTech.")
+
+
 def _validar_imagem_publica(url: str) -> bool:
     """Exige que a URL final do site entregue uma imagem raster válida."""
     try:
@@ -96,16 +118,9 @@ def main() -> int:
         if ausentes:
             raise RuntimeError("Metadados obrigatórios da imagem ausentes: " + ", ".join(ausentes))
 
-        url = str(imagem["imagem_url"]).strip()
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or not parsed.hostname:
-            raise RuntimeError("A URL retornada pela cadeia de imagens não é HTTPS.")
-        if parsed.hostname == "raw.githubusercontent.com":
-            # O asset foi commitado no repositório do site; aguarda a distribuição
-            # pelo domínio de produção, sem gravar a URL de fallback no Neon.
-            url = SITE_ORIGIN + parsed.path
-        elif parsed.hostname not in {"digitaltech.digital", "www.digitaltech.digital"}:
-            raise RuntimeError("A imagem não foi hospedada no domínio de produção DigitalTech.")
+        # O caminho raw.githubusercontent.com inclui owner/repo/branch/public.
+        # Converte somente o nome do arquivo para o caminho /images/covers do Vercel.
+        url = _url_publica_digitaltech(str(imagem["imagem_url"]).strip())
 
         validada = False
         for tentativa in range(1, 37):
