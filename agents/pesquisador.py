@@ -2724,14 +2724,21 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tenden
                 "Se nenhum sinal combinar com a categoria, proponha outro tema evergreen relevante.\n"
             )
 
-    try:
-        tema = gerar_texto(prompt)
-    except Exception:
+    # Sem sinais atuais alinhados, não inventar uma pauta de nicho por LLM.
+    # Usa um tema evergreen previamente definido para a categoria.
+    if tendencias:
+        try:
+            tema = gerar_texto(prompt)
+        except Exception:
+            tema = ""
+    else:
         tema = ""
 
+    # Remove caracteres de controle (incluindo NUL) antes de pesquisar fontes.
+    tema = "".join(caractere for caractere in str(tema or "") if caractere.isprintable())
     tema = tema.strip().strip('"').strip("'")
 
-    # Fallback se o LLM falhar ou retornar algo muito curto/genérico
+    # Fallback quando não há sinal alinhado, o LLM falha ou retorna texto inválido.
     if not tema or len(tema) < 15:
         tema = _fallback_sugerir_tema(categoria)
 
@@ -2741,7 +2748,16 @@ def sugerir_tema(categoria: str, temas_recentes: list[str] | None = None, tenden
 def _fallback_sugerir_tema(categoria: str) -> str:
     """Fallback determinístico para sugestão de tema."""
     fallbacks_por_categoria = {
-        "inteligencia artificial": "Como usar embeddings para melhorar buscas em documentos internos",
+        "investigação digital — submundo digital": "Como identificar domínios de phishing usando registros DNS públicos e Certificate Transparency",
+        "investigação digital — arquivos ocultos": "Como verificar a autenticidade de documentos digitais usando metadados, hashes e registros públicos",
+        "investigação digital — teorias sob investigação": "Como verificar alegações sobre incidentes cibernéticos usando documentos oficiais e fontes independentes",
+        "investigação digital — laboratório hacker": "Como mapear a superfície de ataque de um domínio próprio usando fontes públicas e OWASP",
+        "investigação digital — fronteiras da tecnologia": "Como funciona a criptografia pós-quântica e quais padrões do NIST já foram publicados",
+        "engenharia de software": "Como aplicar testes de contrato com Pact em APIs Node.js e Go",
+        "desenvolvimento web": "Como proteger APIs web com OAuth 2.0 e PKCE",
+        "open source": "Como auditar dependências open source usando SBOM e o banco de vulnerabilidades OSV",
+        "carreira": "Como montar um portfólio backend com projetos documentados e APIs funcionais",
+        "inteligencia artificial": "Como avaliar respostas de IA generativa com conjuntos de testes e critérios reproduzíveis",
         "ciberseguranca": "Como identificar phishing usando apenas análise de cabeçalhos de e-mail",
         "programacao": "Como estruturar testes de integração para APIs RESTful",
         "cloud": "Como reduzir custos de armazenamento S3 sem perder performance",
@@ -2749,8 +2765,13 @@ def _fallback_sugerir_tema(categoria: str) -> str:
         "privacidade": "Como verificar se seus dados vazaram em breaches conhecidos",
         "osint": "Como mapear infraestrutura de um domínio usando ferramentas públicas",
         "dark tech": "Como identificar domínios de phishing usando registros DNS públicos e fontes independentes",
+        "submundo digital": "Como identificar domínios de phishing usando registros DNS públicos e Certificate Transparency",
+        "arquivos ocultos": "Como verificar a autenticidade de documentos digitais usando metadados, hashes e registros públicos",
+        "teorias sob investigação": "Como verificar alegações sobre incidentes cibernéticos usando documentos oficiais e fontes independentes",
+        "laboratório hacker": "Como mapear a superfície de ataque de um domínio próprio usando fontes públicas e OWASP",
+        "fronteiras da tecnologia": "Como funciona a criptografia pós-quântica e quais padrões do NIST já foram publicados",
         "hardware": "Como escolher SSD NVMe para workstations de desenvolvimento",
-        "banco de dados": "Como otimar índices PostgreSQL para consultas analíticas",
+        "banco de dados": "Como otimizar índices PostgreSQL para consultas analíticas",
         "infraestrutura": "Como configurar failover DNS para alta disponibilidade",
         "ferramentas": "Como automatizar relatórios de segurança com Python e APIs gratuitas",
     }
