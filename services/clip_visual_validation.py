@@ -159,9 +159,23 @@ class ClipRuntime:
 
     def _text_embedding(self, prompt: str) -> np.ndarray:
         encoded = self.tokenizer.encode(prompt)
-        input_name = self.text.get_inputs()[0].name
         ids = self.np.asarray([encoded.ids], dtype=self.np.int64)
-        output = self.text.run(None, {input_name: ids})[0]
+        attention = self.np.asarray([encoded.attention_mask], dtype=self.np.int64)
+        feed = {}
+        for model_input in self.text.get_inputs():
+            if model_input.name == "input_ids":
+                feed[model_input.name] = ids
+            elif model_input.name == "attention_mask":
+                feed[model_input.name] = attention
+            elif model_input.name == "position_ids":
+                feed[model_input.name] = self.np.arange(
+                    ids.shape[1], dtype=self.np.int64
+                )[None, :]
+            else:
+                raise ClipUnavailable(
+                    f"Entrada ONNX de texto não reconhecida: {model_input.name}"
+                )
+        output = self.text.run(None, feed)[0]
         return _normalizar_vetor(output)
 
     def _image_embedding(self, image_bytes: bytes) -> np.ndarray:
