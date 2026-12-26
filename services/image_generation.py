@@ -99,6 +99,20 @@ def _gerar_pollinations(prompt: str) -> bytes:
             "com marca d'água como capa editorial."
         )
 
+    modelo_configurado = os.getenv("POLLINATIONS_IMAGE_MODEL", "").strip()
+    licenca_configurada = os.getenv("POLLINATIONS_IMAGE_MODEL_LICENSE", "").strip().lower()
+    if not modelo_configurado or not licenca_configurada:
+        raise RuntimeError(
+            "Pollinations exige modelo e licença comercial previamente aprovados "
+            "em POLLINATIONS_IMAGE_MODEL e POLLINATIONS_IMAGE_MODEL_LICENSE."
+        )
+    licencas_comerciais_permitidas = (
+        "apache-2.0", "mit", "openrail-m", "creativeml open rail-m",
+        "cc0", "cc-by-4.0", "cc by 4.0",
+    )
+    if not any(item in licenca_configurada for item in licencas_comerciais_permitidas):
+        raise RuntimeError("Licença do modelo Pollinations não está na allowlist comercial.")
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Accept": "application/json",
@@ -133,13 +147,24 @@ def _gerar_pollinations(prompt: str) -> bytes:
             if model.get("paid_only") or model.get("required_safety"):
                 continue
             nome = str(model.get("id") or model.get("name") or "").strip()
+            if nome != modelo_configurado:
+                continue
+            licenca_catalogo = str(
+                model.get("license") or model.get("license_name") or ""
+            ).strip().lower()
+            if licenca_catalogo and not any(
+                item in licenca_catalogo for item in licencas_comerciais_permitidas
+            ):
+                continue
             if nome:
                 gratuitos.append(nome)
 
         if not gratuitos:
-            raise RuntimeError("Pollinations não anunciou modelo de imagem integralmente gratuito.")
+            raise RuntimeError(
+                "Modelo Pollinations configurado não está disponível com preço zero "
+                "e licença comercial aprovada."
+            )
 
-        # Catálogo vivo; não fixa nomes que podem deixar de ser gratuitos.
         modelo = gratuitos[0]
         url = f"https://gen.pollinations.ai/image/{quote(prompt, safe='')}"
         response = client.get(
