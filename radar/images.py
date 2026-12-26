@@ -642,13 +642,20 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
 
             credito_url = _https_publica(item.get("foreign_landing_url"))
             licenca_url = _https_publica(item.get("license_url"))
+            fonte_openverse = str(item.get("source") or item.get("provider") or "").strip()
+            provedor_openverse = str(item.get("provider") or "").strip()
+            rotulo_fonte = "Openverse"
+            if fonte_openverse:
+                rotulo_fonte += f" — acervo {fonte_openverse}"
+            if provedor_openverse and provedor_openverse.casefold() != fonte_openverse.casefold():
+                rotulo_fonte += f" (provedor {provedor_openverse})"
             imagem = {
                 "produto": nome,
                 "nome": nome,
                 "consulta": consulta,
                 "imagem_url": url,
                 "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
-                "imagem_fonte": "Openverse",
+                "imagem_fonte": rotulo_fonte,
                 "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
                 "imagem_credito_url": credito_url or "https://openverse.org/",
                 "imagem_licenca": licenca,
