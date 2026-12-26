@@ -35,6 +35,7 @@ import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from typing import Any
 
 import requests
@@ -703,6 +704,19 @@ _SINONIMOS_RELEVANCIA = {
     "credential": ("credential", "credentials", "credential stuffing", "credential reuse"),
     "stuffing": ("stuffing", "credential stuffing", "password stuffing"),
     "ransomware": ("ransomware", "ransomware attack", "ransom payment"),
+    "credenciais": ("credenciais", "credential", "credentials", "stolen credentials", "leaked credentials", "compromised accounts"),
+    "roubados": ("roubados", "roubadas", "stolen", "compromised", "exfiltrated", "leaked"),
+    "roubadas": ("roubadas", "roubados", "stolen", "compromised", "exfiltrated", "leaked"),
+    "vazados": ("vazados", "vazadas", "leaked", "breached", "exposed"),
+    "vazadas": ("vazadas", "vazados", "leaked", "breached", "exposed"),
+    "clandestinos": ("clandestino", "clandestinos", "underground", "illicit", "criminal"),
+    "clandestino": ("clandestino", "clandestinos", "underground", "illicit", "criminal"),
+    "forum": ("forum", "forums", "fórum", "fóruns", "underground forum", "cybercrime forum", "breach forum"),
+    "foruns": ("forum", "forums", "underground forum", "cybercrime forum", "breach forum"),
+    "dark": ("dark web", "darknet", "dark market", "dark web marketplace"),
+    "infostealer": ("infostealer", "information stealer", "stealer logs", "malware logs"),
+    "stealer": ("stealer", "infostealer", "stealer logs"),
+    "marketplace": ("marketplace", "marketplaces", "darknet market", "dark web marketplace", "illegal marketplace"),
     "cryptocurrency": ("cryptocurrency", "cryptocurrencies", "crypto", "bitcoin", "blockchain"),
     "pagamentos": ("pagamento", "pagamentos", "payment", "payments", "ransom payment"),
     "opentelemetry": ("opentelemetry", "open telemetry", "observability", "distributed tracing"),
@@ -1289,7 +1303,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "ambientes", "ambiente", "nuvem", "pública", "publica", "usando",
     "segurança", "seguranca", "dados", "data", "baixo", "custo", "abertos", "aberto", "rede",
     "apenas", "ferramentas", "ferramenta", "de", "da", "do", "em", "no",
-    "na", "nos", "nas", "e", "ou", "a", "o", "os", "as",
+    "na", "nos", "nas", "e", "ou", "a", "o", "os", "as", "web",
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
@@ -1334,7 +1348,7 @@ _SINONIMOS_BUSCA_TEMA = {
 
 
 _TERMOS_PRIORITARIOS_BUSCA = frozenset({
-    "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "dns", "cabeçalhos", "cabecalhos", "http",
+    "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "credenciais", "roubados", "roubadas", "clandestinos", "clandestino", "infostealer", "stealer", "forum", "foruns", "vazados", "vazadas", "dns", "cabeçalhos", "cabecalhos", "http",
     "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
     "osint", "sql", "iam", "s3", "aws", "ec2", "rds", "eks", "gke", "aks",
     "proxy", "proxies", "anonimato", "anônimo",
