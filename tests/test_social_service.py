@@ -40,17 +40,17 @@ class FakeSession:
 
 
 class LinkedInPendingQueueTests(unittest.TestCase):
-    def test_queue_caps_batch_at_two_and_publishes_oldest_pending_ids(self):
+    def test_queue_caps_batch_at_two_and_prioritizes_newest_pending_ids(self):
         db = FakeSession(rows=[
-            {"id": 163, "slug": "artigo-163"},
-            {"id": 164, "slug": "artigo-164"},
+            {"id": 166, "slug": "artigo-166"},
             {"id": 165, "slug": "artigo-165"},
+            {"id": 164, "slug": "artigo-164"},
         ])
         with (
             patch.object(social_service, "SessionLocal", return_value=db),
             patch.object(social_service, "publicar_artigo_linkedin", side_effect=[
-                {"ok": True, "artigo_id": 163},
-                {"ok": True, "artigo_id": 164},
+                {"ok": True, "artigo_id": 166},
+                {"ok": True, "artigo_id": 165},
             ]) as publicar,
             patch("services.site_content_recovery.garantir_artigo_publicado_no_site", return_value={"status": "ja_existia"}),
             patch.dict(os.environ, {
@@ -62,12 +62,14 @@ class LinkedInPendingQueueTests(unittest.TestCase):
         ):
             result = social_service.publicar_artigos_pendentes(limite=10)
 
-        self.assertEqual([item["artigo_id"] for item in result], [163, 164])
-        self.assertEqual([call.args[0] for call in publicar.call_args_list], [163, 164])
+        self.assertEqual([item["artigo_id"] for item in result], [166, 165])
+        self.assertEqual([call.args[0] for call in publicar.call_args_list], [166, 165])
         self.assertTrue(db.closed)
         query, params = db.statements[-1]
         self.assertIn("LEFT JOIN social_publicacoes", query)
         self.assertIn("sp.estado = 'erro_temporario'", query)
+        self.assertIn("a.criado_em >= NOW() - INTERVAL '14 days'", query)
+        self.assertIn("ORDER BY COALESCE(a.data_publicacao, a.criado_em) DESC", query)
         self.assertEqual(params["limite"], 50)
 
     def test_queue_stops_when_linkedin_is_inactive(self):
