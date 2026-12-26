@@ -122,7 +122,7 @@ jobs:
 
       - name: Verificar tabela e permissões da cota diária antes da geração
         run: |
-          python - <<'PY'
+          "${{ steps.app-python.outputs.python-path }}" - <<'PY'
           import os
           from sqlalchemy import create_engine, text
 

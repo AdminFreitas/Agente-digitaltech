@@ -621,6 +621,10 @@ _SINONIMOS_RELEVANCIA = {
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
     "mercados": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
+    "ilegal": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
+    "ilegais": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
+    "oculta": ("oculta", "oculto", "hidden", "underground", "covert"),
+    "oculto": ("oculto", "oculta", "hidden", "underground", "covert"),
     "escuros": ("escuro", "escuros", "dark web", "darknet", "dark market", "darknet market", "dark web marketplace"),
     "remocao": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
     "remoção": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
@@ -989,13 +993,26 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
 
 
 def _consulta_oficial_darknet(tema: str) -> str:
-    """Busca cobertura oficial de operações contra mercados darknet."""
+    """Busca fontes oficiais também quando a pauta descreve mercados de dados ilegais."""
     texto = _normalizar_texto_relevancia(tema)
-    termos = (
+    termos_darknet = (
         "mercado escuro", "mercados escuros", "darknet", "dark web",
         "dark market", "darknet market", "marketplace", "mercado negro",
     )
-    if not any(termo in texto for termo in termos):
+    termos_dados_ilegais = (
+        "mercado de dados", "mercados de dados", "mercado de credenciais",
+        "mercados de credenciais", "dados roubados", "credenciais roubadas",
+        "illegal data market", "stolen data marketplace",
+    )
+    if any(termo in texto for termo in termos_dados_ilegais):
+        return (
+            '("illegal data marketplace" OR "stolen data marketplace" '
+            'OR "data leak marketplace" OR "stolen credentials market" '
+            'OR "darknet market" OR "dark web marketplace") '
+            '(site:europol.europa.eu OR site:justice.gov OR site:fbi.gov '
+            'OR site:interpol.int)'
+        )
+    if not any(termo in texto for termo in termos_darknet):
         return ""
     return (
         '("darknet market" OR "dark web marketplace" OR "dark market" '
@@ -1044,6 +1061,25 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             consulta_fallback = f'"{tema.strip()[:120]}"'
     if consulta_fallback and consulta_fallback not in consultas_google:
         consultas_google.append(consulta_fallback)
+
+    texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if any(
+        termo in texto_tema_normalizado
+        for termo in (
+            "mercado de dados", "mercados de dados", "mercado de credenciais",
+            "mercados de credenciais", "dados roubados", "credenciais roubadas",
+        )
+    ):
+        consulta_secundaria_dados = (
+            '("illegal data marketplace" OR "stolen data marketplace" '
+            'OR "data leak marketplace" OR "stolen credentials market" '
+            'OR "darknet market") '
+            '(site:bleepingcomputer.com OR site:therecord.media '
+            'OR site:securityweek.com OR site:darkreading.com '
+            'OR site:krebsonsecurity.com OR site:arstechnica.com)'
+        )
+        if consulta_secundaria_dados not in consultas_google:
+            consultas_google.insert(0, consulta_secundaria_dados)
 
     consulta_oficial_darknet = _consulta_oficial_darknet(tema)
     if consulta_oficial_darknet and consulta_oficial_darknet not in consultas_google:

@@ -1,7 +1,10 @@
 name: Gerar Notícias DigitalTech
 
 on:
-  # Permite uma execução de produção quando o commit de recuperação é integrado.
+  push:
+    branches:
+      - main
+  # O push marcado permite comprovar a recuperação sem aguardar o próximo cron.
   schedule:
     # 07:27 BRT (10:27 UTC): uma notícia nova por dia.
     - cron: "27 10 * * *"

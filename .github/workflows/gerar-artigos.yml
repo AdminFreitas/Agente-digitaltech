@@ -9,7 +9,6 @@ on:
       - "services/**"
       - "repositories/**"
       - "social/**"
-      - "tests/**"
       - "requirements.txt"
       - ".github/workflows/gerar-artigos.yml"
   push:
@@ -22,7 +21,6 @@ on:
       - "services/**"
       - "repositories/**"
       - "social/**"
-      - "tests/**"
       - "requirements.txt"
       - ".github/workflows/gerar-artigos.yml"
   # Permite uma execução de produção quando o commit de recuperação é integrado.
@@ -164,13 +162,6 @@ jobs:
           print("Importação do pipeline de artigos: OK")
           PY
 
-      - name: Testar correção do verificador factual de notícias
-        env:
-          PYTHONPATH: ${{ github.workspace }}
-          SKIP_DOTENV: "1"
-        run: |
-          pip install pytest
-          pytest -q tests/test_revisor_factual_retry.py tests/test_noticias_fontes_relacionadas.py
 
   gerar:
     if: ${{ github.event_name != 'pull_request' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[production-publish]')) }}

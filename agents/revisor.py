@@ -272,9 +272,64 @@ def revisar_artigo(artigo: dict, briefing: dict | None = None) -> dict:
         artigo_revisado["conteudo_markdown"] = resposta_correcao
         verificacao_final = verificar_artigo(artigo_revisado)
 
+    # Último recurso determinístico: remove somente as frases que o verificador
+    # identificou como não sustentadas. O texto restante passa novamente pelo
+    # mesmo verificador; nenhuma afirmação é aprovada por tolerância.
+    if verificacao_final.get("estado") == "ok" and not verificacao_final.get("aprovada", False):
+        campos_textuais = (
+            "conteudo_markdown", "descricao", "excerpt", "resumo",
+            "meta_description",
+        )
+        alterou = False
+        for campo in campos_textuais:
+            valor = artigo_revisado.get(campo)
+            if not isinstance(valor, str) or not valor.strip():
+                continue
+            limpo = _remover_afirmacoes_nao_suportadas(valor, verificacao_final)
+            if limpo != valor:
+                artigo_revisado[campo] = limpo
+                alterou = True
+        if alterou:
+            verificacao_final = verificar_artigo(artigo_revisado)
+
     artigo_revisado["verificacao_factual"] = verificacao_final
     return artigo_revisado
 
+
+def _remover_afirmacoes_nao_suportadas(texto: str, verificacao: dict) -> str:
+    """Remove a frase que contém cada alegação reprovada, preservando o restante."""
+    alegacoes = [
+        " ".join(str(item.get("texto") or "").casefold().split())
+        for item in verificacao.get("afirmacoes", [])
+        if isinstance(item, dict) and not item.get("suportada", False)
+        and str(item.get("texto") or "").strip()
+    ]
+    if not alegacoes:
+        return texto
+
+    linhas_resultado = []
+    for linha in texto.splitlines():
+        if not linha.strip() or linha.lstrip().startswith("#"):
+            linhas_resultado.append(linha)
+            continue
+
+        marcador = re.match(r"^(\s*(?:[-*+]\s+|\d+[.)]\s+|>\s*)?)(.*)$", linha)
+        prefixo, corpo = marcador.group(1), marcador.group(2)
+        frases = re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])", corpo)
+        mantidas = []
+        for frase in frases:
+            normalizada = " ".join(
+                re.sub(r"[*_]", "", frase).casefold().split()
+            )
+            if any(alegacao in normalizada for alegacao in alegacoes):
+                continue
+            mantidas.append(frase)
+
+        restante = " ".join(parte.strip() for parte in mantidas if parte.strip()).strip()
+        if restante:
+            linhas_resultado.append(prefixo + restante)
+
+    return "\n".join(linhas_resultado).strip()
 
 
 def _montar_prompt_correcao_factual(artigo: dict, verificacao: dict, tentativa: int) -> str:
