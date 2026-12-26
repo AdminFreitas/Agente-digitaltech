@@ -386,13 +386,12 @@ def _baixar_original(url: str) -> tuple[bytes, str]:
         with client.stream("GET", url, headers=cabecalhos) as response:
             response.raise_for_status()
             tamanho_declarado = response.headers.get("Content-Length")
-            if tamanho_declarado:
-                try:
-                    if int(tamanho_declarado) > MAX_IMAGE_BYTES:
-                        raise ValueError("Imagem licenciada excede 12 MB.")
-                except ValueError as erro:
-                    if "excede" in str(erro):
-                        raise
+            try:
+                tamanho_declarado_int = int(tamanho_declarado or 0)
+            except (TypeError, ValueError):
+                tamanho_declarado_int = 0
+            if tamanho_declarado_int > MAX_IMAGE_BYTES:
+                raise ValueError("Imagem licenciada excede 12 MB.")
             for parte in response.iter_bytes():
                 if not parte:
                     continue
@@ -431,13 +430,11 @@ def criar_capa_artigo(
         urls = list(dict.fromkeys(url for url in urls if url))
         if not urls:
             return False
-        from radar.images import _validar_url_imagem
         diagnosticos = []
         for url_candidato in urls:
             try:
-                if not _validar_url_imagem(url_candidato):
-                    diagnosticos.append(f"{url_candidato[:100]}: acesso/MIME indisponível")
-                    continue
+                # radar.images já validou HTTPS/redirecionamentos e tentou GET.
+                # O download integral abaixo confirma o arquivo de verdade.
                 conteudo, content_type = _baixar_original(url_candidato)
                 original = _validar_original_licenciada(conteudo, content_type)
                 candidatos_validados[url_candidato] = (original, content_type)
