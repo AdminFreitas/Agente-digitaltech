@@ -421,7 +421,7 @@ def _briefing_deterministico_de_evidencias(
 
     def ponto_fonte(item: dict, tipo: str) -> str:
         titulo = str(item.get("titulo_fonte") or item.get("titulo") or item.get("site_fonte") or "Fonte consultada").strip()
-        trecho = re.sub(r"\\s+", " ", str(item.get("conteudo_fonte") or item.get("resumo") or "")).strip()[:220]
+        trecho = re.sub(r"\s+", " ", str(item.get("conteudo_fonte") or item.get("resumo") or "")).strip()[:220]
         return f"{tipo}: {titulo}" + (f" — trecho extraído: {trecho}" if trecho else "")
 
     pontos = [ponto_fonte(item, "Fonte primária") for item in primarias[:2]]
