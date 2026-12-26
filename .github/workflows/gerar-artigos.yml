@@ -205,6 +205,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Restaurar cache dos pesos CLIP ONNX
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/digitaltech/clip-vit-base-patch32
+          key: clip-onnx-6ef1ebc-${{ runner.os }}
+
 
       - name: Configurar Python 3.12 para Last30Days
         uses: actions/setup-python@v5
