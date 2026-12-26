@@ -1,4 +1,5 @@
 """Regressões da política de imagens editoriais: somente bancos licenciados."""
+import hashlib
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -6,7 +7,7 @@ from radar import images
 from services import capa_original_service
 from services import image_generation
 from services import imagem_service
-from scripts.corrigir_imagem_artigo_166 import _url_publica_digitaltech
+from scripts.corrigir_imagem_artigo_166 import _url_publica_digitaltech, _validar_imagem_publica
 
 
 class StockImageOnlyTests(unittest.TestCase):
@@ -19,6 +20,26 @@ class StockImageOnlyTests(unittest.TestCase):
             _url_publica_digitaltech(raw),
             "https://digitaltech.digital/images/covers/proteger-agentes-ia-contra-prompt-injection.jpg",
         )
+
+    def test_vercel_validation_rejects_a_stale_image_hash(self):
+        with patch(
+            "scripts.corrigir_imagem_artigo_166._baixar_imagem_publica",
+            return_value=b"new-image-bytes",
+        ):
+            hash_antigo = hashlib.sha256(b"old-image-bytes").hexdigest()
+            hash_atual = hashlib.sha256(b"new-image-bytes").hexdigest()
+            self.assertFalse(
+                _validar_imagem_publica(
+                    "https://digitaltech.digital/images/covers/proteger-agentes-ia-contra-prompt-injection.jpg",
+                    hash_esperado=hash_antigo,
+                )
+            )
+            self.assertTrue(
+                _validar_imagem_publica(
+                    "https://digitaltech.digital/images/covers/proteger-agentes-ia-contra-prompt-injection.jpg",
+                    hash_esperado=hash_atual,
+                )
+            )
 
     def test_github_raw_url_rejects_a_different_article_slug(self):
         raw = (
