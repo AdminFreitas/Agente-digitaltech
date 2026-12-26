@@ -444,13 +444,13 @@ def _assinatura_de_imagem(conteudo: bytes) -> bool:
     if not conteudo:
         return False
     return (
-        conteudo.startswith(b"\\xff\\xd8\\xff")
-        or conteudo.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        conteudo.startswith(b"\xff\xd8\xff")
+        or conteudo.startswith(b"\x89PNG\r\n\x1a\n")
         or conteudo.startswith((b"GIF87a", b"GIF89a"))
         or conteudo.startswith(b"BM")
         or (conteudo.startswith(b"RIFF") and conteudo[8:12] == b"WEBP")
         or (len(conteudo) >= 12 and conteudo[4:8] == b"ftyp" and conteudo[8:12] in {b"avif", b"avis"})
-        or conteudo.startswith((b"II*\\x00", b"MM\\x00*"))
+        or conteudo.startswith((b"II*\x00", b"MM\x00*"))
     )
 
 
