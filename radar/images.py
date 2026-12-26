@@ -440,6 +440,37 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, An
             payload = response.json()
             if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
                 raise ValueError("resposta_openverse_formato_invalido")
+            if fontes:
+                # A busca filtrada amplia as 20 fontes novas, mas a consulta
+                # geral também é mantida para não excluir provedores anteriores.
+                try:
+                    geral = http_get(
+                        OPENVERSE_API,
+                        params={"q": termo, "page_size": 20, "mature": "false"},
+                        headers=headers,
+                        timeout=TIMEOUT,
+                    )
+                    geral.raise_for_status()
+                    geral_payload = geral.json()
+                    resultados_gerais = (
+                        geral_payload.get("results", [])
+                        if isinstance(geral_payload, dict) else []
+                    )
+                    vistos = {
+                        str(item.get("id") or item.get("url") or "")
+                        for item in payload["results"] if isinstance(item, dict)
+                    }
+                    payload["results"].extend(
+                        item for item in resultados_gerais
+                        if isinstance(item, dict)
+                        and str(item.get("id") or item.get("url") or "") not in vistos
+                    )
+                except Exception as erro_geral:
+                    print(
+                        f"[Radar Images] Busca Openverse geral indisponível; "
+                        f"mantendo fontes adicionais | tipo={type(erro_geral).__name__}",
+                        flush=True,
+                    )
             return payload
         except Exception as exc:
             resposta = getattr(exc, "response", None)
