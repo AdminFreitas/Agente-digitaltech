@@ -1,4 +1,4 @@
-"""Barreiras determinísticas de qualidade editorial antes de persistir/publicar."""
+"""Avaliação determinística de qualidade editorial para orientar melhorias."""
 from __future__ import annotations
 
 import re
