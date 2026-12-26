@@ -126,6 +126,13 @@ def _tokens_canonicos(tokens: set[str]) -> set[str]:
     }
 
 
+def _versao_explicita_conflitante(tokens: set[str], encontrados: set[str]) -> bool:
+    """Impede que a validação visual substitua um identificador de versão conflitante."""
+    alvo = {token for token in tokens if token.isdigit()}
+    visto = {token for token in encontrados if token.isdigit()}
+    return bool(alvo and visto and not alvo.intersection(visto))
+
+
 def _corresponde_ao_item(
     tokens: set[str],
     encontrados: set[str],
@@ -391,8 +398,11 @@ def _buscar_imagem_commons(
                 or (metadata.get("ObjectName") or {}).get("value")
                 or ""
             )
-            corresponde, _ = _corresponde_ao_item(tokens, _tokens(titulo + " " + descricao), consulta_contexto)
-            if not corresponde:
+            encontrados = _tokens(titulo + " " + descricao)
+            corresponde, _ = _corresponde_ao_item(tokens, encontrados, consulta_contexto)
+            if not corresponde and (
+                validador is None or _versao_explicita_conflitante(tokens, encontrados)
+            ):
                 continue
 
             licenca = _licenca_commons((metadata.get("LicenseShortName") or {}).get("value"))
@@ -417,8 +427,14 @@ def _buscar_imagem_commons(
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
                 "imagem_largura": str(largura),
                 "imagem_altura": str(altura),
-                "imagem_validacao_status": "aprovada",
-                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
+                "imagem_validacao_status": (
+                    "pendente_validacao_visual" if validador is not None and not corresponde else "aprovada"
+                ),
+                "imagem_validacao_motivo": (
+                    "metadados_sem_correspondencia; exige_validacao_visual_CLIP"
+                    if validador is not None and not corresponde
+                    else "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida"
+                ),
             }
             # Confirma a URL antes de baixar a imagem completa no validador.
             if validar_url and not _validar_url_imagem(image_url):
@@ -558,10 +574,12 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             if not isinstance(photo, dict):
                 continue
             alt = str(photo.get("alt") or "").strip()
-            corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
+            encontrados = _tokens(alt)
+            corresponde, _ = _corresponde_ao_item(tokens, encontrados, consulta_contexto)
             if not corresponde:
                 sem_relevancia += 1
-                continue
+                if validador is None or _versao_explicita_conflitante(tokens, encontrados):
+                    continue
             src = photo.get("src") or {}
             largura, altura = int(photo.get("width") or 0), int(photo.get("height") or 0)
             if min(largura, altura) < 320:
@@ -881,7 +899,9 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             )
             encontrados = _tokens(texto)
             corresponde, cobertura = _corresponde_ao_item(tokens, encontrados, consulta)
-            if not corresponde:
+            if not corresponde and (
+                validador is None or _versao_explicita_conflitante(tokens, encontrados)
+            ):
                 continue
 
             credito_url = _https_publica(item.get("foreign_landing_url"))
@@ -910,8 +930,14 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 "imagem_licenca_url": licenca_url or "https://creativecommons.org/licenses/",
                 "imagem_largura": str(largura),
                 "imagem_altura": str(altura),
-                "imagem_validacao_status": "aprovada",
-                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
+                "imagem_validacao_status": (
+                    "pendente_validacao_visual" if validador is not None and not corresponde else "aprovada"
+                ),
+                "imagem_validacao_motivo": (
+                    "metadados_sem_correspondencia; exige_validacao_visual_CLIP"
+                    if validador is not None and not corresponde
+                    else "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida"
+                ),
             }
             # Acessibilidade é avaliada depois da ordenação, tentando a URL
             # original e a miniatura do próprio provedor. CDNs podem bloquear
@@ -924,7 +950,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             )
             candidatos.append((pontuacao, imagem))
 
-    for _, candidato in sorted(candidatos, key=lambda item: item[0], reverse=True):
+    candidatos_ordenados = sorted(candidatos, key=lambda item: item[0], reverse=True)
+    if validador is not None:
+        candidatos_ordenados = candidatos_ordenados[:8]
+    for _, candidato in candidatos_ordenados:
         urls_candidatas = [
             candidato.get("imagem_url"),
             candidato.get("imagem_url_alternativa"),
