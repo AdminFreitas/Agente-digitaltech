@@ -26,7 +26,9 @@ from repositories.artigo_repository import ArtigoRepository
 from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
-from services.daily_publication_limits import reservar_cota_diaria, atualizar_reserva_cota
+from services.daily_publication_limits import (
+    reservar_cota_diaria, atualizar_reserva_cota, verificar_cota_diaria,
+)
 from services.automatic_publication import (
     iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
@@ -187,6 +189,8 @@ def gerar_e_processar_investigacao(
                 "publicacoes_automaticas_pendentes: "
                 + str(recuperacao["falhas"][:3])
             )
+        with _sessao_curta() as db:
+            verificar_cota_diaria(db, "investigacao")
     slug_categoria = subcategoria_slug or inferir_subcategoria(tema)
     if slug_categoria not in SUBCATEGORIAS:
         raise ValueError("subcategoria_investigativa_ausente_ou_ambigua")
