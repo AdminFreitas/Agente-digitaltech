@@ -517,6 +517,7 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         "das", "dos", "que", "por", "entre", "usar", "usando", "fazer",
         "guia", "pratico", "prática", "estrategias", "estratégias",
         "executar", "planejar", "implementar", "entender", "melhor",
+        "mercado", "oculto", "oculta", "vale", "milhões", "milhoes",
     }
     sinonimos = {
         "migração": "migration", "migracao": "migration",
@@ -530,10 +531,22 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
         "ameacas": "threats", "criptografia": "cryptography",
         "ferramentas": "tools", "redes": "networking",
+        "zero-day": "zero day", "zero_day": "zero day",
+        "falha": "vulnerability", "falhas": "vulnerabilities",
+        "celular": "mobile", "celulares": "mobile devices",
+        "smartphone": "mobile", "smartphones": "mobile devices",
         "osint": "open source intelligence",
         "phishing": "phishing infrastructure",
         "infraestrutura": "infrastructure",
         "servidores": "servers",
+        "zero-day": "zero day",
+        "zero_day": "zero day",
+        "falha": "vulnerability",
+        "falhas": "vulnerabilities",
+        "celular": "mobile",
+        "celulares": "mobile devices",
+        "smartphone": "mobile",
+        "smartphones": "mobile devices",
     }
     termos = []
     for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower()):
@@ -617,6 +630,32 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "OWASP",
         )
 
+    termos_zero_day = ("zero-day", "zero day", "zero_day", "zero-day vulnerability", "vulnerabilidade zero-day")
+    if any(termo in texto for termo in termos_zero_day):
+        adicionar(
+            "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+            "CISA — Known Exploited Vulnerabilities Catalog",
+            "CISA",
+        )
+        adicionar(
+            "https://nvd.nist.gov/vuln/search",
+            "NIST — National Vulnerability Database",
+            "NIST",
+        )
+
+    termos_mobile = ("celular", "celulares", "smartphone", "smartphones", "dispositivo móvel", "dispositivos móveis", "mobile device")
+    if any(termo in texto for termo in termos_mobile):
+        adicionar(
+            "https://source.android.com/docs/security/bulletin",
+            "Android — Security Bulletins",
+            "Android Security",
+        )
+        adicionar(
+            "https://support.apple.com/en-us/100100",
+            "Apple — Security Releases",
+            "Apple Security",
+        )
+
     termos_certificados = (
         "certificado", "certificados", "certificate", "certificates",
         "certificate transparency", "tls", "ssl", "x.509",
@@ -680,6 +719,10 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
         "ameacas": "threats", "criptografia": "cryptography",
         "ferramentas": "tools", "redes": "networking",
+        "zero-day": "zero day", "zero_day": "zero day",
+        "falha": "vulnerability", "falhas": "vulnerabilities",
+        "celular": "mobile", "celulares": "mobile devices",
+        "smartphone": "mobile", "smartphones": "mobile devices",
     }
     grupos_encontrados = []
     for termo in tokens_tema:
@@ -690,6 +733,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             "implementar", "entender", "melhor", "descobrir",
             "localização", "localizacao", "física", "fisica", "antes",
             "bloqueado", "bloqueada", "domínio", "dominio",
+            "mercado", "oculto", "oculta", "vale", "milhões", "milhoes",
+            "onde",
         }:
             continue
         variantes = [termo]
