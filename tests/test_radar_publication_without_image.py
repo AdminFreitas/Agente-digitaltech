@@ -143,7 +143,12 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
             repository.saved_update.verificacao_factual["estado_visual"],
             "reprovado",
         )
-        self.assertEqual(repository.saved_update.evidencias, source_evidence)
+        self.assertEqual(len(repository.saved_update.evidencias), len(source_evidence))
+        for original, salvo in zip(source_evidence, repository.saved_update.evidencias):
+            for chave, valor in original.items():
+                self.assertEqual(salvo.get(chave), valor)
+        self.assertEqual(repository.saved_update.evidencias[0]["source_role"], "primary")
+        self.assertEqual(repository.saved_update.evidencias[0]["papel_fonte"], "primary")
         self.assertTrue(repository.saved_update.verificacao_factual["publicacao_bloqueada"])
 
 
