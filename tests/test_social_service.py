@@ -52,7 +52,7 @@ class LinkedInPendingQueueTests(unittest.TestCase):
                 {"ok": True, "artigo_id": 163},
                 {"ok": True, "artigo_id": 164},
             ]) as publicar,
-            patch("services.github_service.artigo_existe", return_value=True),
+            patch("services.site_content_recovery.garantir_artigo_publicado_no_site", return_value={"status": "ja_existia"}),
             patch.dict(os.environ, {
                 "LINKEDIN_ACCESS_TOKEN": "token-test",
                 "LINKEDIN_PERSON_URN": "urn:li:person:123",
@@ -117,7 +117,13 @@ class LinkedInPendingQueueTests(unittest.TestCase):
         with (
             patch.object(social_service, "SessionLocal", return_value=db),
             patch.object(social_service, "publicar_artigo_linkedin", return_value={"ok": True, "artigo_id": 164}) as publicar,
-            patch("services.github_service.artigo_existe", side_effect=[False, True]),
+            patch(
+                "services.site_content_recovery.garantir_artigo_publicado_no_site",
+                side_effect=[
+                    RuntimeError("Arquivo ausente e conteúdo incompleto."),
+                    {"status": "sincronizado"},
+                ],
+            ),
             patch.dict(os.environ, {
                 "LINKEDIN_ACCESS_TOKEN": "token-test",
                 "LINKEDIN_PERSON_URN": "urn:li:person:123",
