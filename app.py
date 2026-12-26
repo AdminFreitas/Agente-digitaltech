@@ -1202,21 +1202,31 @@ def painel_gerar_noticia(payload: PainelGeracaoNoticia):
 def painel_publicar_conteudo(id: str, db: Session = Depends(get_db)):
     tipo, ref_id = _parse_ref(id)
     try:
-        categoria_cota = categoria_cota_conteudo(db, tipo, ref_id)
-        reserva_cota_id = reservar_cota_diaria(
-            db, categoria_cota, f"painel:{tipo}:{ref_id}"
-        )
         if tipo == "noticia":
             repo = NoticiaRepository(db)
             if not repo.buscar_por_id(ref_id):
                 raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-            resultado = publisher.publicar_noticia(db, ref_id)
-        else:
-            if not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
-                raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
-            resultado = publisher.publicar(db, ref_id)
-        atualizar_reserva_cota(db, reserva_cota_id, "published")
-        db.commit()
+        elif not _painel_query_artigos(db, artigo_id=ref_id, limite=1):
+            raise HTTPException(status_code=404, detail="Conteúdo não encontrado")
+
+        categoria_cota = categoria_cota_conteudo(db, tipo, ref_id)
+        reserva_cota_id = reservar_cota_diaria(
+            db, categoria_cota, f"painel:{tipo}:{ref_id}"
+        )
+        try:
+            if tipo == "noticia":
+                resultado = publisher.publicar_noticia(db, ref_id)
+            else:
+                resultado = publisher.publicar(db, ref_id)
+            atualizar_reserva_cota(db, reserva_cota_id, "published")
+            db.commit()
+        except Exception:
+            try:
+                atualizar_reserva_cota(db, reserva_cota_id, "uncertain")
+                db.commit()
+            except Exception:
+                db.rollback()
+            raise
         return {"ok": True, "id": id, "message": "Publicado", "resultado": resultado}
     except LimiteDiarioAtingido as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
