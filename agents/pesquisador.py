@@ -620,6 +620,10 @@ _SINONIMOS_RELEVANCIA = {
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
+    "mercados": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
+    "escuros": ("escuro", "escuros", "dark web", "darknet", "dark market", "darknet market", "dark web marketplace"),
+    "remocao": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
+    "remoção": ("remocao", "remover", "takedown", "seizure", "disruption", "market takedown"),
     "dns": ("dns", "domain name system"),
     "mysql": ("mysql",),
     "python": ("python",),
@@ -897,7 +901,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "prática", "estrategias", "estratégias", "executar", "planejar",
     "implementar", "entender", "melhor", "descobrir", "localização",
     "localizacao", "física", "fisica", "antes", "bloqueado", "bloqueada",
-    "domínio", "dominio", "mercado", "oculto", "oculta", "vale", "milhões",
+    "domínio", "dominio", "avançado", "avancado", "mercado", "operação", "operacao", "oculto", "oculta", "vale", "milhões",
     "milhoes", "onde", "sem", "pode", "podem", "investigador",
     "investigadores", "pesquisador", "pesquisadores", "redes", "mapear", "mapa", "mapas", "digital", "identificar", "identificacao",
     "identificação", "perfilar", "infraestrutura",
@@ -934,6 +938,8 @@ _SINONIMOS_BUSCA_TEMA = {
     "proxy": "proxy server", "proxies": "proxy servers",
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
+    "mercados": "markets", "mercado": "marketplace", "escuros": "dark web", "escuro": "dark web",
+    "remoção": "takedown", "remocao": "takedown", "apreensão": "seizure", "apreensao": "seizure",
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
     "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
     "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
@@ -946,7 +952,7 @@ _SINONIMOS_BUSCA_TEMA = {
 
 
 _TERMOS_PRIORITARIOS_BUSCA = frozenset({
-    "metadados", "metadado", "dns", "cabeçalhos", "cabecalhos", "http",
+    "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "dns", "cabeçalhos", "cabecalhos", "http",
     "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
     "osint", "sql", "iam", "proxy", "proxies", "anonimato", "anônimo",
     "anonimo", "anonima", "anonimos", "cibercrime", "ransomware",
