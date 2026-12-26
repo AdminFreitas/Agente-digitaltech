@@ -3092,11 +3092,9 @@ def _agrupar_fontes(candidatos: list[CandidatoNoticia]) -> list[CandidatoNoticia
 
         if fontes_adicionais:
             principal.fontes_adicionais = fontes_adicionais
-            # Se múltiplas fontes independentes cobrem a mesma história,
-            # isso é um sinal (não uma prova) de maior confiabilidade —
-            # nunca eleva "especulacao"/"hipotese" para "fato_reportado".
-            if principal.classificacao_veracidade == "nao_verificado":
-                principal.classificacao_veracidade = "fato_reportado"
+            # Cobertura independente aumenta a corroboração disponível,
+            # mas não transforma automaticamente uma alegação não verificada
+            # em fato reportado. A classificação original é preservada.
 
         principal.total_fontes = 1 + len(fontes_adicionais)
 
