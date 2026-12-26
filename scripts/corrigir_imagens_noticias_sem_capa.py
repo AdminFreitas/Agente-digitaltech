@@ -43,7 +43,7 @@ def main() -> int:
             noticias = connection.execute(
                 text(f"""
                     SELECT n.id, n.titulo, n.slug, n.resumo, n.status,
-                           n.imagem_url, n.imagem_autor, n.imagem_fonte,
+                           n.imagem_url, n.imagem_autor, n.imagem_fonte, n.imagem_alt,
                            c.nome AS categoria
                     FROM public.noticias AS n
                     JOIN public.categorias AS c ON c.id = n.categoria_id
@@ -75,7 +75,14 @@ def main() -> int:
                 and "cc by" in fonte_atual
                 and autor_atual in autores_sem_atribuicao
             )
-            if not imagem_atual or precisa_substituir_cc_by_sem_autor:
+            resumo_atual = str(row["resumo"] or "").casefold()
+            alt_atual = str(row["imagem_alt"] or "").casefold()
+            precisa_substituir_rivian = (
+                "rivian" in str(row["slug"]).casefold()
+                and "bicicleta" in resumo_atual
+                and any(termo in alt_atual for termo in ("truck", "pickup", "caminhonete"))
+            )
+            if not imagem_atual or precisa_substituir_cc_by_sem_autor or precisa_substituir_rivian:
                 pendentes.append(row)
         if not pendentes:
             print("[Notícias] Os sete registros já possuem imagem ou não estão publicados.")
@@ -199,6 +206,11 @@ def main() -> int:
                                 'not provided', 'not available', 'not specified',
                                 'anonymous', 'no author', 'n/a'
                               )
+                            )
+                            OR (
+                              slug LIKE 'rivian-%'
+                              AND imagem_alt ILIKE '%truck%'
+                              AND imagem_alt ILIKE '%pickup%'
                             )
                           )
                     """),
