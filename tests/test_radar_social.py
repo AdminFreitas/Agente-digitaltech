@@ -59,6 +59,17 @@ class RadarSocialTests(unittest.TestCase):
         request = fake.post.call_args.kwargs
         self.assertEqual(request["data"]["link"], self.update["url"])
 
+
+    @patch("social.linkedin.config.LINKEDIN_ACCESS_TOKEN", "token")
+    @patch("social.linkedin.config.LINKEDIN_PERSON_URN", "urn:li:person:1")
+    @patch("social.linkedin.publisher._fazer_upload_imagem")
+    def test_linkedin_bloqueia_publicacao_sem_imagem(self, upload):
+        from social.radar_publishers import publicar_linkedin
+        update = {**self.update, "imagem_url": ""}
+        with self.assertRaisesRegex(ValueError, "sem imagem"):
+            publicar_linkedin(update, requests_module=Mock())
+        upload.assert_not_called()
+
     @patch("social.linkedin.config.LINKEDIN_ACCESS_TOKEN", "token")
     @patch("social.linkedin.config.LINKEDIN_PERSON_URN", "urn:li:person:1")
     @patch("social.linkedin.publisher._fazer_upload_imagem", return_value="urn:li:image:123")
