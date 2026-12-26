@@ -626,6 +626,7 @@ _SINONIMOS_RELEVANCIA = {
     "ransomware": ("ransomware", "ransomware attack", "ransom payment"),
     "cryptocurrency": ("cryptocurrency", "cryptocurrencies", "crypto", "bitcoin", "blockchain"),
     "pagamentos": ("pagamento", "pagamentos", "payment", "payments", "ransom payment"),
+    "opentelemetry": ("opentelemetry", "open telemetry", "observability", "distributed tracing"),
     "ilegal": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "ilegais": ("ilegal", "ilegais", "illegal", "illicit", "criminal", "stolen"),
     "oculta": ("oculta", "oculto", "hidden", "underground", "covert"),
@@ -694,6 +695,15 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("resumo") or ""),
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
+
+    if "opentelemetry" in texto_tema:
+        return "opentelemetry" in texto_fonte and any(
+            termo in texto_fonte
+            for termo in (
+                "node.js", "nodejs", "grafana", "tempo", "loki",
+                "tracing", "trace", "instrumentation", "observability",
+            )
+        )
 
     if "ransomware" in texto_tema and any(
         termo in texto_tema for termo in ("criptomoeda", "criptomoedas", "bitcoin", "blockchain", "pagamentos")
@@ -1134,6 +1144,22 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if "opentelemetry" in texto_tema_normalizado:
+        consulta_otel_secundaria = (
+            '"OpenTelemetry" "Node.js" '
+            '(site:thenewstack.io OR site:infoq.com OR site:betterstack.com '
+            'OR site:logrocket.com OR site:last9.io)'
+        )
+        consulta_otel_primaria = (
+            '"OpenTelemetry" "Node.js" '
+            '(site:opentelemetry.io OR site:grafana.com '
+            'OR site:nodejs.org OR site:github.com/open-telemetry)'
+        )
+        if consulta_otel_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_otel_secundaria)
+        if consulta_otel_primaria not in consultas_google:
+            consultas_google.append(consulta_otel_primaria)
+
     if "ransomware" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado
         for termo in ("criptomoeda", "criptomoedas", "bitcoin", "blockchain", "pagamentos")
