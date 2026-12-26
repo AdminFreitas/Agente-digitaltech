@@ -349,6 +349,44 @@ def _tentar_ollama(prompt: str) -> str:
     print(f"[Ollama] ✅ {tempo:.1f}s | prompt_eval={dados.get('prompt_eval_count', '?')} | eval={dados.get('eval_count', '?')}")
     return resposta
 
+def _tentar_ollama_json(prompt: str, schema: dict) -> str:
+    """Solicita JSON constrained output ao Ollama usando o schema nativo da API."""
+    import httpx
+
+    payload = {
+        "model": OLLAMA_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "format": schema,
+        "stream": False,
+        "options": {
+            "num_predict": min(OLLAMA_MAX_OUTPUT_TOKENS, 1200),
+            "temperature": 0.1,
+            "num_ctx": 8192,
+        },
+        "keep_alive": "10m",
+    }
+    print(
+        f"[Ollama] Solicitando JSON com schema nativo "
+        f"(timeout={OLLAMA_TIMEOUT_SECONDS}s, model={OLLAMA_MODEL})..."
+    )
+    inicio = time.monotonic()
+    resposta = httpx.post(
+        f"{OLLAMA_URL}/api/chat",
+        json=payload,
+        timeout=OLLAMA_TIMEOUT_SECONDS,
+    )
+    resposta.raise_for_status()
+    dados = resposta.json()
+    conteudo = (dados.get("message") or {}).get("content")
+    if not isinstance(conteudo, str) or not conteudo.strip():
+        raise ValueError("Ollama retornou conteúdo JSON estruturado vazio")
+    print(
+        f"[Ollama] JSON recebido em {time.monotonic() - inicio:.1f}s "
+        f"| eval={dados.get('eval_count', '?')}"
+    )
+    return conteudo.strip()
+
+
 
 def _tentar_perplexity(prompt: str) -> str:
     if not PERPLEXITY_KEY:
@@ -914,7 +952,10 @@ Solicitação:
         prompt_atual = prompt_json
         for tentativa in range(1, max(1, int(tentativas_por_modelo)) + 1):
             try:
-                texto = funcao(prompt_atual)
+                if nome_normalizado == "ollama local":
+                    texto = _tentar_ollama_json(prompt_atual, schema)
+                else:
+                    texto = funcao(prompt_atual)
                 dados = _extrair_json_objeto(texto)
                 _validar_schema_json(dados, schema)
                 modelo_real = MODELO_POR_PROVEDOR.get(nome, "")
