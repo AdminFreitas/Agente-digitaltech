@@ -619,6 +619,22 @@ def _normalizar_texto_relevancia(valor: str) -> str:
     return re.sub(r"\s+", " ", texto).strip()
 
 
+def _termos_especificos_relevancia(tema: str) -> list[str]:
+    tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+    return [
+        token_normalizado
+        for token in dict.fromkeys(tokens)
+        if len(token_normalizado := _normalizar_texto_relevancia(token)) >= 4
+        and token_normalizado not in _STOPWORDS_RELEVANCIA
+        and token_normalizado not in _TERMOS_GENERICOS_RELEVANCIA
+    ]
+
+
+def _minimo_conceitos_relevancia(tema: str) -> int:
+    """Exige até dois conceitos; temas de um único conceito continuam pesquisáveis."""
+    return min(2, len(_termos_especificos_relevancia(tema)))
+
+
 def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[str]]:
     """Conta conceitos específicos do tema presentes no conteúdo realmente extraído."""
     texto_fonte = " ".join((
@@ -627,17 +643,9 @@ def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     ))
     texto_normalizado = _normalizar_texto_relevancia(texto_fonte)
-    tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
     correspondencias = []
 
-    for token in dict.fromkeys(tokens):
-        token_normalizado = _normalizar_texto_relevancia(token)
-        if (
-            len(token_normalizado) < 4
-            or token_normalizado in _STOPWORDS_RELEVANCIA
-            or token_normalizado in _TERMOS_GENERICOS_RELEVANCIA
-        ):
-            continue
+    for token_normalizado in _termos_especificos_relevancia(tema):
         variantes = _SINONIMOS_RELEVANCIA.get(token_normalizado, (token_normalizado,))
         encontrou = any(
             re.search(rf"\b{re.escape(_normalizar_texto_relevancia(variante))}\b", texto_normalizado)
@@ -650,13 +658,20 @@ def _pontuar_relevancia_tematica(tema: str, evidencia: dict) -> tuple[int, list[
 
 
 def _filtrar_evidencias_relevantes(
-    tema: str, evidencias: list[dict], minimo_conceitos: int = 2
+    tema: str, evidencias: list[dict], minimo_conceitos: int | None = None
 ) -> list[dict]:
     """Descarta fontes confiáveis que não sustentam o tema investigado."""
+    minimo = (
+        _minimo_conceitos_relevancia(tema)
+        if minimo_conceitos is None
+        else max(1, int(minimo_conceitos))
+    )
+    if minimo == 0:
+        return []
     relevantes = []
     for evidencia in evidencias:
         pontuacao, conceitos = _pontuar_relevancia_tematica(tema, evidencia)
-        if pontuacao < minimo_conceitos:
+        if pontuacao < minimo:
             continue
         item = dict(evidencia)
         item["relevancia_tematica"] = {
@@ -1029,7 +1044,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     print(
         "[Investigação] "
         f"relevantes={len(evidencias_relevantes)}/{len(evidencias_brutas)} "
-        "após filtro temático (mínimo de dois conceitos por fonte).",
+        f"após filtro temático (mínimo de {_minimo_conceitos_relevancia(tema)} conceito(s) por fonte).",
         flush=True,
     )
     if len(evidencias_relevantes) < 2:
