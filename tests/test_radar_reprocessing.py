@@ -8,7 +8,7 @@ from scripts.reprocessar_rascunhos_radar import (
     _sinais_das_fontes_registradas,
     _remover_anexos_visuais_antigos,
     _consulta_pesquisa_registro,
-    _verificacao_base_reprocessamento,
+    _verificacao_base_reprocessamento,\n    _titulo_fonte_legacy,
 )
 
 
@@ -177,6 +177,23 @@ class RadarReprocessingEvidenceTests(unittest.TestCase):
         self.assertTrue(validacao["aprovada"])
         self.assertEqual(tentativas, 0)
         self.assertEqual(erros, [])
+
+
+    def test_legacy_url_only_source_does_not_inherit_update_title(self):
+        from datetime import datetime, timezone
+
+        registro = {
+            "title": "pyWhat: ferramenta para identificar formatos de arquivos",
+            "topic": "cybersecurity",
+            "fontes": ["https://example.org/unrelated-project/release-notes"],
+        }
+        sinais = _sinais_das_fontes_registradas(registro, datetime.now(timezone.utc))
+        self.assertEqual(len(sinais), 1)
+        self.assertNotIn("pyWhat", sinais[0].title)
+        self.assertEqual(sinais[0].title, "release notes")
+
+    def test_legacy_url_title_uses_host_when_path_is_empty(self):
+        self.assertEqual(_titulo_fonte_legacy("https://example.org/"), "example.org")
 
     def test_reprocessing_preserves_original_source_role_metadata(self):
         agora = __import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").timezone.utc)
