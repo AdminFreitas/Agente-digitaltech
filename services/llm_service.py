@@ -899,16 +899,16 @@ Solicitação:
     provedores_gratuitos = []
     for nome, funcao in PROVEDORES:
         nome_normalizado = nome.strip().lower()
-        if nome_normalizado == "groq" and not GROQ_KEY:
+        if nome_normalizado.startswith("groq") and not GROQ_KEY:
             continue
-        if nome_normalizado == "gemini" and not GEMINI_KEY:
+        if nome_normalizado.startswith("gemini") and not GEMINI_KEY:
             continue
         # Ollama é um fallback local gratuito: não depende de chave de API,
         # mas só entra na cadeia quando o workflow o inclui explicitamente.
         if nome_normalizado == "ollama local" and not _provedor_em_cooldown(nome):
             provedores_gratuitos.append((nome, funcao))
             continue
-        if nome_normalizado in {"groq", "gemini"} and not _provedor_em_cooldown(nome):
+        if nome_normalizado.startswith(("groq", "gemini")) and not _provedor_em_cooldown(nome):
             provedores_gratuitos.append((nome, funcao))
     for nome, funcao in provedores_gratuitos:
         prompt_atual = prompt_json
