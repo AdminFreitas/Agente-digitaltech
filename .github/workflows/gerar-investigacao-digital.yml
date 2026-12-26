@@ -24,11 +24,110 @@ on:
       - "agents/pesquisador.py"
       - "services/source_reliability.py"
       - ".github/workflows/gerar-investigacao-digital.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "pipeline/gerar_investigacoes.py"
+      - "agents/pesquisador.py"
+      - "services/source_reliability.py"
+      - ".github/workflows/gerar-investigacao-digital.yml"
 
 permissions:
   contents: read
 
 jobs:
+
+  validar-pesquisa:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validar consultas, relevância, fontes e deduplicação
+        run: |
+          python -m compileall -q agents services pipeline
+          python - <<'PY'
+          from agents.pesquisador import (
+              _consultas_especializadas_darkweb,
+              _deduplicar_evidencias_republicadas,
+              _evidencia_tem_ancora_tematica,
+              _filtrar_evidencias_relevantes,
+              _grupos_busca_por_tema,
+              _tema_eh_darkweb,
+          )
+          from services.source_reliability import classificar_confiabilidade
+
+          tema = (
+              "Mercado clandestino de dados roubados e credenciais "
+              "em fóruns da dark web"
+          )
+          assert _tema_eh_darkweb(tema), "Tema dark web não foi reconhecido."
+          consultas = _consultas_especializadas_darkweb(tema)
+          assert set(consultas) == {
+              "secundaria_pt", "secundaria_en", "oficial_pt", "oficial_en"
+          }
+          assert "credenciais roubadas" in consultas["secundaria_pt"]
+          assert "stolen credentials" in consultas["secundaria_en"]
+          assert "site:europol.europa.eu" in consultas["oficial_en"]
+          assert "site:fbi.gov" in consultas["oficial_pt"]
+
+          prioritarios, secundarios = _grupos_busca_por_tema(tema)
+          termos = {grupo[0] for grupo in prioritarios + secundarios}
+          assert not termos.intersection({
+              "como", "sobre", "onde", "investigador", "investigadores", "digital"
+          }), "Termos genéricos/pronomes contaminaram a consulta."
+
+          fonte = {
+              "url": "https://www.bleepingcomputer.com/news/security/darknet-market/",
+              "url_canonica_fonte": "https://www.bleepingcomputer.com/news/security/darknet-market/",
+              "titulo": "Law enforcement seizes darknet marketplace selling stolen credentials",
+              "titulo_fonte": "Law enforcement seizes darknet marketplace selling stolen credentials",
+              "resumo": "Underground forum and stolen credentials market seized by law enforcement.",
+              "conteudo_fonte": (
+                  "Investigators documented a darknet marketplace and underground forum "
+                  "offering stolen credentials and leaked data. Law enforcement seized "
+                  "the marketplace in a coordinated operation."
+              ) * 8,
+          }
+          irrelevante = {
+              "url": "https://aws.amazon.com/security/",
+              "url_canonica_fonte": "https://aws.amazon.com/security/",
+              "titulo_fonte": "Cloud IAM security best practices",
+              "resumo": "Identity and access management for cloud infrastructure.",
+              "conteudo_fonte": "AWS IAM policies, cloud security and rate limiting. " * 30,
+          }
+          assert _evidencia_tem_ancora_tematica(tema, fonte)
+          assert not _evidencia_tem_ancora_tematica(tema, irrelevante)
+          relevantes = _filtrar_evidencias_relevantes(tema, [fonte, irrelevante])
+          assert len(relevantes) == 1, "Filtro aceitou evidência fora do tema ou rejeitou a relevante."
+
+          republicada = dict(fonte)
+          republicada["url"] = "https://www.404media.co/republication/"
+          republicada["url_canonica_fonte"] = republicada["url"]
+          assert len(_deduplicar_evidencias_republicadas([fonte, republicada])) == 1, (
+              "Republicação idêntica foi contada como fonte independente."
+          )
+
+          assert classificar_confiabilidade("https://www.europol.europa.eu/")["nivel"] == "alta"
+          assert classificar_confiabilidade("https://www.404media.co/")["nivel"] == "media"
+          assert classificar_confiabilidade("https://www.cyberscoop.com/")["nivel"] == "media"
+          assert classificar_confiabilidade("https://www.amazon.com/")["nivel"] == "baixa"
+          print("Validação da pesquisa investigativa aprovada.")
+          PY
 
   gerar-publicar:
     concurrency:
