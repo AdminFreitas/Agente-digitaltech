@@ -111,6 +111,29 @@ class RadarEvidenceTests(unittest.TestCase):
         self.assertIn("fontes_independentes_insuficientes", resultado["problemas"])
         self.assertIn("fontes_compartilham_autor", resultado["problemas"])
 
+
+    def test_same_author_with_different_internal_whitespace_counts_once(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary", autor="Equipe Acme"),
+            evidencia("https://revista-a.example.org/noticia", "rss", source_role="independent", autor="Jane Doe"),
+            evidencia("https://revista-b.example.net/reportagem", "rss", source_role="independent", autor="Jane   Doe"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertFalse(resultado["aprovada"])
+        self.assertEqual(resultado["total_grupos_independentes"], 1)
+        self.assertIn("fontes_compartilham_autor", resultado["problemas"])
+
+    def test_publisher_keeps_other_author_article_when_one_author_overlaps_primary(self):
+        fontes = [
+            evidencia("https://github.com/acme/projeto", "github", source_role="primary", autor="Jane Doe"),
+            evidencia("https://revista.example.org/noticia-1", "rss", source_role="independent", autor="Jane Doe"),
+            evidencia("https://revista.example.org/noticia-2", "rss", source_role="independent", autor="John Smith"),
+            evidencia("https://security-review.example.net/report", "rss", source_role="independent", autor="Ana Silva"),
+        ]
+        resultado = avaliar_fontes_independentes(fontes)
+        self.assertTrue(resultado["aprovada"], resultado)
+        self.assertIn("https://revista.example.org/noticia-2", resultado["fontes_independentes_validas"])
+
     def test_domains_owned_by_same_group_do_not_count_as_independent(self):
         fontes = [
             evidencia("https://yahoo.com/technology", "rss", source_role="primary"),

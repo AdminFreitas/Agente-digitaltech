@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -173,6 +174,12 @@ def _url_e_host(evidencia: dict[str, Any]) -> tuple[str, str, str]:
     return url.strip(), host, dominio_registravel(url)
 
 
+def _normalizar_autor(valor: Any) -> str:
+    """Normaliza autoria para impedir que variações de espaços criem autores distintos."""
+    texto = unicodedata.normalize("NFKC", str(valor or "")).casefold()
+    return re.sub(r"\s+", " ", texto).strip()
+
+
 def _papel_fonte(evidencia: dict[str, Any], host: str) -> str:
     papel = str(evidencia.get("source_role") or evidencia.get("papel_fonte") or "").strip().lower()
     if papel in {"primary", "primaria", "fonte_primaria"}:
@@ -242,7 +249,7 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         # Republicações idênticas não contam como confirmação independente,
         # mesmo quando aparecem em domínios diferentes.
         titulo = re.sub(r"\s+", " ", str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").casefold()).strip()
-        autor = re.sub(r"\s+", " ", str(evidencia.get("autor_fonte") or evidencia.get("autor") or "").casefold()).strip()
+        autor = _normalizar_autor(evidencia.get("autor_fonte") or evidencia.get("autor"))
         corpo = re.sub(r"\W+", " ", conteudo.casefold(), flags=re.UNICODE).strip()
         fingerprint = hashlib.sha256(corpo[:6000].encode("utf-8")).hexdigest() if corpo else ""
         chave_titulo_autor = (titulo, autor) if titulo and autor else None
@@ -265,11 +272,13 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
                 "grupo_proprietario": grupos.get(dominio, dominio),
                 "source_type": evidencia.get("source_type"),
                 "autores": {autor} if autor else set(),
+                "fontes_autoria": [{"url": url, "autor": autor}],
             }
         else:
             atual["papeis"].add(papel)
             if autor:
                 atual["autores"].add(autor)
+            atual.setdefault("fontes_autoria", []).append({"url": url, "autor": autor})
 
     primarias = [item for item in por_dominio.values() if "primaria" in item["papeis"]]
     independentes = [item for item in por_dominio.values() if "independente" in item["papeis"]]
@@ -277,12 +286,32 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
     autores_primarios = {
         autor for item in primarias for autor in item.get("autores", set())
     }
-    independentes_validas = [
-        item for item in independentes
-        if item["grupo_proprietario"] not in grupos_primarios
-        and item["dominio"] not in _DOMINIOS_NAO_INDEPENDENTES
-        and not (item.get("autores", set()) & autores_primarios)
-    ]
+    # Exclui apenas o artigo assinado pelo autor da fonte primária. Um artigo
+    # elegível do mesmo domínio continua válido, mesmo que outro artigo desse
+    # veículo tenha autoria coincidente.
+    independentes_validas = []
+    for item in independentes:
+        fontes_autoria = item.get("fontes_autoria") or [
+            {"url": item["url"], "autor": autor} for autor in item.get("autores", set())
+        ] or [{"url": item["url"], "autor": ""}]
+        fontes_elegiveis = [
+            fonte for fonte in fontes_autoria
+            if not fonte.get("autor") or fonte["autor"] not in autores_primarios
+        ]
+        autores_elegiveis = {
+            fonte["autor"] for fonte in fontes_elegiveis if fonte.get("autor")
+        }
+        if (
+            item["grupo_proprietario"] in grupos_primarios
+            or item["dominio"] in _DOMINIOS_NAO_INDEPENDENTES
+            or not fontes_elegiveis
+        ):
+            continue
+        # O domínio continua contando como um único grupo, mas sua URL
+        # representativa deve ser um artigo cuja autoria seja elegível.
+        item["url"] = fontes_elegiveis[0]["url"]
+        item["autores_independentes_validos"] = autores_elegiveis
+        independentes_validas.append(item)
 
     # Fontes da mesma organização ou do mesmo autor pertencem ao mesmo grupo
     # e não podem ser contadas como confirmações independentes separadas.
@@ -302,7 +331,7 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
     for item in independentes_validas:
         chave_dominio = f"dominio:{item['dominio']}"
         unir(chave_dominio, f"grupo:{item['grupo_proprietario']}")
-        for autor in item.get("autores", set()):
+        for autor in item.get("autores_independentes_validos", set()):
             unir(chave_dominio, f"autor:{autor}")
 
     grupos_independentes = {
@@ -325,7 +354,8 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         ):
             problemas.append("fontes_compartilham_dominio_ou_grupo_proprietario")
         autores_independentes = [
-            autor for item in independentes for autor in item.get("autores", set())
+            autor for item in independentes_validas
+            for autor in item.get("autores_independentes_validos", set())
         ]
         if (
             len(set(autores_independentes)) < len(autores_independentes)
