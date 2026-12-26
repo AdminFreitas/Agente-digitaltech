@@ -19,7 +19,7 @@ DOMINIOS_PRIMARIOS = {
     "blog.google", "googleprojectzero.blogspot.com", "letsencrypt.org",
     "rfc-editor.org", "censys.com", "googlesource.com", "mozilla.org",
     "owasp.github.io", "owasp.org", "certificate.transparency.dev", "projectzero.google",
-    "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io",
+    "docs.nestjs.com", "nestjs.com", "qdrant.tech", "qdrant.io", "docs.pytest.org", "fastapi.tiangolo.com", "spec.openapis.org", "pact.io",
     "android.com", "apple.com", "torproject.org", "europol.europa.eu",
 }
 DOMINIOS_SECUNDARIOS = {
@@ -33,7 +33,7 @@ DOMINIOS_SECUNDARIOS = {
     "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
     "spamhaus.com", "paloaltonetworks.com", "ren-isac.net",
     "cloudzero.com", "finops.org", "cast.ai", "cloudability.com", "nops.io", "cloudforecast.io",
-    "sonatype.com", "sonarsource.com", "curity.io", "fusionauth.io",
+    "sonatype.com", "sonarsource.com", "realpython.com", "testdriven.io", "martinfowler.com", "betterstack.com", "curity.io", "fusionauth.io",
     "bellingcat.com", "osintcurio.us", "inteltechniques.com",
     "404media.co", "cyberscoop.com", "occrp.org",
     "privacyguides.org", "sector035.nl",

@@ -1218,6 +1218,52 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "OWASP",
         )
 
+    termos_python_tipagem = (
+        "python", "tipagem estatica", "type hints", "mypy", "pyright",
+    )
+    if any(_contem_termo_exato(texto, termo) for termo in termos_python_tipagem):
+        adicionar(
+            "https://docs.python.org/3/library/typing.html",
+            "Python Documentation — typing",
+            "Python",
+        )
+        adicionar(
+            "https://github.com/python/mypy",
+            "mypy — static type checker",
+            "Python",
+        )
+        adicionar(
+            "https://github.com/microsoft/pyright",
+            "Pyright — static type checker",
+            "Microsoft",
+        )
+
+    termos_api_testes = (
+        "api", "apis", "restful", "openapi", "contrato", "contratos",
+        "testes de integracao", "integration tests",
+    )
+    if any(_contem_termo_exato(texto, termo) for termo in termos_api_testes):
+        adicionar(
+            "https://docs.pytest.org/en/stable/",
+            "pytest Documentation",
+            "pytest",
+        )
+        adicionar(
+            "https://fastapi.tiangolo.com/tutorial/testing/",
+            "FastAPI — Testing",
+            "FastAPI",
+        )
+        adicionar(
+            "https://spec.openapis.org/oas/latest.html",
+            "OpenAPI Specification",
+            "OpenAPI Initiative",
+        )
+        adicionar(
+            "https://pact.io/",
+            "Pact — Contract Testing",
+            "Pact",
+        )
+
     termos_iot = ("iot", "internet of things", "dispositivo iot", "dispositivos iot")
     if any(_contem_termo_exato(texto, termo) for termo in termos_iot):
         adicionar(
@@ -1645,6 +1691,60 @@ def _fontes_secundarias_diretas_por_tema(tema: str) -> list[dict]:
             },
         ])
 
+    if any(
+        _contem_termo_exato(texto, termo)
+        for termo in ("python", "tipagem estatica", "type hints", "mypy", "pyright")
+    ):
+        fontes.extend([
+            {
+                "url": "https://realpython.com/python-type-checking/",
+                "titulo": "Python Type Checking — Real Python",
+                "resumo": "Guia técnico sobre type hints, mypy, gradual typing e verificação estática em Python.",
+                "fonte": "Real Python",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+            {
+                "url": "https://testdriven.io/blog/python-type-checking/",
+                "titulo": "Python Type Checking — TestDriven.io",
+                "resumo": "Guia de implementação de type hints e checagem estática com ferramentas do ecossistema Python.",
+                "fonte": "TestDriven.io",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+        ])
+
+    if any(
+        _contem_termo_exato(texto, termo)
+        for termo in ("api", "apis", "restful", "openapi", "contrato", "contratos", "testes de integracao")
+    ):
+        fontes.extend([
+            {
+                "url": "https://martinfowler.com/articles/microservice-testing/testing-contract-introduction.html",
+                "titulo": "Contract Testing — Martin Fowler",
+                "resumo": "Explica testes de contrato de integração entre consumidores e provedores de APIs e serviços.",
+                "fonte": "Martin Fowler",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+            {
+                "url": "https://www.infoq.com/articles/contract-driven-development/",
+                "titulo": "Microservices Integration Done Right Using Contract-Driven Development — InfoQ",
+                "resumo": "Analisa contratos de API como especificações executáveis e práticas de contract-driven development.",
+                "fonte": "InfoQ",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+            {
+                "url": "https://betterstack.com/community/guides/testing/pytest-guide/",
+                "titulo": "A Beginner's Guide to Unit Testing with Pytest — Better Stack",
+                "resumo": "Guia técnico de testes automatizados com pytest, fixtures e validação de comportamento.",
+                "fonte": "Better Stack",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+        ])
+
     return fontes
 
 
@@ -1824,6 +1924,28 @@ def _descobrir_e_extrair_fontes(
             consultas_google.insert(0, consulta_oauth_secundaria)
         if consulta_oauth_primaria not in consultas_google:
             consultas_google.append(consulta_oauth_primaria)
+
+    if any(
+        _contem_termo_exato(texto_tema_normalizado, termo)
+        for termo in ("python", "tipagem estatica", "type hints", "mypy", "pyright")
+    ):
+        consulta_tipagem = (
+            '("Python" OR "type hints" OR mypy OR Pyright) '
+            '(site:realpython.com OR site:testdriven.io)'
+        )
+        if consulta_tipagem not in consultas_google:
+            consultas_google.insert(0, consulta_tipagem)
+
+    if any(
+        _contem_termo_exato(texto_tema_normalizado, termo)
+        for termo in ("api", "apis", "restful", "openapi", "contrato", "contratos", "testes de integracao")
+    ):
+        consulta_contratos_api = (
+            '("API testing" OR "contract testing" OR OpenAPI OR REST) '
+            '(site:martinfowler.com OR site:infoq.com OR site:betterstack.com)'
+        )
+        if consulta_contratos_api not in consultas_google:
+            consultas_google.append(consulta_contratos_api)
 
     if "ransomware" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado
