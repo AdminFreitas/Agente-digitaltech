@@ -30,12 +30,15 @@ import random
 import sys
 from datetime import datetime
 
+from sqlalchemy import text
+
 from config.database import SessionLocal
 from agents import pesquisador
 from repositories.artigo_repository import ArtigoRepository
 from pipeline.gerar_artigos import gerar_e_processar_artigo
 from pipeline.gerar_noticias import SemNoticiaNova, gerar_e_processar_noticia
 from editorial.discovery import carregar_topicos_last30days, selecionar_topicos_artigo
+from services.daily_publication_limits import LimiteDiarioAtingido, data_local_referencia
 
 
 PUBLICAR_IMEDIATAMENTE = True
@@ -90,6 +93,28 @@ def _buscar_temas_recentes(limite: int = 30) -> list[str]:
         db.close()
 
 
+
+def _artigo_ja_publicado_hoje() -> bool:
+    """Confirma se a cota diária de artigos já foi consumida por publicação confirmada."""
+    db = SessionLocal()
+    try:
+        return bool(db.execute(
+            text("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.daily_publication_reservations
+                    WHERE channel = 'site'
+                      AND category = 'artigo'
+                      AND local_date = :dia
+                      AND status = 'published'
+                )
+            """),
+            {"dia": data_local_referencia()},
+        ).scalar_one())
+    finally:
+        db.close()
+
+
 def rodar_artigo(publicar: bool | None = None) -> bool:
     """
     Gera um artigo evergreen. Retorna True em sucesso, False em falha
@@ -129,8 +154,31 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
             publicar_imediatamente=publicar_imediatamente,
         )
         _log(f"Artigo OK: {resultado}")
-
+        if publicar_imediatamente and resultado.get("status") != "publicado":
+            _log(
+                "FALHA: o pipeline terminou sem confirmar status='publicado'; "
+                f"status_recebido={resultado.get('status')!r}"
+            )
+            return False
         return True
+
+    except LimiteDiarioAtingido as e:
+        try:
+            ja_publicado = _artigo_ja_publicado_hoje()
+        except Exception as consulta_erro:
+            _log(f"FALHA ao confirmar a cota diária do artigo: {consulta_erro}")
+            return False
+        if ja_publicado:
+            _log(
+                "Cota diária já consumida por artigo publicado; "
+                "tentativa de recuperação encerrada sem duplicar conteúdo."
+            )
+            return True
+        _log(
+            "FALHA: cota diária reservada ou indeterminada sem publicação "
+            f"confirmada; requer recuperação: {e}"
+        )
+        return False
 
     except Exception as e:
         _log(f"FALHA ao gerar artigo: {e}")

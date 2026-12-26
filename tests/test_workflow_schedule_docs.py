@@ -14,13 +14,15 @@ class WorkflowScheduleDocumentationTests(unittest.TestCase):
         self.assertIn("10:27 UTC (07:27 em Brasília)", documentacao)
         self.assertIn("uma execução agendada por dia", documentacao)
 
-    def test_documentacao_corresponde_ao_agendamento_de_artigos(self):
+    def test_documentacao_corresponde_ao_agendamento_diario_de_artigos_com_retentativa(self):
         workflow = (ROOT / ".github/workflows/gerar-artigos.yml").read_text(encoding="utf-8")
         documentacao = (ROOT / "docs/automacao-producao.md").read_text(encoding="utf-8")
 
         self.assertIn('cron: "41 12 * * *"', workflow)
+        self.assertIn('cron: "41 15 * * *"', workflow)
         self.assertIn("12:41 UTC (09:41 em Brasília)", documentacao)
-        self.assertIn("uma execução agendada por dia", documentacao)
+        self.assertIn("15:41 UTC (12:41 em Brasília)", documentacao)
+        self.assertIn("segunda tentativa de recuperação no mesmo dia", documentacao)
 
     def test_documentacao_nao_anuncia_janelas_antigas(self):
         documentacao = (ROOT / "docs/automacao-producao.md").read_text(encoding="utf-8")

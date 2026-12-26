@@ -8,6 +8,9 @@ on:
       - "agents/revisor.py"
       - "agents/seo.py"
       - "pipeline/gerar_artigos.py"
+      - "rodar_agente.py"
+      - "services/daily_publication_limits.py"
+      - ".github/workflows/gerar-artigos.yml"
       - "services/source_extractor.py"
       - "services/source_reliability.py"
       - "services/capa_original_service.py"
@@ -67,4 +70,6 @@ jobs:
             tests/test_source_extractor_fallback.py \
             tests/test_revisor_evidence.py \
             tests/test_capa_original_service.py \
-            tests/test_editorial_quality_gate.py
+            tests/test_editorial_quality_gate.py \
+            tests/test_daily_article_publication.py \
+            tests/test_workflow_schedule_docs.py
