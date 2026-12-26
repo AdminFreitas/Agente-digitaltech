@@ -587,8 +587,11 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
                     "imagem_validacao_status": "aprovada",
                     "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
                 }
-                if validador is None or validador(candidato):
+                if validador is None:
                     return candidato
+                if validador(candidato):
+                    return candidato
+                sem_url_valida += 1
         print(
             f"[Radar Images] Pexels sem candidato aprovado | consulta={termo[:100]} | "
             f"resultados={len(fotos)} | sem_relevancia={sem_relevancia} | sem_url_ou_integridade={sem_url_valida}",
