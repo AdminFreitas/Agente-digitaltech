@@ -35,6 +35,7 @@ import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from typing import Any
 
 import requests
@@ -699,10 +700,24 @@ _SINONIMOS_RELEVANCIA = {
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
+    "mercado": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
     "mercados": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
     "credential": ("credential", "credentials", "credential stuffing", "credential reuse"),
     "stuffing": ("stuffing", "credential stuffing", "password stuffing"),
     "ransomware": ("ransomware", "ransomware attack", "ransom payment"),
+    "credenciais": ("credenciais", "credential", "credentials", "stolen credentials", "leaked credentials", "compromised accounts"),
+    "roubados": ("roubados", "roubadas", "stolen", "compromised", "exfiltrated", "leaked"),
+    "roubadas": ("roubadas", "roubados", "stolen", "compromised", "exfiltrated", "leaked"),
+    "vazados": ("vazados", "vazadas", "leaked", "breached", "exposed"),
+    "vazadas": ("vazadas", "vazados", "leaked", "breached", "exposed"),
+    "clandestinos": ("clandestino", "clandestinos", "underground", "illicit", "criminal"),
+    "clandestino": ("clandestino", "clandestinos", "underground", "illicit", "criminal"),
+    "forum": ("forum", "forums", "fórum", "fóruns", "underground forum", "cybercrime forum", "breach forum"),
+    "foruns": ("forum", "forums", "underground forum", "cybercrime forum", "breach forum"),
+    "dark": ("dark web", "darknet", "dark market", "dark web marketplace"),
+    "infostealer": ("infostealer", "information stealer", "stealer logs", "malware logs"),
+    "stealer": ("stealer", "infostealer", "stealer logs"),
+    "marketplace": ("marketplace", "marketplaces", "darknet market", "dark web marketplace", "illegal marketplace"),
     "cryptocurrency": ("cryptocurrency", "cryptocurrencies", "crypto", "bitcoin", "blockchain"),
     "pagamentos": ("pagamento", "pagamentos", "payment", "payments", "ransom payment"),
     "opentelemetry": ("opentelemetry", "open telemetry", "observability", "distributed tracing"),
@@ -897,20 +912,77 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         )
         return tem_phishing and tem_ancora
 
-    if any(
-        termo in texto_tema
-        for termo in ("mercados ilegais", "mercado ilegal", "mercados de dados",
-                      "mercado de dados", "deep web", "dark web", "darknet")
-    ):
-        return any(
-            termo in texto_fonte
-            for termo in (
-                "darknet market", "dark web market", "deep web market",
-                "illegal marketplace", "market takedown",
-            )
+    if _tema_eh_darkweb(tema):
+        ancoras_darkweb = (
+            "darknet market", "darknet marketplace", "darknet forum",
+            "dark web market", "dark web marketplace", "deep web market",
+            "illegal marketplace", "illicit marketplace", "stolen data market",
+            "stolen credential marketplace", "market for stolen credentials",
+            "underground marketplace", "stolen credentials", "leaked credentials",
+            "stolen data", "data leak marketplace", "breach forum",
+            "underground forum", "cybercrime forum", "stealer logs",
+            "infostealer", "credential dump", "market takedown",
+            "marketplace seizure", "marketplace seized", "law enforcement operation",
+            "operation dismantled", "forum takedown", "forum seized",
+            "apreensao de mercado", "mercado clandestino", "credenciais roubadas",
+            "dados roubados", "forum clandestino", "operacao de desmantelamento",
         )
+        return any(_contem_termo_exato(texto_fonte, termo) for termo in ancoras_darkweb)
 
     return True
+
+
+def _deduplicar_evidencias_republicadas(evidencias: list[dict]) -> list[dict]:
+    """Remove cópias e republicações quase idênticas antes da análise de independência."""
+    prioridade = {"alta": 0, "media": 1, "nao_verificada": 2, "baixa": 3}
+    ordenadas = sorted(
+        evidencias,
+        key=lambda item: (
+            prioridade.get(
+                classificar_confiabilidade(
+                    str(item.get("url_canonica_fonte") or item.get("url") or "")
+                ).get("nivel", "nao_verificada"),
+                4,
+            ),
+            -len(str(item.get("conteudo_fonte") or "")),
+        ),
+    )
+    unicas: list[dict] = []
+    for item in ordenadas:
+        titulo = _normalizar_texto_relevancia(
+            str(item.get("titulo_fonte") or item.get("titulo") or "")
+        )
+        corpo = _normalizar_texto_relevancia(
+            str(item.get("conteudo_fonte") or "")[:4000]
+        )
+        duplicada = False
+        for existente in unicas:
+            titulo_existente = _normalizar_texto_relevancia(
+                str(existente.get("titulo_fonte") or existente.get("titulo") or "")
+            )
+            corpo_existente = _normalizar_texto_relevancia(
+                str(existente.get("conteudo_fonte") or "")[:4000]
+            )
+            titulo_similaridade = (
+                SequenceMatcher(None, titulo[:2000], titulo_existente[:2000]).ratio()
+                if len(titulo) >= 30 and len(titulo_existente) >= 30
+                else 0.0
+            )
+            corpo_similaridade = (
+                SequenceMatcher(None, corpo[:2000], corpo_existente[:2000]).ratio()
+                if len(corpo) >= 500 and len(corpo_existente) >= 500
+                else 0.0
+            )
+            if (
+                (titulo and titulo == titulo_existente and corpo_similaridade >= 0.70)
+                or corpo_similaridade >= 0.94
+                or (titulo_similaridade >= 0.94 and corpo_similaridade >= 0.84)
+            ):
+                duplicada = True
+                break
+        if not duplicada:
+            unicas.append(item)
+    return unicas
 
 
 def _filtrar_evidencias_relevantes(
@@ -1215,6 +1287,15 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
     """Escolhe veículos secundários compatíveis com o domínio técnico da pauta."""
     texto = _normalizar_texto_relevancia(tema)
 
+    if _tema_eh_darkweb(tema):
+        return (
+            "bleepingcomputer.com", "therecord.media", "krebsonsecurity.com",
+            "darkreading.com", "securityweek.com", "404media.co",
+            "cyberscoop.com", "bellingcat.com", "osintcurio.us",
+            "infosecurity-magazine.com", "scmagazine.com", "helpnetsecurity.com",
+            "wired.com", "arstechnica.com", "occrp.org",
+        )
+
     if any(termo in texto for termo in (
         "criptomoeda", "criptomoedas", "cryptocurrency", "crypto",
         "bitcoin", "blockchain", "transacoes ilicitas", "transacoes",
@@ -1289,7 +1370,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
     "ambientes", "ambiente", "nuvem", "pública", "publica", "usando",
     "segurança", "seguranca", "dados", "data", "baixo", "custo", "abertos", "aberto", "rede",
     "apenas", "ferramentas", "ferramenta", "de", "da", "do", "em", "no",
-    "na", "nos", "nas", "e", "ou", "a", "o", "os", "as",
+    "na", "nos", "nas", "e", "ou", "a", "o", "os", "as", "web",
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
@@ -1320,8 +1401,13 @@ _SINONIMOS_BUSCA_TEMA = {
     "proxy": "proxy server", "proxies": "proxy servers",
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
-    "mercados": "markets", "mercado": "marketplace", "escuros": "dark web", "escuro": "dark web",
-    "remoção": "takedown", "remocao": "takedown", "apreensão": "seizure", "apreensao": "seizure",
+    "mercados": "darknet markets", "mercado": "darknet marketplace", "escuros": "dark web", "escuro": "dark web",
+    "credenciais": "stolen credentials", "roubados": "stolen data", "roubadas": "stolen credentials",
+    "clandestinos": "underground forums", "clandestino": "underground forum",
+    "fóruns": "underground forums", "foruns": "underground forums", "fórum": "underground forum", "forum": "underground forum",
+    "vazados": "leaked data", "vazadas": "leaked credentials",
+    "infostealer": "infostealer logs", "stealer": "stealer logs", "marketplace": "dark web marketplace",
+    "remoção": "market takedown", "remocao": "market takedown", "apreensão": "marketplace seizure", "apreensao": "marketplace seizure",
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
     "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
     "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
@@ -1334,7 +1420,7 @@ _SINONIMOS_BUSCA_TEMA = {
 
 
 _TERMOS_PRIORITARIOS_BUSCA = frozenset({
-    "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "dns", "cabeçalhos", "cabecalhos", "http",
+    "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "credenciais", "roubados", "roubadas", "clandestinos", "clandestino", "infostealer", "stealer", "forum", "foruns", "vazados", "vazadas", "dns", "cabeçalhos", "cabecalhos", "http",
     "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
     "osint", "sql", "iam", "s3", "aws", "ec2", "rds", "eks", "gke", "aks",
     "proxy", "proxies", "anonimato", "anônimo",
@@ -1371,35 +1457,79 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
     return prioritarios, secundarios
 
 
-def _consulta_oficial_darknet(tema: str) -> str:
-    """Busca fontes oficiais também quando a pauta descreve mercados de dados ilegais."""
+def _tema_eh_darkweb(tema: str) -> bool:
+    """Reconhece pautas sobre mercados clandestinos, dados roubados e operações."""
     texto = _normalizar_texto_relevancia(tema)
-    termos_darknet = (
-        "mercado escuro", "mercados escuros", "darknet", "dark web",
-        "dark market", "darknet market", "marketplace", "mercado negro",
-        "deep web", "mercado ilegal", "mercados ilegais", "illegal marketplace",
+    marcadores = (
+        "dark web", "darknet", "deep web", "dark market",
+        "mercado clandestino", "mercados clandestinos",
+        "mercado negro", "mercados negros",
+        "mercado ilegal", "mercados ilegais",
+        "mercado de dados", "mercados de dados",
+        "mercado de credenciais", "mercados de credenciais",
+        "dados roubados", "credenciais roubadas",
+        "forum clandestino", "foruns clandestinos",
+        "forum underground", "underground forum",
+        "stolen credentials", "stolen data marketplace",
+        "illegal data marketplace", "data leak marketplace",
+        "breach forum", "stealer logs", "infostealer",
+        "cybercrime forum", "dark web marketplace",
+        "market takedown", "marketplace seizure",
     )
-    termos_dados_ilegais = (
-        "mercado de dados", "mercados de dados", "mercado de credenciais",
-        "mercados de credenciais", "dados roubados", "credenciais roubadas",
-        "illegal data market", "stolen data marketplace",
-        "mercado ilegal", "mercados ilegais", "illegal marketplace", "deep web",
+    return any(_contem_termo_exato(texto, termo) for termo in marcadores)
+
+
+def _consultas_especializadas_darkweb(tema: str) -> dict[str, str]:
+    """Consultas PT/EN separadas para imprensa especializada e órgãos oficiais."""
+    if not _tema_eh_darkweb(tema):
+        return {}
+
+    dominios_imprensa = (
+        "site:bleepingcomputer.com OR site:therecord.media "
+        "OR site:krebsonsecurity.com OR site:darkreading.com "
+        "OR site:securityweek.com OR site:404media.co "
+        "OR site:cyberscoop.com OR site:bellingcat.com "
+        "OR site:infosecurity-magazine.com OR site:scmagazine.com"
     )
-    if any(termo in texto for termo in termos_dados_ilegais):
-        return (
-            '("illegal marketplace" OR "illegal data marketplace" OR "stolen data marketplace" '
-            'OR "data leak marketplace" OR "stolen credentials market" '
-            'OR "darknet market" OR "dark web marketplace" OR "deep web marketplace") '
-            '(site:europol.europa.eu OR site:justice.gov OR site:fbi.gov '
-            'OR site:interpol.int)'
-        )
-    if not any(termo in texto for termo in termos_darknet):
-        return ""
-    return (
-        '("darknet market" OR "dark web marketplace" OR "dark market" '
-        'OR "market takedown" OR "darknet seizure") '
-        '(site:europol.europa.eu OR site:justice.gov OR site:interpol.int)'
+    dominios_oficiais = (
+        "site:europol.europa.eu OR site:fbi.gov "
+        "OR site:justice.gov OR site:interpol.int"
     )
+    return {
+        "secundaria_pt": (
+            '("mercado clandestino" OR "mercado ilegal" OR "dados roubados" '
+            'OR "credenciais roubadas" OR "fórum clandestino" '
+            'OR "fórum de cibercrime" OR "logs de infostealer" '
+            'OR "marketplace da dark web" OR "operação de desmantelamento") '
+            f"({dominios_imprensa})"
+        ),
+        "secundaria_en": (
+            '("darknet market" OR "dark web marketplace" '
+            'OR "underground cybercrime forum" OR "stolen credentials" '
+            'OR "stolen data marketplace" OR "stealer logs" '
+            'OR "infostealer logs" OR "breach forum" '
+            'OR "market takedown" OR "marketplace seizure") '
+            f"({dominios_imprensa})"
+        ),
+        "oficial_pt": (
+            '("mercado clandestino" OR "credenciais roubadas" '
+            'OR "marketplace darknet" OR "operação de desmantelamento" '
+            'OR "apreensão de mercado ilegal") '
+            f"({dominios_oficiais})"
+        ),
+        "oficial_en": (
+            '("darknet market" OR "stolen credentials" '
+            'OR "marketplace seizure" OR "market takedown" '
+            'OR "law enforcement operation") '
+            f"({dominios_oficiais})"
+        ),
+    }
+
+
+def _consulta_oficial_darknet(tema: str) -> str:
+    """Mantém compatibilidade com chamadores antigos e prioriza busca oficial PT."""
+    consultas = _consultas_especializadas_darkweb(tema)
+    return consultas.get("oficial_pt", "")
 
 
 def _normalizar_contexto_pesquisa(contexto: str) -> str:
@@ -1753,9 +1883,29 @@ def _descobrir_e_extrair_fontes(
     if consulta_contextual and consulta_contextual not in consultas_google:
         consultas_google.append(consulta_contextual)
 
+    consultas_especializadas = _consultas_especializadas_darkweb(tema)
+    consultas_ingles = {
+        consultas_especializadas.get("secundaria_en", ""),
+        consultas_especializadas.get("oficial_en", ""),
+    }
+    consultas_prioritarias = [
+        consultas_especializadas.get("secundaria_pt", ""),
+        consultas_especializadas.get("secundaria_en", ""),
+        consultas_especializadas.get("oficial_pt", ""),
+        consultas_especializadas.get("oficial_en", ""),
+    ]
+    consultas_google = [
+        consulta for consulta in consultas_google
+        if consulta not in set(consultas_prioritarias)
+    ]
+    for consulta_prioritaria in reversed(consultas_prioritarias):
+        if consulta_prioritaria:
+            consultas_google.insert(0, consulta_prioritaria)
+
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
+        f"consultas_darkweb={len([q for q in consultas_prioritarias if q])}; "
         f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}; "
         f"consulta_secundaria={consulta_secundaria[:220]!r}; "
@@ -1766,9 +1916,13 @@ def _descobrir_e_extrair_fontes(
     # Consulta precisa e fallback são coletados em conjunto para ampliar a
     # cobertura de domínios sem substituir relevância nem os quality gates.
     for indice_consulta, consulta in enumerate(consultas_google):
+        if consulta in consultas_ingles:
+            parametros_idioma = "&hl=en-US&gl=US&ceid=US:en"
+        else:
+            parametros_idioma = "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
         url_google_news = (
             "https://news.google.com/rss/search?q=" + quote_plus(consulta)
-            + "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+            + parametros_idioma
         )
         try:
             feed = _baixar_e_parsear_feed(url_google_news, feedparser)
@@ -1824,7 +1978,11 @@ def _descobrir_e_extrair_fontes(
 
     # Não encerrar a coleta nos primeiros cinco resultados: Google News pode
     # devolver várias republicações secundárias antes da documentação oficial.
-    limite_candidatos = min(max(max(1, int(max_fontes)) * 5, 20), 24)
+    limite_candidatos = (
+        min(max(max(1, int(max_fontes)) * 6, 24), 36)
+        if _tema_eh_darkweb(tema)
+        else min(max(max(1, int(max_fontes)) * 5, 20), 24)
+    )
     evidencias_brutas = []
     urls_tentadas = set()
     for candidato in candidatos:
@@ -1841,6 +1999,116 @@ def _descobrir_e_extrair_fontes(
             erro = extraido.get("erro_extracao", "desconhecida")
             erros.append(f"falha_extracao_fonte:{erro}")
 
+    total_extraidas_brutas = len(evidencias_brutas)
+    evidencias_brutas = _deduplicar_evidencias_republicadas(evidencias_brutas)
+    evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
+
+    niveis_iniciais = {
+        classificar_confiabilidade(
+            str(item.get("url_canonica_fonte") or item.get("url") or "")
+        ).get("nivel")
+        for item in evidencias_relevantes
+    }
+    dominios_iniciais = {
+        dominio_registravel(str(item.get("url_canonica_fonte") or item.get("url") or ""))
+        for item in evidencias_relevantes
+    }
+    precisa_segunda_tentativa = (
+        len(evidencias_relevantes) < 2
+        or len(dominios_iniciais) < 2
+        or "alta" not in niveis_iniciais
+        or "media" not in niveis_iniciais
+    )
+
+    # Segunda tentativa condicional: amplia termos PT/EN e veículos reconhecidos,
+    # sem relaxar o filtro temático, a classificação ou a corroboração.
+    if _tema_eh_darkweb(tema) and precisa_segunda_tentativa:
+        consultas_recuperacao = [
+            (
+                '("mercado clandestino" OR "credenciais vazadas" '
+                'OR "dados roubados" OR "fórum de vazamentos" '
+                'OR "apreensão darknet" OR "operação dark web") '
+                '(site:bleepingcomputer.com OR site:therecord.media '
+                'OR site:404media.co OR site:cyberscoop.com '
+                'OR site:bellingcat.com OR site:occrp.org '
+                'OR site:europol.europa.eu OR site:fbi.gov)',
+                "&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+            ),
+            (
+                '("cybercrime marketplace" OR "darknet forum" '
+                'OR "credential leak forum" OR "stolen database marketplace" '
+                'OR "infostealer logs" OR "dark web takedown" '
+                'OR "marketplace seizure") '
+                '(site:bleepingcomputer.com OR site:therecord.media '
+                'OR site:404media.co OR site:cyberscoop.com '
+                'OR site:krebsonsecurity.com OR site:bellingcat.com '
+                'OR site:occrp.org OR site:europol.europa.eu '
+                'OR site:fbi.gov OR site:justice.gov OR site:interpol.int)',
+                "&hl=en-US&gl=US&ceid=US:en",
+            ),
+        ]
+        recuperadas = 0
+        print(
+            "[Investigação] Corroboração insuficiente; iniciando segunda pesquisa "
+            "PT/EN com termos e fontes especializadas.",
+            flush=True,
+        )
+        for consulta_recuperacao, parametros_idioma in consultas_recuperacao:
+            try:
+                url_recuperacao = (
+                    "https://news.google.com/rss/search?q="
+                    + quote_plus(consulta_recuperacao)
+                    + parametros_idioma
+                )
+                feed_recuperacao = _baixar_e_parsear_feed(url_recuperacao, feedparser)
+            except Exception:
+                erros.append("falha_na_segunda_tentativa_de_pesquisa")
+                continue
+
+            adicionadas_consulta = 0
+            for entrada in getattr(feed_recuperacao, "entries", [])[:20]:
+                if adicionadas_consulta >= 8:
+                    break
+                url = str(getattr(entrada, "link", "") or "").strip()
+                if not url.startswith(("http://", "https://")) or url in urls_tentadas:
+                    continue
+                urls_tentadas.add(url)
+                titulo = str(getattr(entrada, "title", "") or "").strip()
+                resumo = str(getattr(entrada, "summary", "") or "").strip()
+                fonte = str(getattr(getattr(entrada, "source", {}), "title", "") or "").strip()
+                extraido = extrair_conteudo_fonte(url)
+                if extraido.get("fonte_extraida") and extraido.get("conteudo_fonte"):
+                    evidencias_brutas.append({
+                        "url": url,
+                        "titulo": titulo,
+                        "resumo": resumo,
+                        "fonte": fonte or "Google News RSS — segunda pesquisa",
+                        "source_type": "rss_recovery",
+                        "source_role": _papel_fonte_por_url(url),
+                        **extraido,
+                    })
+                    recuperadas += 1
+                    adicionadas_consulta += 1
+                else:
+                    erro = extraido.get("erro_extracao", "desconhecida")
+                    erros.append(f"falha_extracao_fonte_recuperacao:{erro}")
+
+        evidencias_brutas = _deduplicar_evidencias_republicadas(evidencias_brutas)
+        evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
+        print(
+            "[Investigação] "
+            f"segunda_tentativa_extraidas={recuperadas}; "
+            f"relevantes_após_recuperação={len(evidencias_relevantes)}",
+            flush=True,
+        )
+
+    print(
+        "[Investigação] "
+        f"deduplicação de republicações: {total_extraidas_brutas} → {len(evidencias_brutas)} "
+        "evidências independentes candidatas.",
+        flush=True,
+    )
+
     fontes_extraidas = []
     for item in evidencias_brutas:
         url_extraida = str(item.get("url_canonica_fonte") or item.get("url") or "")
@@ -1851,7 +2119,6 @@ def _descobrir_e_extrair_fontes(
         })
     print("[Investigação] fontes_extraidas=" + json.dumps(fontes_extraidas, ensure_ascii=False))
 
-    evidencias_relevantes = _filtrar_evidencias_relevantes(tema, evidencias_brutas)
     print(
         "[Investigação] "
         f"relevantes={len(evidencias_relevantes)}/{len(evidencias_brutas)} "
