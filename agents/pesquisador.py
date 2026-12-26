@@ -700,6 +700,30 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
 
+    if any(
+        termo in texto_tema
+        for termo in ("criptomoeda", "criptomoedas", "cryptocurrency", "crypto", "bitcoin", "blockchain")
+    ):
+        return any(
+            termo in texto_fonte
+            for termo in ("cryptocurrency", "crypto", "bitcoin", "blockchain")
+        ) and any(
+            termo in texto_fonte
+            for termo in ("transaction", "transactions", "illicit", "trace",
+                          "tracing", "money laundering", "blockchain analytics")
+        )
+
+    if "pact" in texto_tema and any(
+        termo in texto_tema for termo in ("go", "golang", "api", "rest")
+    ):
+        return "pact" in texto_fonte and any(
+            termo in texto_fonte
+            for termo in (
+                "contract testing", "consumer-driven", "provider verification",
+                "golang", "go language", "pact provider",
+            )
+        )
+
     if "commonjs" in texto_tema and any(
         termo in texto_tema for termo in ("es modules", "esm", "node.js", "nodejs")
     ):
@@ -1003,6 +1027,71 @@ def _montar_consulta_secundaria(grupos: list[tuple[str, ...]], dominios: tuple[s
     return f"({consulta_termos}) ({consulta_sites})"
 
 
+def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
+    """Escolhe veículos secundários compatíveis com o domínio técnico da pauta."""
+    texto = _normalizar_texto_relevancia(tema)
+
+    if any(termo in texto for termo in (
+        "criptomoeda", "criptomoedas", "cryptocurrency", "crypto",
+        "bitcoin", "blockchain", "transacoes ilicitas", "transacoes",
+    )):
+        return (
+            "coindesk.com", "theblock.co", "decrypt.co", "reuters.com",
+            "therecord.media", "bleepingcomputer.com", "securityweek.com",
+            "arstechnica.com", "wired.com",
+        )
+
+    if any(termo in texto for termo in (
+        "phishing", "ransomware", "malware", "credential", "osint",
+        "cybersecurity", "ciberseguranca", "darknet", "dark web",
+        "vulnerabilidade", "vulnerability", "ameaca", "threat",
+    )):
+        return (
+            "bleepingcomputer.com", "therecord.media", "securityweek.com",
+            "darkreading.com", "thehackernews.com", "krebsonsecurity.com",
+            "helpnetsecurity.com", "infosecurity-magazine.com",
+            "scmagazine.com", "csoonline.com", "arstechnica.com",
+            "wired.com", "bellingcat.com", "osintcurio.us",
+        )
+
+    if any(termo in texto for termo in (
+        "opentelemetry", "grafana", "tempo", "loki", "kubernetes",
+        "docker", "terraform", "devops", "observability", "cloud",
+    )):
+        return (
+            "thenewstack.io", "infoq.com", "betterstack.com", "last9.io",
+            "grafana.com", "devops.com", "logrocket.com", "snyk.io",
+            "theregister.com", "arstechnica.com",
+        )
+
+    if any(termo in texto for termo in (
+        "pact", "golang", "commonjs", "node.js", "nodejs", "programacao",
+        "programming", "api", "restful", "python", "javascript", "typescript",
+        "software", "codigo", "code", "framework",
+    )):
+        return (
+            "infoq.com", "thenewstack.io", "martinfowler.com",
+            "betterstack.com", "logrocket.com", "snyk.io",
+            "stackoverflow.blog", "dev.to", "freecodecamp.org",
+            "sitepoint.com", "github.blog",
+        )
+
+    if any(termo in texto for termo in (
+        "inteligencia artificial", "artificial intelligence", "machine learning",
+        "llm", "generative ai", "agente", "agent",
+    )):
+        return (
+            "techcrunch.com", "theverge.com", "arstechnica.com", "wired.com",
+            "venturebeat.com", "thenewstack.io", "infoq.com",
+            "the-decoder.com", "technologyreview.com",
+        )
+
+    return (
+        "arstechnica.com", "wired.com", "techcrunch.com", "thenewstack.io",
+        "infoq.com", "theverge.com", "theregister.com", "csoonline.com",
+    )
+
+
 _STOPWORDS_BUSCA_TEMA = frozenset({
     "como", "um", "uma", "para", "sobre", "qual", "quem", "com", "das", "dos",
     "que", "por", "entre", "usar", "usando", "fazer", "guia", "pratico",
@@ -1169,6 +1258,46 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if any(
+        termo in texto_tema_normalizado
+        for termo in ("criptomoeda", "criptomoedas", "cryptocurrency", "crypto", "bitcoin", "blockchain")
+    ):
+        consulta_crypto_secundaria = (
+            '("cryptocurrency tracing" OR "crypto transactions" '
+            'OR "illicit crypto transactions" OR "blockchain analytics") '
+            '(site:coindesk.com OR site:theblock.co OR site:decrypt.co '
+            'OR site:reuters.com OR site:therecord.media '
+            'OR site:bleepingcomputer.com OR site:securityweek.com)'
+        )
+        consulta_crypto_primaria = (
+            '("cryptocurrency tracing" OR "illicit crypto transactions" '
+            'OR "blockchain analytics" OR "crypto crime investigation") '
+            '(site:chainalysis.com OR site:elliptic.co OR site:trmlabs.com '
+            'OR site:justice.gov OR site:fbi.gov OR site:europol.europa.eu)'
+        )
+        if consulta_crypto_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_crypto_secundaria)
+        if consulta_crypto_primaria not in consultas_google:
+            consultas_google.append(consulta_crypto_primaria)
+
+    if "pact" in texto_tema_normalizado and any(
+        termo in texto_tema_normalizado for termo in ("go", "golang", "api", "rest")
+    ):
+        consulta_pact_secundaria = (
+            '"Pact" "contract testing" "Go" '
+            '(site:infoq.com OR site:thenewstack.io OR site:martinfowler.com '
+            'OR site:betterstack.com OR site:dev.to OR site:logrocket.com)'
+        )
+        consulta_pact_primaria = (
+            '"Pact" "contract testing" "Go" '
+            '(site:docs.pact.io OR site:github.com/pact-foundation '
+            'OR site:pkg.go.dev OR site:go.dev)'
+        )
+        if consulta_pact_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_pact_secundaria)
+        if consulta_pact_primaria not in consultas_google:
+            consultas_google.append(consulta_pact_primaria)
+
     if "commonjs" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado for termo in ("es modules", "esm", "node.js", "nodejs")
     ):
@@ -1313,14 +1442,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     # do conjunto de resultados genéricos do Google News. A classificação
     # continua determinística e a corroboração permanece obrigatória.
     grupos_consulta_secundaria = (grupos_prioritarios + grupos_secundarios)[:5]
-    dominios_secundarios_alvo = (
-        "bellingcat.com", "osintcurio.us", "inteltechniques.com",
-        "privacyguides.org", "sector035.nl", "bleepingcomputer.com",
-        "securityweek.com", "darkreading.com", "thehackernews.com",
-        "krebsonsecurity.com", "therecord.media", "helpnetsecurity.com",
-        "infosecurity-magazine.com", "scmagazine.com", "csoonline.com",
-        "theregister.com", "arstechnica.com", "techcrunch.com", "wired.com",
-    )
+    dominios_secundarios_alvo = _dominios_secundarios_por_tema(tema)
     consulta_secundaria = _montar_consulta_secundaria(
         grupos_consulta_secundaria,
         dominios_secundarios_alvo,
