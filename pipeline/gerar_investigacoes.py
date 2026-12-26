@@ -71,7 +71,8 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
         nome_fonte = str(item.get("site_fonte") or _dominio(url)).strip()[:160]
         conteudo = str(item.get("conteudo_fonte") or "")
         data_fonte = str(item.get("data_fonte") or "").strip()[:80] or None
-        hash_conteudo = hashlib.sha256(conteudo.encode("utf-8")).hexdigest()
+        conteudo_normalizado = re.sub(r"\\s+", " ", conteudo).strip()
+        hash_conteudo = hashlib.sha256(conteudo_normalizado.encode("utf-8")).hexdigest()
         tipo = (
             "fonte_primaria" if confiabilidade["nivel"] == "alta"
             else "fonte_secundaria" if confiabilidade["nivel"] == "media"
