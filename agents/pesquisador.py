@@ -693,6 +693,10 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
         "ameacas": "threats", "criptografia": "cryptography",
         "ferramentas": "tools", "redes": "networking",
+        "zero-day": "zero day", "zero_day": "zero day",
+        "falha": "vulnerability", "falhas": "vulnerabilities",
+        "celular": "mobile", "celulares": "mobile devices",
+        "smartphone": "mobile", "smartphones": "mobile devices",
     }
     grupos_encontrados = []
     for termo in tokens_tema:
@@ -704,6 +708,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             "localização", "localizacao", "física", "fisica", "antes",
             "bloqueado", "bloqueada", "domínio", "dominio",
             "mercado", "oculto", "oculta", "vale", "milhões", "milhoes",
+            "onde",
         }:
             continue
         variantes = [termo]
