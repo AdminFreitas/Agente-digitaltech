@@ -751,6 +751,11 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         "falha": "vulnerability", "falhas": "vulnerabilities",
         "celular": "mobile", "celulares": "mobile devices",
         "smartphone": "mobile", "smartphones": "mobile devices",
+        "osint": "open source intelligence",
+        "rastrear": "track", "rastreamento": "tracking",
+        "anônimo": "anonymous", "anonimo": "anonymous", "anonimato": "anonymity",
+        "proxy": "proxy server", "proxies": "proxy servers",
+        "identidade": "identity", "privacidade": "privacy",
     }
     grupos_encontrados = []
     for termo in tokens_tema:
