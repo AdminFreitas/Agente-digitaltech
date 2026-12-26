@@ -67,7 +67,7 @@ jobs:
           python -m compileall -q agents/pesquisador.py agents/revisor.py agents/seo.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
           import json
-          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes, _minimo_conceitos_relevancia
+          from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas, _pontuar_relevancia_tematica, _filtrar_evidencias_relevantes, _minimo_conceitos_relevancia, _grupos_busca_por_tema, _fontes_primarias_tematicas
           from agents.revisor import _interpretar_resposta_verificacao, _montar_prompt_retentativa_verificacao, _normalizar_url_evidencia
           from pipeline.gerar_investigacoes import validar_corroboracao
           from services.source_reliability import classificar_confiabilidade
@@ -180,6 +180,25 @@ jobs:
           assert _minimo_conceitos_relevancia("Ransomware") == 1, "Tema com um único conceito específico deve exigir um conceito, não dois"
           fonte_ransomware = {"titulo_fonte": "Ransomware infrastructure overview", "conteudo_fonte": "This report documents ransomware operations and infrastructure."}
           assert len(_filtrar_evidencias_relevantes("Ransomware", [fonte_ransomware])) == 1, "Tema de um único conceito deve continuar pesquisável"
+          tema_fingerprint = "Como um investigador digital pode identificar e perfilar infraestrutura de servidores web em ambientes de nuvem pública usando apenas metadados de DNS e cabeçalhos HTTP sem ferramentas de varredura ativa"
+          grupos_tecnicos, _ = _grupos_busca_por_tema(tema_fingerprint)
+          assert [grupo[0] for grupo in grupos_tecnicos[:4]] == ["metadados", "dns", "cabeçalhos", "http"], "A consulta deve priorizar metadados, DNS, cabeçalhos e HTTP antes de termos genéricos"
+          fontes_primarias_dns_http = {item["url"] for item in _fontes_primarias_tematicas(tema_fingerprint)}
+          assert "https://www.rfc-editor.org/rfc/rfc1035" in fontes_primarias_dns_http, "Pesquisa DNS deve incluir RFC primária"
+          assert "https://developers.cloudflare.com/dns/" in fontes_primarias_dns_http, "Pesquisa DNS deve incluir documentação técnica primária"
+          assert "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers" in fontes_primarias_dns_http, "Pesquisa HTTP deve incluir referência primária de cabeçalhos"
+          fonte_rfc_dns = {"titulo_fonte": "RFC 1035 — Domain Names and DNS Resource Records", "conteudo_fonte": "The Domain Name System (DNS) defines resource records and DNS records."}
+          fonte_mdn_http = {"titulo_fonte": "MDN HTTP Headers Reference", "conteudo_fonte": "HTTP header fields define metadata sent between clients and servers."}
+          assert _pontuar_relevancia_tematica(tema_fingerprint, fonte_rfc_dns)[0] >= 2, "Referência DNS deve corresponder a DNS e metadados de registros"
+          assert _pontuar_relevancia_tematica(tema_fingerprint, fonte_mdn_http)[0] >= 2, "Referência HTTP deve corresponder a HTTP e cabeçalhos"
+          tema_iot = "Como um pesquisador de segurança pode identificar vulnerabilidades em dispositivos IoT de baixo custo usando apenas dados de rede abertos (OSINT)"
+          grupos_iot, _ = _grupos_busca_por_tema(tema_iot)
+          assert [grupo[0] for grupo in grupos_iot[:4]] == ["vulnerabilidades", "dispositivos", "iot", "osint"], "A busca IoT deve priorizar vulnerabilidades, dispositivos, IoT e OSINT"
+          fontes_primarias_iot = {item["url"] for item in _fontes_primarias_tematicas(tema_iot)}
+          assert "https://owasp.org/www-project-internet-of-things/" in fontes_primarias_iot, "Tema IoT deve incluir referência primária OWASP"
+          assert "https://www.nist.gov/programs-projects/nist-cybersecurity-iot-program" in fontes_primarias_iot, "Tema IoT deve incluir referência primária NIST"
+          fonte_iot = {"titulo_fonte": "OWASP Internet of Things vulnerabilities", "conteudo_fonte": "Internet of Things (IoT) devices can contain vulnerabilities that expose device networks."}
+          assert _pontuar_relevancia_tematica(tema_iot, fonte_iot)[0] >= 2, "Evidência IoT deve corresponder a IoT, dispositivos e vulnerabilidades"
           print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 
