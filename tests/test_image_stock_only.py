@@ -1,0 +1,102 @@
+"""Regressões da política de imagens editoriais: somente bancos licenciados."""
+import unittest
+from unittest.mock import MagicMock, patch
+
+from radar import images
+from services import capa_original_service
+from services import image_generation
+
+
+class StockImageOnlyTests(unittest.TestCase):
+    def test_article_cover_fails_closed_when_no_bank_returns_image(self):
+        with (
+            patch.object(capa_original_service, "buscar_imagem_capa", return_value=None),
+            patch.object(capa_original_service, "registrar_evento_imagem"),
+            patch.object(capa_original_service, "_gerar_capa_local") as arte_local,
+            patch.object(image_generation, "gerar_imagem_ia") as geracao_ia,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "geração artificial desabilitada"):
+                capa_original_service.criar_capa_artigo(
+                    slug="artigo-sem-imagem",
+                    titulo="Artigo sem imagem",
+                    tema="Teste de bloqueio",
+                    categoria="Cibersegurança",
+                )
+        arte_local.assert_not_called()
+        geracao_ia.assert_not_called()
+
+    def test_article_cover_fails_closed_when_bank_search_raises(self):
+        with (
+            patch.object(
+                capa_original_service,
+                "buscar_imagem_capa",
+                side_effect=RuntimeError("provedores indisponíveis"),
+            ),
+            patch.object(capa_original_service, "registrar_evento_imagem"),
+            patch.object(capa_original_service, "_gerar_capa_local") as arte_local,
+            patch.object(image_generation, "gerar_imagem_ia") as geracao_ia,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Artigo/notícia bloqueado"):
+                capa_original_service.criar_capa_artigo(
+                    slug="artigo-provedor-offline",
+                    titulo="Artigo com provedor offline",
+                    tema="Teste de falha",
+                    categoria="Cibersegurança",
+                )
+        arte_local.assert_not_called()
+        geracao_ia.assert_not_called()
+
+    def test_resolves_all_twenty_additional_openverse_sources(self):
+        stats = [
+            {
+                "source_name": f"provider_{index}",
+                "source_url": f"https://{domain}/",
+            }
+            for index, (_, domain) in enumerate(images.FONTES_IMAGEM_ADICIONAIS, start=1)
+        ]
+
+        class Response:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return stats
+
+        with (
+            patch.object(images, "_OPENVERSE_SOURCES_CACHE", None),
+            patch.object(images, "_OPENVERSE_SOURCES_EXPIRES_AT", 0.0),
+            patch.object(images, "_openverse_headers", return_value={}),
+        ):
+            resolved = images._fontes_openverse_adicionais(
+                lambda *_args, **_kwargs: Response()
+            )
+
+        providers = resolved.split(",")
+        self.assertEqual(len(images.FONTES_IMAGEM_ADICIONAIS), 20)
+        self.assertEqual(len(providers), 20)
+        self.assertEqual(providers, [f"provider_{i}" for i in range(1, 21)])
+
+    def test_image_search_passes_all_resolved_sources_to_openverse(self):
+        sources = ",".join(f"provider_{i}" for i in range(1, 21))
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value=sources),
+            patch.object(images, "_consultar_openverse", return_value={"results": []}) as consulta,
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            with self.assertRaises(images.RadarImageError):
+                images.buscar_imagem_item(
+                    nome="Prompt injection",
+                    consulta="Prompt injection cybersecurity diagram",
+                    http_get=MagicMock(),
+                    validar_url=False,
+                )
+
+        self.assertGreater(consulta.call_count, 0)
+        self.assertTrue(
+            all(call.kwargs.get("fontes") == sources for call in consulta.call_args_list)
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
