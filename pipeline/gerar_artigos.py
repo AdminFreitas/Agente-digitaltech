@@ -96,10 +96,36 @@ def gerar_e_processar_artigo(
 
     # 1. Pesquisa real e briefing estruturado — sem geração quando faltam fontes.
     briefing = pesquisador.pesquisar_tema(tema, categoria)
-    if briefing.get("estado_pesquisa") != "ok":
+    evidencias_brutas = [
+        item for item in (briefing.get("evidencias") or [])
+        if isinstance(item, dict) and item.get("fonte_extraida") and item.get("conteudo_fonte")
+    ]
+    if not evidencias_brutas:
         raise RuntimeError(
+            "pesquisa_artigo_sem_evidencia_extraida:"
             f"{briefing.get('estado_pesquisa', 'pesquisa_insuficiente')}: "
             f"{'; '.join(briefing.get('problemas', []))}"
+        )
+    if briefing.get("estado_pesquisa") != "ok":
+        # O pesquisador pode falhar ao estruturar o briefing mesmo com fontes
+        # reais disponíveis. O editor consegue redigir a partir dessas fontes.
+        briefing["estado_pesquisa"] = "ok"
+        briefing["pergunta_principal"] = briefing.get("pergunta_principal") or tema.strip()
+        briefing["angulo"] = briefing.get("angulo") or (
+            f"Análise prática de {tema.strip()}, limitada ao conteúdo das fontes consultadas."
+        )
+        pontos = list(briefing.get("pontos_chave") or [])
+        for evidencia in evidencias_brutas:
+            titulo_fonte = str(evidencia.get("titulo_fonte") or evidencia.get("titulo") or "").strip()
+            if titulo_fonte and titulo_fonte not in pontos:
+                pontos.append(titulo_fonte)
+            if len(pontos) >= 3:
+                break
+        briefing["pontos_chave"] = pontos[:3]
+        print(
+            "[Pesquisa] Briefing incompleto recuperado com evidências extraídas; "
+            "seguindo para redação.",
+            flush=True,
         )
     artigo = editor.gerar_artigo_base(tema, categoria, briefing=briefing)
 
