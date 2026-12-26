@@ -45,9 +45,10 @@ def _prompt(titulo: str, contexto: str = "", categoria: str = "") -> str:
 
 
 def _cloudflare(prompt: str) -> tuple[bytes, str] | None:
+    habilitado = os.getenv("CLOUDFLARE_FREE_PLAN_ENABLED", "false").strip().casefold() == "true"
     account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
-    if not account or not token:
+    if not habilitado or not account or not token:
         return None
     url = (
         "https://api.cloudflare.com/client/v4/accounts/"
@@ -151,10 +152,12 @@ def gerar_imagem_por_ia(
     """Tenta duas IAs gratuitas; falha de um provedor não impede tentar o próximo."""
     prompt = _prompt(titulo, contexto, categoria)
     erros = []
-    for nome, gerador in (
-        ("Cloudflare Workers AI", _cloudflare),
-        ("AI Horde", _aihorde),
-    ):
+    provedores = [("AI Horde", _aihorde)]
+    # Cloudflare só é chamado quando o operador confirma explicitamente que
+    # a conta está no plano Free. Assim, o fallback não gera cobrança acidental.
+    if os.getenv("CLOUDFLARE_FREE_PLAN_ENABLED", "false").strip().casefold() == "true":
+        provedores.insert(0, ("Cloudflare Workers AI", _cloudflare))
+    for nome, gerador in provedores:
         try:
             resultado = gerador(prompt)
             if resultado:
