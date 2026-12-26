@@ -700,6 +700,7 @@ _SINONIMOS_RELEVANCIA = {
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
+    "mercado": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
     "mercados": ("mercado", "mercados", "market", "markets", "marketplace", "marketplaces", "darknet market", "dark web marketplace"),
     "credential": ("credential", "credentials", "credential stuffing", "credential reuse"),
     "stuffing": ("stuffing", "credential stuffing", "password stuffing"),
