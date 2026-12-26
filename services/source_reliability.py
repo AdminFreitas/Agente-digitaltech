@@ -33,7 +33,7 @@ DOMINIOS_SECUNDARIOS = {
     "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
     "spamhaus.com", "paloaltonetworks.com", "ren-isac.net",
     "cloudzero.com", "finops.org", "cast.ai", "cloudability.com", "nops.io", "cloudforecast.io",
-    "sonatype.com", "sonarsource.com",
+    "sonatype.com", "sonarsource.com", "curity.io", "fusionauth.io",
     "bellingcat.com", "osintcurio.us", "inteltechniques.com",
     "404media.co", "cyberscoop.com", "occrp.org",
     "privacyguides.org", "sector035.nl",
