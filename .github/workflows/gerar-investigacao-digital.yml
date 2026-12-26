@@ -55,6 +55,9 @@ jobs:
       SOCIAL_KILL_SWITCH: ${{ vars.SOCIAL_KILL_SWITCH || 'false' }}
       GITHUB_OWNER: "AdminFreitas"
       DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+      UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         # Bancos adicionais de imagens (credenciais opcionais; ausência não bloqueia os demais).
         FLICKR_API_KEY: ${{ secrets.FLICKR_API_KEY }}
         SMITHSONIAN_API_KEY: ${{ secrets.SMITHSONIAN_API_KEY }}
