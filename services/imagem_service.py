@@ -1,12 +1,11 @@
 """
 imagem_service.py — Busca de capas editoriais com licença verificável.
 
-Para artigos e notícias, a imagem é opcional. O serviço usa apenas
-correspondências específicas validadas pelo módulo radar.images
-(Openverse/Wikimedia Commons), com licença e atribuição registradas.
-Se não encontrar uma imagem que corresponda ao assunto, retorna None.
-Não reutiliza automaticamente imagens OG de terceiros, não recorre a
-imagens genéricas e não gera fotografias ilustrativas por IA.
+O serviço central consulta Openverse (incluindo 20 acervos/provedores adicionais),
+Wikimedia Commons, Pexels e Pixabay. A seleção exige correspondência temática,
+URL pública acessível, formato raster e licença permitida. A geração por IA
+é orquestrada por services.capa_original_service quando os bancos não encontram
+uma imagem adequada; a imagem manual enviada pelo proprietário é preservada.
 """
 
 import os
@@ -243,6 +242,7 @@ def _buscar_no_pexels(query: str) -> dict | None:
 
 
 def _buscar_no_pixabay(query: str) -> dict | None:
+    """Busca no Pixabay e escolhe o resultado com maior correspondência textual."""
     if not PIXABAY_API_KEY:
         return None
     print(f'[Imagem] Buscando "{query}" no Pixabay')
@@ -255,25 +255,41 @@ def _buscar_no_pixabay(query: str) -> dict | None:
                 "image_type": "photo",
                 "orientation": "horizontal",
                 "safesearch": "true",
-                "per_page": 10,
+                "per_page": 30,
             },
             timeout=TIMEOUT,
         )
         resp.raise_for_status()
         fotos = resp.json().get("hits", [])
-        if not fotos:
+        termos = {
+            token.lower() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", query)
+        }
+        melhor = None
+        melhor_pontuacao = 0
+        for foto in fotos:
+            if not isinstance(foto, dict):
+                continue
+            tags = {
+                token.lower() for token in re.findall(
+                    r"[a-zA-Z0-9À-ÿ]{3,}", str(foto.get("tags") or "")
+                )
+            }
+            pontuacao = len(termos & tags)
+            if pontuacao > melhor_pontuacao and foto.get("largeImageURL"):
+                melhor = foto
+                melhor_pontuacao = pontuacao
+        if not melhor:
             return None
-        foto = random.choice(fotos)
         return {
-            "url": foto["webformatURL"],
-            "autor": foto["user"],
-            "link": foto["pageURL"],
+            "url": melhor["largeImageURL"],
+            "autor": melhor.get("user") or "Pixabay contributor",
+            "link": melhor.get("pageURL") or "https://pixabay.com/",
             "fonte": "Pixabay",
             "query": query,
-            "alt": foto.get("tags") or query,
+            "alt": melhor.get("tags") or query,
         }
     except Exception as e:
-        print(f"[Imagem] Pixabay falhou para '{query}': {e}")
+        print(f"[Imagem] Pixabay falhou para '{query}': {type(e).__name__}")
         return None
 
 
@@ -421,7 +437,22 @@ def buscar_imagem_capa(
             "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
             "imagem_link": credito,
         }
-    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'. Publicação seguirá sem imagem.")
+    # Pixabay é uma fonte adicional já configurada; baixa e armazena a imagem
+    # no repositório porque a URL temporária do provedor não deve ser hotlink permanente.
+    pixabay = _buscar_no_pixabay(nome)
+    if pixabay and pixabay.get("url"):
+        return {
+            "imagem_url": pixabay["url"],
+            "imagem_fonte": "Pixabay — Pixabay Content License",
+            "imagem_query": pixabay.get("query") or nome,
+            "imagem_alt": pixabay.get("alt") or titulo,
+            "imagem_autor": pixabay.get("autor") or "Pixabay contributor",
+            "imagem_link": pixabay.get("link") or "https://pixabay.com/",
+            "imagem_licenca": "Pixabay Content License",
+            "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
+        }
+
+    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'.")
     return None
 
 
