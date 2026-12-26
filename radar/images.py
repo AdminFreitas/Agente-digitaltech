@@ -18,7 +18,7 @@ import requests
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 OPENVERSE_STATS_API = "https://api.openverse.org/v1/images/stats/"
-# Vinte e um acervos/provedores adicionais indexados pelo Openverse.
+# Vinte acervos/provedores adicionais indexados pelo Openverse; Wikimedia já era usado.
 # A API de estatísticas resolve os identificadores reais de cada fonte;
 # não presumimos slugs nem contornamos os metadados de licença.
 FONTES_IMAGEM_ADICIONAIS = (
@@ -39,7 +39,6 @@ FONTES_IMAGEM_ADICIONAIS = (
     ("SVG Silh", "svgsilh.com"),
     ("Thingiverse", "thingiverse.com"),
     ("Wellcome Collection", "wellcomecollection.org"),
-    ("Wikimedia Commons", "commons.wikimedia.org"),
     ("WOCinTech Chat", "wocintechchat.com"),
     ("World Register of Marine Species", "marinespecies.org"),
     ("WP Photo Directory", "wordpress.org"),
@@ -405,14 +404,12 @@ def _fontes_openverse_adicionais(http_get=requests.get) -> str:
                     fontes.append(source_name)
                     break
         fontes = list(dict.fromkeys(fontes))
-        if len(fontes) < 20:
-            raise RuntimeError(
-                f"catalogo_openverse_com_menos_de_20_fontes:{len(fontes)}"
-            )
+        if not fontes:
+            raise RuntimeError("catalogo_openverse_sem_fontes_adicionais")
         _OPENVERSE_SOURCES_CACHE = ",".join(fontes)
         _OPENVERSE_SOURCES_EXPIRES_AT = time.time() + 24 * 60 * 60
         print(
-            f"[Imagem] Catálogo Openverse habilitado: {len(fontes)} fontes adicionais.",
+            f"[Imagem] Catálogo Openverse habilitado: {len(fontes)}/20 fontes adicionais disponíveis.",
             flush=True,
         )
         return _OPENVERSE_SOURCES_CACHE
