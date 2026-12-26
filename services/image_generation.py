@@ -28,7 +28,7 @@ def _baixar_imagem(url: str, *, timeout: int = TIMEOUT) -> bytes:
         return response.content
 
 
-def _gerar_ai_horde(prompt: str, timeout_total: int = 90) -> bytes:
+def _gerar_ai_horde(prompt: str, timeout_total: int = 60) -> bytes:
     """Usa a rede pública de workers voluntários do AI Horde."""
     headers = {
         "apikey": "0000000000",
