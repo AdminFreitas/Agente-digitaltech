@@ -1,6 +1,7 @@
 """Busca e vincula uma capa de banco ao artigo 166 sem gerar/publicar conteúdo."""
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import sys
@@ -40,21 +41,34 @@ def _url_publica_digitaltech(url: str) -> str:
     raise RuntimeError("A imagem não foi hospedada no domínio de produção DigitalTech.")
 
 
-def _validar_imagem_publica(url: str) -> bool:
-    """Exige que a URL final do site entregue uma imagem raster válida."""
+def _baixar_imagem_publica(url: str) -> bytes:
+    """Baixa e valida um arquivo raster servido publicamente."""
+    response = httpx.get(
+        url,
+        timeout=20,
+        follow_redirects=True,
+        headers={"User-Agent": "DigitalTechBot/1.0", "Cache-Control": "no-cache"},
+    )
+    response.raise_for_status()
+    content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+    if not content_type.startswith("image/") or not response.content:
+        raise RuntimeError(f"Resposta não é uma imagem raster: {content_type or 'Content-Type ausente'}.")
+    with Image.open(io.BytesIO(response.content)) as imagem:
+        imagem.verify()
+    return response.content
+
+
+def _hash_imagem_publica(url: str) -> str:
+    return hashlib.sha256(_baixar_imagem_publica(url)).hexdigest()
+
+
+def _validar_imagem_publica(url: str, hash_esperado: str | None = None) -> bool:
+    """Exige imagem raster válida e, quando fornecido, o mesmo conteúdo do GitHub Raw."""
     try:
-        response = httpx.get(
-            url,
-            timeout=20,
-            follow_redirects=True,
-            headers={"User-Agent": "DigitalTechBot/1.0", "Cache-Control": "no-cache"},
-        )
-        response.raise_for_status()
-        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
-        if not content_type.startswith("image/") or not response.content:
+        conteudo = _baixar_imagem_publica(url)
+        if hash_esperado and hashlib.sha256(conteudo).hexdigest() != hash_esperado:
+            print("[Imagem 166] Vercel ainda serve uma versão anterior do asset; aguardando novo deploy.")
             return False
-        with Image.open(io.BytesIO(response.content)) as imagem:
-            imagem.verify()
         return True
     except Exception as erro:
         print(f"[Imagem 166] URL ainda não validada: {type(erro).__name__}: {str(erro)[:180]}")
@@ -120,20 +134,37 @@ def main() -> int:
         if ausentes:
             raise RuntimeError("Metadados obrigatórios da imagem ausentes: " + ", ".join(ausentes))
 
-        # O caminho raw.githubusercontent.com inclui owner/repo/branch/public.
-        # Converte somente o nome do arquivo para o caminho /images/covers do Vercel.
-        url = _url_publica_digitaltech(str(imagem["imagem_url"]).strip())
+        # Converte o caminho retornado pelo serviço e obtém o hash do arquivo
+        # já hospedado no GitHub. O Vercel só é aceito quando serve exatamente
+        # os mesmos bytes, evitando validar um asset antigo em cache.
+        url_original = str(imagem["imagem_url"]).strip()
+        url = _url_publica_digitaltech(url_original)
+        extensao = urlparse(url).path.rsplit(".", 1)[-1].lower()
+        from services.github_service import url_imagem_capa_github
+
+        url_raw = url_imagem_capa_github(ARTICLE_SLUG, extensao)
+        hash_esperado = None
+        for tentativa_raw in range(1, 11):
+            try:
+                hash_esperado = _hash_imagem_publica(url_raw)
+                break
+            except Exception as erro:
+                if tentativa_raw == 10:
+                    raise RuntimeError(
+                        "O asset foi hospedado no GitHub, mas a versão Raw não pôde ser validada."
+                    ) from erro
+                time.sleep(3)
 
         validada = False
         for tentativa in range(1, 37):
-            if _validar_imagem_publica(url):
+            if _validar_imagem_publica(url, hash_esperado=hash_esperado):
                 validada = True
-                print(f"[Imagem 166] URL de produção validada na tentativa {tentativa}: {url}")
+                print(f"[Imagem 166] URL de produção validada com hash correspondente na tentativa {tentativa}: {url}")
                 break
             if tentativa < 36:
                 time.sleep(10)
         if not validada:
-            raise RuntimeError("A URL não ficou acessível no domínio DigitalTech; Neon não foi alterado.")
+            raise RuntimeError("A URL não ficou acessível com o hash esperado no domínio DigitalTech; Neon não foi alterado.")
 
         with engine.begin() as connection:
             resultado = connection.execute(
