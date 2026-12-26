@@ -517,6 +517,7 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         "das", "dos", "que", "por", "entre", "usar", "usando", "fazer",
         "guia", "pratico", "prática", "estrategias", "estratégias",
         "executar", "planejar", "implementar", "entender", "melhor",
+        "mercado", "oculto", "oculta", "vale", "milhões", "milhoes",
     }
     sinonimos = {
         "migração": "migration", "migracao": "migration",
@@ -530,10 +531,22 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         "vulnerabilidades": "vulnerabilities", "ameaças": "threats",
         "ameacas": "threats", "criptografia": "cryptography",
         "ferramentas": "tools", "redes": "networking",
+        "zero-day": "zero day", "zero_day": "zero day",
+        "falha": "vulnerability", "falhas": "vulnerabilities",
+        "celular": "mobile", "celulares": "mobile devices",
+        "smartphone": "mobile", "smartphones": "mobile devices",
         "osint": "open source intelligence",
         "phishing": "phishing infrastructure",
         "infraestrutura": "infrastructure",
         "servidores": "servers",
+        "zero-day": "zero day",
+        "zero_day": "zero day",
+        "falha": "vulnerability",
+        "falhas": "vulnerabilities",
+        "celular": "mobile",
+        "celulares": "mobile devices",
+        "smartphone": "mobile",
+        "smartphones": "mobile devices",
     }
     termos = []
     for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower()):
@@ -690,6 +703,7 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
             "implementar", "entender", "melhor", "descobrir",
             "localização", "localizacao", "física", "fisica", "antes",
             "bloqueado", "bloqueada", "domínio", "dominio",
+            "mercado", "oculto", "oculta", "vale", "milhões", "milhoes",
         }:
             continue
         variantes = [termo]
