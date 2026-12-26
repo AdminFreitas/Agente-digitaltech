@@ -84,6 +84,14 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável que contextualiza a alteração técnica observada.",
             },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "titulo": "Segunda fonte técnica independente",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda evidência independente com análise própria e contexto técnico verificável.",
+            },
         ]
         generated = {
             "titulo": "Atualização do Radar",
@@ -155,6 +163,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Confirmação editorial independente extraída e verificada com contexto suficiente.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda confirmação editorial independente com contexto técnico próprio.",
             },
         ]
         generated = {
@@ -272,6 +287,13 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_role": "independent",
                 "fonte_extraida": True,
                 "conteudo_fonte": "Evidência independente verificável sobre a alteração técnica observada no projeto.",
+            },
+            {
+                "url": "https://security-review.example.net/fonte",
+                "source_type": "rss",
+                "source_role": "independent",
+                "fonte_extraida": True,
+                "conteudo_fonte": "Segunda análise técnica independente com contexto próprio sobre o projeto.",
             },
         ]
         pauta_inconsistente = {
