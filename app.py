@@ -822,6 +822,8 @@ class PainelConteudoCreate(BaseModel):
     tags: list[str] = Field(default_factory=list)
     status: str = "rascunho"
     imagem_url: str | None = None
+    substituir_conteudo: bool = False
+    substituir_imagem: bool = False
     meta_title: str | None = None
     meta_description: str | None = None
 
