@@ -9,6 +9,7 @@ from repositories.social_publication_repository import SocialPublicationReposito
 from social.linkedin.config import LINKEDIN_PERSON_URN
 from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
 from agents.idioma import validar_texto_pt_br
+from services.github_service import artigo_existe
 
 
 def _titulo_publicacao(artigo: dict) -> str:
@@ -49,6 +50,11 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             )
         if not artigo["slug"]:
             raise ValueError("O artigo precisa ter slug para publicação no LinkedIn.")
+        if not artigo_existe(artigo["slug"]):
+            raise RuntimeError(
+                "Artigo ainda não está publicado em content/artigos no repositório DigitalTech; "
+                "distribuição no LinkedIn bloqueada para evitar link quebrado."
+            )
         url_base = f"https://digitaltech.digital/artigos/{artigo['slug']}"
         parametros = urlencode({
             "utm_source": "linkedin",
