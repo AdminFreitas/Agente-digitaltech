@@ -484,6 +484,8 @@ def criar_capa_artigo(
                     original, titulo=titulo, tema=tema, categoria=categoria
                 )
                 imagem["imagem_validacao_visual"] = visual
+                imagem["imagem_validacao_status"] = visual.get("status")
+                imagem["imagem_validacao_motivo"] = visual.get("motivo")
                 if visual.get("status") != "aprovada":
                     auditoria_candidatos.append({
                         "status": visual.get("status", "inconclusiva"),
