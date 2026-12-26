@@ -1,7 +1,10 @@
 """Regressões da política de imagens editoriais: somente bancos licenciados."""
 import hashlib
+import io
 import unittest
 from unittest.mock import MagicMock, patch
+
+from PIL import Image
 
 from radar import images
 from services import capa_original_service
@@ -423,6 +426,88 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertTrue(
             all(call.kwargs.get("fontes") == sources for call in consulta.call_args_list)
         )
+
+
+    def test_semantic_relevance_accepts_pt_en_synonyms_and_omitted_version(self):
+        ok, score = images._corresponde_ao_item(
+            images._tokens("PostgreSQL 17 segurança de banco de dados"),
+            images._tokens("Database server cybersecurity protection"),
+            "PostgreSQL database security server",
+        )
+        self.assertTrue(ok)
+        self.assertGreaterEqual(score, 1)
+
+    def test_semantic_relevance_rejects_conflicting_explicit_versions(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("GPT 5 modelo de linguagem"),
+            images._tokens("GPT 4 language model chatbot"),
+            "GPT 5 capabilities",
+        )
+        self.assertFalse(ok)
+
+    def test_openverse_thumbnail_is_tried_when_original_url_is_blocked(self):
+        payload = {
+            "results": [{
+                "url": "https://origin.example/blocked.jpg",
+                "thumbnail": "https://cdn.example/thumbnail.jpg",
+                "title": "Cybersecurity agent protection",
+                "alt": "Cybersecurity agent protection",
+                "description": "Cybersecurity agent protection",
+                "creator": "Photo Author",
+                "license": "cc0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "foreign_landing_url": "https://commons.wikimedia.org/wiki/File:example.jpg",
+                "width": 1200,
+                "height": 800,
+                "source": "commons",
+                "provider": "wikimedia",
+            }]
+        }
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value=""),
+            patch.object(images, "_consultar_openverse", return_value=payload),
+            patch.object(
+                images, "_validar_url_imagem",
+                side_effect=lambda url: url == "https://cdn.example/thumbnail.jpg",
+            ),
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            imagem = images.buscar_imagem_item(
+                "cybersecurity agent",
+                "cybersecurity agent protection",
+                http_get=MagicMock(),
+                validar_url=True,
+            )
+        self.assertEqual(imagem["imagem_url"], "https://cdn.example/thumbnail.jpg")
+
+    def test_url_validation_uses_get_and_accepts_valid_bytes_without_image_mime(self):
+        response = MagicMock()
+        response.status_code = 200
+        response.headers = {"Content-Type": "application/octet-stream"}
+        response.iter_content.return_value = [b"\\xff\\xd8\\xff" + b"0" * 32]
+        with (
+            patch("services.source_extractor._validar_url_publica"),
+            patch("radar.images.requests.get", return_value=response) as get,
+        ):
+            self.assertTrue(images._validar_url_imagem("https://cdn.example/photo"))
+        get.assert_called_once()
+        self.assertEqual(get.call_args.kwargs["stream"], True)
+
+    def test_licensed_image_accepts_valid_bytes_when_content_type_is_generic(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (400, 400), (20, 80, 120)).save(buffer, format="JPEG")
+        conteudo = buffer.getvalue()
+        resultado = capa_original_service._validar_original_licenciada(
+            conteudo, "application/octet-stream"
+        )
+        self.assertEqual(resultado, conteudo)
+
+    def test_licensed_image_rejects_html_even_if_server_claims_jpeg(self):
+        with self.assertRaisesRegex(ValueError, "Bytes não formam uma imagem íntegra"):
+            capa_original_service._validar_original_licenciada(
+                b"<html>not an image</html>", "image/jpeg"
+            )
 
 
 if __name__ == "__main__":
