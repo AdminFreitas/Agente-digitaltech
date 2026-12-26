@@ -130,12 +130,23 @@ def gerar_e_processar_noticia(
         consulta_url = tema.strip().casefold()
         filtrados = []
         for candidato in candidatos_brutos:
-            texto_item = " ".join([
-                str(getattr(candidato, "titulo", "") or ""),
-                str(getattr(candidato, "resumo", "") or ""),
-                str(getattr(candidato, "link", "") or ""),
-                str(getattr(candidato, "fonte", "") or ""),
-            ]).casefold()
+            if isinstance(candidato, dict):
+                campos_candidato = (
+                    candidato.get("titulo", ""),
+                    candidato.get("resumo", ""),
+                    candidato.get("link", ""),
+                    candidato.get("fonte", ""),
+                )
+            else:
+                campos_candidato = (
+                    getattr(candidato, "titulo", ""),
+                    getattr(candidato, "resumo", ""),
+                    getattr(candidato, "link", ""),
+                    getattr(candidato, "fonte", ""),
+                )
+            texto_item = " ".join(
+                str(valor or "") for valor in campos_candidato
+            ).casefold()
             if consulta_url.startswith(("http://", "https://")):
                 if consulta_url in texto_item:
                     filtrados.append(candidato)
