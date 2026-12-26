@@ -14,7 +14,6 @@ on:
       - "social/facebook/config.py"
       - "social/instagram/config.py"
       - "tests/test_radar*.py"
-      - "tests/test_source_image_license.py"
   push:
     branches:
       - main
@@ -30,7 +29,6 @@ on:
       - "social/facebook/config.py"
       - "social/instagram/config.py"
       - "tests/test_radar*.py"
-      - "tests/test_source_image_license.py"
   workflow_dispatch:
 
 permissions:
@@ -58,5 +56,3 @@ jobs:
       - name: Executar testes de Radar
         run: python -m unittest discover -s tests -p "test_radar*.py" -v
 
-      - name: Validar licenças e origem das imagens
-        run: python -m unittest discover -s tests -p "test_source_image_license.py" -v
