@@ -1,4 +1,5 @@
 name: Gerar Investigação Digital
+run-name: Publicação automática de Investigação Digital — ${{ github.event_name }}
 
 on:
   # Gatilho pós-integração: valida modelo gratuito, persistência e publicação real.
@@ -44,11 +45,6 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       EXPECTED_NEON_HOST: "ep-odd-sea-acux69qm.sa-east-1.aws.neon.tech"
       DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
-      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-      POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
-      POLLINATIONS_IMAGE_MODEL: ${{ secrets.POLLINATIONS_IMAGE_MODEL }}
-      POLLINATIONS_IMAGE_MODEL_LICENSE: ${{ secrets.POLLINATIONS_IMAGE_MODEL_LICENSE }}
       LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
       LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
       LINKEDIN_API_VERSION: "202611"
