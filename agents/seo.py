@@ -119,7 +119,7 @@ Sua tarefa é analisar o artigo fornecido e produzir metadados estruturados em J
 REGRAS FUNDAMENTAIS:
 1. NUNCA invente estatísticas, fontes, especialistas, citações ou eventos.
 2. NUNCA use clickbait, palavras como "URGENTE", "Você Não Vai Acreditar", "Descubra Tudo".
-3. O título SEO deve representar a intenção de busca com linguagem natural, ser específico e ter até 60 caracteres sempre que possível. Não corte palavras de forma artificial.
+3. O título SEO deve representar a intenção de busca com linguagem natural, ser específico e ter entre 30 e 65 caracteres. Prefira 50–60 quando possível; não corte palavras de forma artificial.
 4. A meta description deve resumir o benefício e o conteúdo real da página, com 120–160 caracteres quando possível. Não use CTA genérico nem prometa algo que o artigo não entrega.
 5. Gere de 3 a 6 tags realmente específicas, priorizando tecnologias, entidades e conceitos centrais. Não complete a quantidade com termos genéricos ou repetidos.
 6. OG title e OG description devem funcionar bem em compartilhamentos, complementar os metadados de busca e manter fidelidade ao artigo.
@@ -136,7 +136,7 @@ FORMATO DE RESPOSTA — JSON ESTRITO, sem markdown, sem explicações:
   "keyword_principal": "string",
   "keywords_secundarias": ["string", "string"],
   "intencao_busca": "informacional|navegacional|transacional|investigacional|noticiosa",
-  "titulo_seo": "string (50–65 chars)",
+  "titulo_seo": "string (30–65 chars)",
   "meta_description": "string (120–165 chars)",
   "tags": ["string", "string"],
   "og_titulo": "string (até 90 chars)",
@@ -371,6 +371,32 @@ def _parsear_texto_simples(texto: str) -> _SeoGeoResult:
 # Fallbacks seguros
 # ═══════════════════════════════════════════════════════════════
 
+def normalizar_titulo_seo(titulo_editorial: str, categoria: str = "") -> str:
+    """Gera um título SEO fiel ao título editorial dentro de 30–65 caracteres."""
+    base = re.sub(r"\\s+", " ", str(titulo_editorial or "")).strip()
+    rotulo = str(categoria or "Investigação Digital").strip()
+
+    if not base:
+        base = rotulo or "Investigação Digital"
+
+    if len(base) > TITULO_SEO_MAX:
+        base = _truncar(base, TITULO_SEO_MAX)
+
+    if len(base) < TITULO_SEO_MIN:
+        complemento = rotulo or "Investigação Digital"
+        if complemento.casefold() in base.casefold():
+            complemento = "contexto técnico"
+        base = f"{base} — {complemento}"
+        if len(base) < TITULO_SEO_MIN:
+            base = f"{base} — contexto técnico"
+        if len(base) > TITULO_SEO_MAX:
+            base = _truncar(base, TITULO_SEO_MAX)
+
+    if not TITULO_SEO_MIN <= len(base) <= TITULO_SEO_MAX:
+        raise ValueError("titulo_seo_fallback_nao_atende_intervalo_30_65")
+    return base
+
+
 def _aplicar_fallbacks(
     resultado: _SeoGeoResult, artigo: dict, imagem: dict | None
 ) -> _SeoGeoResult:
@@ -380,9 +406,13 @@ def _aplicar_fallbacks(
     conteudo = artigo.get("conteudo_markdown", "")
 
     # ── Título SEO ──
-    if not resultado.titulo_seo:
-        resultado.titulo_seo = _truncar(titulo, TITULO_SEO_MAX)
-        resultado.problemas.append("titulo_seo vazio; usado fallback do título editorial")
+    if not (TITULO_SEO_MIN <= len(resultado.titulo_seo) <= TITULO_SEO_MAX):
+        tamanho_original = len(resultado.titulo_seo)
+        resultado.titulo_seo = normalizar_titulo_seo(titulo, categoria)
+        resultado.problemas.append(
+            f"titulo_seo ausente ou fora do intervalo ({tamanho_original} chars); "
+            "usado fallback editorial determinístico"
+        )
 
     # ── Meta description ──
     if not resultado.meta_description:
