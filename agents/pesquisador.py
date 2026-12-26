@@ -577,7 +577,7 @@ def _termos_busca_artigo(tema: str) -> list[str]:
 _STOPWORDS_RELEVANCIA = frozenset({
     "como", "usar", "para", "sobre", "qual", "quem", "com", "uma", "um",
     "das", "dos", "que", "por", "entre", "sem", "apenas", "pode", "podem",
-    "seu", "sua", "seus", "suas", "de", "da", "do", "em", "no", "na",
+    "seu", "sua", "seus", "suas", "nao", "not", "without", "de", "da", "do", "em", "no", "na",
     "nos", "nas", "e", "ou", "a", "o", "os", "as", "um", "uma",
 })
 
