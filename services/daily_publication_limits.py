@@ -35,10 +35,28 @@ def data_local_referencia(agora: datetime | None = None):
 
 
 def _cotas_instaladas(db) -> bool:
-    """Cotas são um recurso complementar; ausência da migration não bloqueia publicação."""
-    return bool(db.execute(text(
-        "SELECT to_regclass('public.daily_publication_reservations') IS NOT NULL"
-    )).scalar_one())
+    """Só usa a cota quando tabela, permissões e sequence estão disponíveis."""
+    return bool(db.execute(text("""
+        SELECT
+            to_regclass('public.daily_publication_reservations') IS NOT NULL
+            AND has_table_privilege(
+                current_user, 'public.daily_publication_reservations', 'SELECT'
+            )
+            AND has_table_privilege(
+                current_user, 'public.daily_publication_reservations', 'INSERT'
+            )
+            AND has_table_privilege(
+                current_user, 'public.daily_publication_reservations', 'UPDATE'
+            )
+            AND (
+                has_sequence_privilege(
+                    current_user, 'public.daily_publication_reservations_id_seq', 'USAGE'
+                )
+                OR has_sequence_privilege(
+                    current_user, 'public.daily_publication_reservations_id_seq', 'UPDATE'
+                )
+            )
+    """)).scalar_one())
 
 
 def _bloquear_categoria(db, categoria: str, dia) -> None:
@@ -72,8 +90,8 @@ def reservar_cota_diaria(
     reservation_key: str,
     *,
     agora: datetime | None = None,
-) -> int:
-    """Reserva atomicamente uma cota. O chamador controla commit/rollback."""
+) -> int | None:
+    """Reserva atomicamente quando o recurso está instalado e acessível."""
     if not isinstance(reservation_key, str) or not reservation_key.strip():
         raise ValueError("reservation_key_obrigatoria")
     if categoria not in LIMITES_SITE:
