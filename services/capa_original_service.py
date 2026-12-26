@@ -429,15 +429,37 @@ def criar_capa_artigo(
     })
     erro_busca = "Nenhuma imagem licenciada específica foi encontrada."
 
-    # 1. Primeiro esgota os bancos de imagens e preserva a atribuição/licença.
-    try:
-        licenciada = buscar_imagem_capa(
-            titulo=titulo, tema=tema, categoria=categoria
-        )
-        if licenciada and licenciada.get("imagem_url"):
-            conteudo, content_type = _baixar_original(licenciada["imagem_url"])
+    # 1. Primeiro esgota os bancos. Cada resultado é baixado e validado
+    # antes de ser aceito; URL quebrada, formato inválido ou baixa resolução
+    # fazem a busca continuar no próximo banco, não saltar direto para IA.
+    imagens_validadas: dict[str, tuple[bytes, str]] = {}
+
+    def _validar_candidato_banco(candidato: dict) -> bool:
+        try:
+            conteudo, content_type = _baixar_original(candidato["imagem_url"])
             original = _validar_original_licenciada(conteudo, content_type)
             formato = Image.open(io.BytesIO(original)).format
+            if formato not in SUPPORTED_FORMATS:
+                return False
+            imagens_validadas[candidato["imagem_url"]] = (original, formato)
+            return True
+        except Exception as erro:
+            print(
+                f"[Imagem] Candidato de {candidato.get('imagem_fonte')} rejeitado; "
+                f"buscando no próximo banco | tipo={type(erro).__name__}.",
+                flush=True,
+            )
+            return False
+
+    try:
+        licenciada = buscar_imagem_capa(
+            titulo=titulo,
+            tema=tema,
+            categoria=categoria,
+            validador=_validar_candidato_banco,
+        )
+        if licenciada and licenciada.get("imagem_url"):
+            original, formato = imagens_validadas[licenciada["imagem_url"]]
             extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
             url = publicar_imagem_capa(slug, original, extensao)
             url_fallback = url_imagem_capa_github(slug, extensao)
