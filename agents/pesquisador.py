@@ -396,6 +396,67 @@ Tema sugerido:"""
 # API PÚBLICA — pesquisar_tema()
 # ═══════════════════════════════════════════════════════════════
 
+def _briefing_deterministico_de_evidencias(
+    tema: str,
+    categoria: str,
+    evidencias: list[dict],
+) -> BriefingEvergreen | None:
+    """Monta briefing neutro a partir de fontes já extraídas quando o LLM falha."""
+    primarias = []
+    secundarias = []
+    dominios_vistos = set()
+    for item in evidencias:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or item.get("url_canonica_fonte") or "").strip()
+        dominio = dominio_registravel(url)
+        nivel = (item.get("confiabilidade") or {}).get("nivel")
+        if not dominio or dominio in dominios_vistos or nivel not in {"alta", "media"}:
+            continue
+        dominios_vistos.add(dominio)
+        (primarias if nivel == "alta" else secundarias).append(item)
+
+    if not primarias or not secundarias:
+        return None
+
+    def ponto_fonte(item: dict, tipo: str) -> str:
+        titulo = str(item.get("titulo_fonte") or item.get("titulo") or item.get("site_fonte") or "Fonte consultada").strip()
+        trecho = re.sub(r"\\s+", " ", str(item.get("conteudo_fonte") or item.get("resumo") or "")).strip()[:220]
+        return f"{tipo}: {titulo}" + (f" — trecho extraído: {trecho}" if trecho else "")
+
+    pontos = [ponto_fonte(item, "Fonte primária") for item in primarias[:2]]
+    pontos.extend(ponto_fonte(item, "Fonte independente") for item in secundarias[:2])
+    pontos.append(
+        "Limite editorial: distinguir o que está documentado nas fontes do que é interpretação; "
+        "não acrescentar números, causalidade ou impactos sem evidência explícita."
+    )
+    return BriefingEvergreen(
+        tema=tema,
+        categoria=categoria,
+        intencao_busca="informacional",
+        pergunta_principal=f"O que as fontes primárias e independentes confirmam sobre {tema}?",
+        angulo=(
+            "Explicar o tema a partir das evidências extraídas, confrontando documentação primária "
+            "com fontes independentes e explicitando os limites do que foi confirmado."
+        ),
+        publico_alvo="Leitores interessados em tecnologia, com conhecimentos básicos do tema.",
+        nivel_tecnico="intermediario",
+        pontos_chave=pontos[:5],
+        perguntas_secundarias=[
+            "Quais pontos são confirmados por documentação primária?",
+            "Que contexto independente complementa as fontes primárias?",
+            "Quais limites impedem conclusões além das evidências disponíveis?",
+        ],
+        termos_relacionados=_termos_busca_artigo(tema)[:8],
+        riscos_verificacao=[
+            "Não extrapolar números, impactos ou relações causais não explicitados nas fontes extraídas."
+        ],
+        problemas=["briefing_deterministico_por_indisponibilidade_ou_resposta_incompleta_do_llm"],
+        evidencias=evidencias,
+        estado_pesquisa="ok",
+    )
+
+
 def pesquisar_tema(tema: str, categoria: str) -> dict:
     """
     Expande um tema de artigo evergreen em um briefing editorial rico.
@@ -433,6 +494,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
     # não texto livre. Se faltar campo essencial, solicitamos correção ao mesmo
     # conjunto de modelos gratuitos; nunca excluímos o único provedor configurado.
     briefing = BriefingEvergreen(tema=tema, categoria=categoria)
+    briefing_deterministico = False
     for tentativa in range(3):
         try:
             resultado_llm = gerar_json_com_metadados(
@@ -485,7 +547,19 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
                 + "Use a ferramenta registrar_briefing_investigativo."
             )
 
-    # 4. Fallbacks e validação final: campos ausentes continuam bloqueando.
+    # 4. Se o provedor não entregar JSON completo, usa apenas os trechos já extraídos.
+    # A validação factual final e a exigência de fonte primária + secundária permanecem.
+    campos_incompletos = not (
+        briefing.pergunta_principal and briefing.angulo and len(briefing.pontos_chave) >= 3
+    )
+    servico_indisponivel = any(erro.startswith("servico_llm_indisponivel") for erro in erros)
+    if servico_indisponivel or campos_incompletos:
+        fallback = _briefing_deterministico_de_evidencias(tema, categoria, evidencias)
+        if fallback is not None:
+            briefing = fallback
+            briefing_deterministico = True
+
+    # 5. Validação final: briefing determinístico só é aceito com fontes primárias e secundárias extraídas.
     briefing.tema = tema
     briefing.categoria = categoria
     briefing = _validar_e_fallback_briefing(briefing)
@@ -505,7 +579,7 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
         briefing.pergunta_principal,
         briefing.angulo,
     )) or len(briefing.pontos_chave) < 3
-    if any(erro.startswith("servico_llm_indisponivel") for erro in erros):
+    if any(erro.startswith("servico_llm_indisponivel") for erro in erros) and not briefing_deterministico:
         briefing.estado_pesquisa = "erro_servico"
     elif campos_essenciais_ausentes:
         briefing.estado_pesquisa = "pesquisa_insuficiente"
