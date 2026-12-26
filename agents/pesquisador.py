@@ -586,6 +586,7 @@ _TERMOS_GENERICOS_RELEVANCIA = frozenset({
     "servers", "seguranca", "security", "tecnologia", "technology",
     "digital", "publico", "public", "informacao", "information",
     "dados", "data", "sistema", "systems", "ferramenta", "tools",
+    "pesquisador", "pesquisadores", "baixo", "custo", "rede", "aberto", "abertos",
 })
 
 _SINONIMOS_RELEVANCIA = {
@@ -610,6 +611,9 @@ _SINONIMOS_RELEVANCIA = {
     "registros": ("registro", "registros", "record", "records"),
     "ransomware": ("ransomware",),
     "phishing": ("phishing",),
+    "iot": ("iot", "internet of things"),
+    "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
+    "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
     "dns": ("dns", "domain name system"),
     "mysql": ("mysql",),
     "python": ("python",),
