@@ -114,8 +114,18 @@ class RadarCollector:
                     "open_issues": item.get("open_issues_count"),
                     "pushed_at": item.get("pushed_at"),
                     "created_at": item.get("created_at"),
+                    "language": item.get("language"),
+                    "topics": item.get("topics") if isinstance(item.get("topics"), list) else [],
                 },
-                raw={"query": query, "full_name": full_name},
+                raw={
+                    "query": query,
+                    "full_name": full_name,
+                    "metadata": {
+                        "description": str(item.get("description") or "").strip(),
+                        "language": str(item.get("language") or "").strip(),
+                        "topics": item.get("topics") if isinstance(item.get("topics"), list) else [],
+                    },
+                },
             ))
         return signals
 

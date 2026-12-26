@@ -79,6 +79,49 @@ def _mesclar_evidencias_radar(
     return list(por_url.values())
 
 
+def _montar_contexto_pesquisa_sinais(sinais: list[RadarSignal]) -> str:
+    """Extrai contexto técnico dos metadados sem reutilizar títulos/IDs de repositório."""
+    partes: list[str] = []
+    vistos: set[str] = set()
+
+    def adicionar(valor: Any) -> None:
+        if isinstance(valor, (list, tuple, set)):
+            texto = " ".join(str(item) for item in valor if item is not None)
+        elif isinstance(valor, dict):
+            texto = " ".join(str(item) for item in valor.values() if item is not None)
+        else:
+            texto = str(valor or "")
+        texto = re.sub(r"https?://\S+", " ", texto)
+        texto = re.sub(r"(?<![\w.-])[\w.-]+/[\w.-]+(?![\w.-])", " ", texto)
+        texto = re.sub(r"\s+", " ", texto).strip(" -|,;")
+        if not texto:
+            return
+        chave = texto.casefold()
+        if chave not in vistos:
+            vistos.add(chave)
+            partes.append(texto[:280])
+
+    for sinal in sinais or []:
+        # Prioriza metadados técnicos estruturados; a descrição fica como
+        # contexto complementar. title é excluído porque sinais GitHub usam
+        # owner/repo como título.
+        raw = getattr(sinal, "raw", {}) or {}
+        metrics = getattr(sinal, "metrics", {}) or {}
+        metadata = raw.get("metadata", {}) if isinstance(raw, dict) else {}
+        metadata = metadata if isinstance(metadata, dict) else {}
+        for origem in (metadata, metrics, raw):
+            if not isinstance(origem, dict):
+                continue
+            for campo in (
+                "language", "topics", "technologies", "description",
+                "readme_excerpt", "content_excerpt",
+            ):
+                adicionar(origem.get(campo))
+        adicionar(getattr(sinal, "summary", ""))
+
+    return " | ".join(partes)[:1600]
+
+
 def _pesquisar_fontes_com_retry(
     tema: str,
     sinais: list[RadarSignal],
@@ -90,18 +133,18 @@ def _pesquisar_fontes_com_retry(
     validacao = avaliar_fontes_independentes(evidencias)
     erros: list[str] = []
     tentativas = 0
-    titulos = [
-        str(getattr(sinal, "title", "") or "").strip()
-        for sinal in sinais or []
-        if str(getattr(sinal, "title", "") or "").strip()
-    ]
-    consulta = " ".join([str(tema or "").strip(), *titulos[:3]]).strip()
+    contexto_pesquisa = _montar_contexto_pesquisa_sinais(sinais)
+    # O tema é a única referência editorial. Títulos de sinais (especialmente
+    # owner/repo do GitHub) nunca entram na consulta nem no filtro de relevância.
+    consulta = str(tema or "").strip()
 
     while not validacao["aprovada"] and tentativas < max(1, int(max_tentativas)):
         tentativas += 1
         try:
             adicionais, erros_tentativa = pesquisador._descobrir_e_extrair_fontes(
-                consulta, max_fontes=6
+                consulta,
+                max_fontes=6,
+                contexto_pesquisa=contexto_pesquisa,
             )
             erros.extend(erros_tentativa or [])
             evidencias = _reclassificar_evidencias_radar(
