@@ -92,6 +92,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
 
     resultado = {platform: [] for platform in PLATAFORMAS}
     resultado["ignorados_sem_imagem"] = []
+    resultado["plataformas_habilitadas"] = list(plataformas)
     resultado["plataformas_nao_configuradas"] = list(nao_configuradas)
     if nao_configuradas:
         print(
