@@ -669,10 +669,12 @@ def _gerar_imagem_radar(nome: str, consulta: str) -> dict[str, str]:
         "No text, no letters, no logos, no watermark, no fake product branding. "
         "Professional, realistic, technically plausible, suitable for a technology news card."
     )
+    gerado_por_ia = True
     try:
         dados, provedor = gerar_imagem_ia(prompt)
         fonte = f"Imagem gerada por IA — {provedor}"
     except Exception:
+        gerado_por_ia = False
         dados = _gerar_capa_local(nome, contexto, "Radar Tech")
         fonte = "DigitalTech — arte editorial local emergencial"
 
@@ -690,14 +692,14 @@ def _gerar_imagem_radar(nome: str, consulta: str) -> dict[str, str]:
         "imagem_url": url,
         "imagem_alt": f"Ilustração editorial sobre {nome}"[:300],
         "imagem_fonte": fonte,
-        "imagem_autor": "DigitalTech / IA",
+        "imagem_autor": "DigitalTech / IA" if gerado_por_ia else "DigitalTech",
         "imagem_credito_url": "https://digitaltech.digital/",
-        "imagem_licenca": "AI-generated",
+        "imagem_licenca": "AI-generated" if gerado_por_ia else "DigitalTech original artwork",
         "imagem_licenca_url": "",
         "imagem_largura": "1200",
         "imagem_altura": "630",
         "imagem_validacao_status": "aprovada",
-        "imagem_validacao_motivo": "busca_em_bancos_sem_correspondencia; geracao_ia; imagem_validada; armazenamento_publico",
+        "imagem_validacao_motivo": "busca_em_bancos_sem_correspondencia; imagem_gerada; imagem_validada; armazenamento_publico",
     }
 
 
