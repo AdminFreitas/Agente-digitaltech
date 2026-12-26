@@ -1,12 +1,10 @@
 """
-imagem_service.py — Busca de capas editoriais com licença verificável.
+Busca central de imagens editoriais do DigitalTech.
 
-Para artigos e notícias, a imagem é opcional. O serviço usa apenas
-correspondências específicas validadas pelo módulo radar.images
-(Openverse/Wikimedia Commons), com licença e atribuição registradas.
-Se não encontrar uma imagem que corresponda ao assunto, retorna None.
-Não reutiliza automaticamente imagens OG de terceiros, não recorre a
-imagens genéricas e não gera fotografias ilustrativas por IA.
+Preserva Openverse, Wikimedia Commons, Pexels, Unsplash e Pixabay; acrescenta
+20 bancos/coleções. Cada provedor é isolado: falha ou ausência de chave não
+encerra a cadeia. A geração por IA ocorre no serviço de capas somente depois
+de esgotadas as buscas.
 """
 
 import os
@@ -377,12 +375,7 @@ def buscar_imagem_capa(
     tema: str | None = None,
     categoria: str | None = None,
 ) -> dict | None:
-    """Busca imagem específica com licença e atribuição verificáveis.
-
-    Usa o mesmo validador de Openverse/Wikimedia Commons do Radar Tech.
-    Se não houver correspondência licenciada, retorna None; não inventa
-    imagem, autor, licença nem usa fundo genérico gerado por IA.
-    """
+    """Esgota os bancos de imagem antes de permitir geração por IA."""
     titulo = " ".join(str(titulo or "").split())
     nome = _extrair_palavras_chave(titulo) or titulo
     if not nome:
@@ -390,44 +383,79 @@ def buscar_imagem_capa(
 
     from radar.images import RadarImageError, buscar_imagem_item
 
+    def _normalizar_stock(resultado: dict, licenca: str, licenca_url: str) -> dict:
+        return {
+            "imagem_url": resultado.get("url"),
+            "imagem_fonte": resultado.get("fonte"),
+            "imagem_query": resultado.get("query"),
+            "imagem_alt": resultado.get("alt") or titulo,
+            "imagem_autor": resultado.get("autor") or "Autor não informado",
+            "imagem_link": resultado.get("link"),
+            "imagem_licenca": licenca,
+            "imagem_licenca_url": licenca_url,
+        }
+
+    provedores_stock = (
+        (_buscar_no_unsplash, "Unsplash License", "https://unsplash.com/license"),
+        (_buscar_no_pexels, "Pexels License", "https://www.pexels.com/license/"),
+        (_buscar_no_pixabay, "Pixabay Content License", "https://pixabay.com/service/license-summary/"),
+    )
+
     for consulta in _montar_queries(titulo, tema, categoria):
+        # 1. Fontes que já estavam integradas: Openverse, Wikimedia Commons e Pexels.
         try:
             imagem = buscar_imagem_item(nome=nome, consulta=consulta)
         except RadarImageError as erro:
-            print(f"[Imagem] Sem correspondência licenciada para '{consulta}': {erro}")
-            continue
-        licenca = imagem.get("imagem_licenca") or "licença aberta não identificada"
-        licenca_url = imagem.get("imagem_licenca_url") or ""
-        autor = str(imagem.get("imagem_autor") or "").strip()
-        credito = str(imagem.get("imagem_credito_url") or "").strip()
-        licenca_normalizada = str(licenca).casefold()
-        sem_atribuicao_obrigatoria = any(
-            marcador in licenca_normalizada for marcador in ("cc0", "pdm", "public domain", "domínio público")
-        )
-        if not credito or (not autor and not sem_atribuicao_obrigatoria):
-            print(f"[Imagem] Resultado sem atribuição verificável para '{consulta}'; descartado.")
-            continue
-        if not licenca_url:
-            print(f"[Imagem] Resultado sem URL da licença para '{consulta}'; descartado.")
-            continue
-        return {
-            "imagem_url": imagem["imagem_url"],
-            "imagem_fonte": (
-                f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia Commons')} — "
-                f"licença {licenca} ({licenca_url})"
-            ),
-            "imagem_query": consulta,
-            "imagem_alt": imagem.get("imagem_alt") or titulo,
-            "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
-            "imagem_link": credito,
-        }
-    print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'. Publicação seguirá sem imagem.")
+            print(f"[Imagem] Fontes atuais sem correspondência para '{consulta}': {erro}")
+            imagem = None
+        if imagem:
+            licenca = str(imagem.get("imagem_licenca") or "").strip()
+            licenca_url = str(imagem.get("imagem_licenca_url") or "").strip()
+            credito = str(imagem.get("imagem_credito_url") or "").strip()
+            autor = str(imagem.get("imagem_autor") or "").strip()
+            sem_atribuicao = any(
+                marcador in licenca.casefold()
+                for marcador in ("cc0", "pdm", "public domain", "domínio público")
+            )
+            if credito and licenca_url and (autor or sem_atribuicao):
+                return {
+                    "imagem_url": imagem["imagem_url"],
+                    "imagem_fonte": f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia')} — {licenca}",
+                    "imagem_query": consulta,
+                    "imagem_alt": imagem.get("imagem_alt") or titulo,
+                    "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
+                    "imagem_link": credito,
+                    "imagem_licenca": licenca,
+                    "imagem_licenca_url": licenca_url,
+                }
+
+        # 2. Unsplash, Pexels e Pixabay já tinham chaves no projeto; agora são usados.
+        for funcao, licenca, licenca_url in provedores_stock:
+            try:
+                stock = funcao(consulta)
+            except Exception as erro:
+                print(f"[Imagem] Banco {funcao.__name__} indisponível: {type(erro).__name__}")
+                stock = None
+            if stock and stock.get("url"):
+                return _normalizar_stock(stock, licenca, licenca_url)
+
+        # 3. Vinte bancos/coleções adicionais. A falha de um provedor é isolada.
+        try:
+            from services.image_sources import buscar_imagem_em_bancos_adicionais
+            adicional = buscar_imagem_em_bancos_adicionais(consulta)
+        except Exception as erro:
+            print(f"[Imagem] Bancos adicionais indisponíveis: {type(erro).__name__}")
+            adicional = None
+        if adicional and adicional.get("imagem_url"):
+            return adicional
+
+    print(
+        f"[Imagem] Nenhum banco retornou imagem válida para '{titulo}'. "
+        "O serviço de capa acionará a geração por IA.",
+        flush=True,
+    )
     return None
 
-
-# ---------------------------------------------------------------------------
-# Função pública — NOTÍCIAS (com URL da fonte RSS)
-# ---------------------------------------------------------------------------
 def buscar_imagem_noticia(
     titulo: str = "",
     tema: str | None = None,
