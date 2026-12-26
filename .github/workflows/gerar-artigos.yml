@@ -479,6 +479,7 @@ jobs:
           PY
 
       # Recuperação controlada após correção de pesquisa editorial — 26/12/2026.
+      # Segunda tentativa após corrigir normalização de categorias — 26/12/2026.
       - name: Gerar e publicar artigo automático
         if: ${{ github.event_name != 'workflow_dispatch' }}
         run: python rodar_agente.py --artigo
