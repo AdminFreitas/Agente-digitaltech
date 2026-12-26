@@ -1243,7 +1243,31 @@ def _consulta_oficial_darknet(tema: str) -> str:
     )
 
 
-def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
+def _normalizar_contexto_pesquisa(contexto: str) -> str:
+    """Remove URLs e identificadores owner/repo do contexto auxiliar."""
+    texto = str(contexto or "")
+    texto = re.sub(r"https?://\S+", " ", texto)
+    texto = re.sub(r"(?<![\w.-])[\w.-]+/[\w.-]+(?![\w.-])", " ", texto)
+    return re.sub(r"\s+", " ", texto).strip()[:1200]
+
+
+def _montar_consulta_contextual(tema: str, contexto_pesquisa: str) -> str:
+    """Cria busca auxiliar com metadados; a relevância continua sendo aferida pelo tema."""
+    tema_limpo = str(tema or "").strip().replace('"', " ")[:120]
+    contexto_limpo = _normalizar_contexto_pesquisa(contexto_pesquisa)
+    termos = _termos_busca_artigo(contexto_limpo)
+    termos = [termo for termo in termos if "/" not in termo][:4]
+    if not tema_limpo or not termos:
+        return ""
+    contexto_or = " OR ".join(f'"{termo}"' for termo in termos)
+    return f'("{tema_limpo}") OR ({contexto_or})'
+
+
+def _descobrir_e_extrair_fontes(
+    tema: str,
+    max_fontes: int = 5,
+    contexto_pesquisa: str = "",
+) -> tuple[list[dict], list[str]]:
     """Coleta candidatos em lote, extrai páginas e seleciona fontes diversas."""
     try:
         import feedparser
@@ -1478,12 +1502,19 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         # Prioriza a recuperação de fontes secundárias antes dos resultados genéricos.
         consultas_google.insert(0, consulta_secundaria)
 
+    # Metadados dos projetos ampliam a descoberta em uma consulta separada.
+    # Eles não alteram o tema nem os conceitos usados no filtro de relevância.
+    consulta_contextual = _montar_consulta_contextual(tema, contexto_pesquisa)
+    if consulta_contextual and consulta_contextual not in consultas_google:
+        consultas_google.append(consulta_contextual)
+
     print(
         "[Investigação] "
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
         f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}; "
         f"consulta_secundaria={consulta_secundaria[:220]!r}; "
+        f"consulta_contextual={consulta_contextual[:180]!r}; "
         f"consulta_oficial={consulta_oficial_darknet[:180]!r}"
     )
 
