@@ -5,6 +5,7 @@ artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -16,6 +17,31 @@ from urllib.parse import urljoin, urlsplit
 import requests
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
+OPENVERSE_STATS_API = "https://api.openverse.org/v1/images/stats/"
+FONTES_IMAGEM_ADICIONAIS = (
+    ("Animal Diversity Web", "animaldiversity.org"),
+    ("Biodiversity Heritage Library", "biodiversitylibrary.org"),
+    ("Brooklyn Museum", "brooklynmuseum.org"),
+    ("Cleveland Museum of Art", "clevelandart.org"),
+    ("Digitalt Museum", "digitaltmuseum.no"),
+    ("Europeana", "europeana.eu"),
+    ("Smithsonian National Portrait Gallery", "npg.si.edu"),
+    ("Smithsonian National Postal Museum", "postalmuseum.si.edu"),
+    ("Smithsonian National Zoo", "nationalzoo.si.edu"),
+    ("Smithsonian American Art Museum", "americanart.si.edu"),
+    ("Smithsonian Gardens", "gardens.si.edu"),
+    ("Smithsonian Libraries", "library.si.edu"),
+    ("SpaceX", "spacex.com"),
+    ("StockSnap", "stocksnap.io"),
+    ("SVG Silh", "svgsilh.com"),
+    ("Thingiverse", "thingiverse.com"),
+    ("Wellcome Collection", "wellcomecollection.org"),
+    ("WOCinTech Chat", "wocintechchat.com"),
+    ("World Register of Marine Species", "marinespecies.org"),
+    ("WP Photo Directory", "wordpress.org"),
+)
+_OPENVERSE_SOURCES_CACHE: str | None = None
+_OPENVERSE_SOURCES_EXPIRES_AT = 0.0
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
 USER_AGENT = "DigitalTechRadar/1.3 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
@@ -25,7 +51,7 @@ _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 _OPENVERSE_COOLDOWN_UNTIL = 0.0
 _OPENVERSE_COOLDOWN_REASON = ""
-LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
+LICENCAS_PERMITIDAS = {"cc0", "pdm", "by"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
     "celular", "smartphone", "produto", "foto", "imagem", "oficial",
