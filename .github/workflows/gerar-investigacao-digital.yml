@@ -64,7 +64,7 @@ jobs:
 
       - name: Compilar módulos e validar corroboração sem credenciais
         run: |
-          python -m compileall -q agents/pesquisador.py agents/revisor.py services/source_reliability.py pipeline/gerar_investigacoes.py
+          python -m compileall -q agents/pesquisador.py agents/revisor.py agents/seo.py services/source_reliability.py pipeline/gerar_investigacoes.py
           python - <<'PY'
           import json
           from agents.pesquisador import _montar_consulta_secundaria, _selecionar_evidencias_diversas
@@ -73,6 +73,7 @@ jobs:
           from services.source_reliability import classificar_confiabilidade
           from services.github_service import url_imagem_capa_github
           from services.capa_original_service import _verificar_capa_publicada
+          from agents.seo import _SeoGeoResult, _aplicar_fallbacks, normalizar_titulo_seo
           from types import SimpleNamespace
           from unittest.mock import patch
 
@@ -152,7 +153,17 @@ jobs:
                   assert "nenhuma URL pública foi validada" in str(erro), "Capa não acessível deve continuar bloqueando a publicação"
               else:
                   raise AssertionError("Não pode aprovar capa sem HTTP 200 e Content-Type image/*")
-          print("Validações de corroboração e fallback de capa aprovadas.")
+          titulo_curto = normalizar_titulo_seo("Ransomware", "Investigação Digital")
+          assert 30 <= len(titulo_curto) <= 65 and "Ransomware" in titulo_curto, "Título curto deve receber complemento fiel e ficar entre 30 e 65 caracteres"
+          titulo_longo = normalizar_titulo_seo("Identificando a Infraestrutura Oculta de Ransomware: A Força dos Metadados e DNS", "Investigação Digital")
+          assert 30 <= len(titulo_longo) <= 65, "Título longo deve ser truncado respeitando o limite SEO"
+          artigo_seo_teste = {"titulo": "Ransomware", "categoria": "Investigação Digital", "excerpt": "Análise da infraestrutura de ransomware e dos metadados públicos usados para identificar sinais técnicos."}
+          resultado_seo_curto = _aplicar_fallbacks(_SeoGeoResult(titulo_seo="SEO curto"), artigo_seo_teste, None)
+          assert 30 <= len(resultado_seo_curto.titulo_seo) <= 65, "Fallback do agente SEO deve corrigir título inválido antes da validação"
+          titulo_valido = "Investigação Digital e análise de infraestrutura"
+          resultado_seo_valido = _aplicar_fallbacks(_SeoGeoResult(titulo_seo=titulo_valido), artigo_seo_teste, None)
+          assert resultado_seo_valido.titulo_seo == titulo_valido, "Título já válido deve ser preservado"
+          print("Validações de corroboração, capa e título SEO aprovadas.")
           PY
 
   gerar-publicar:

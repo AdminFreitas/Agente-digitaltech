@@ -35,6 +35,12 @@ O serviço grava a capa em `public/images/covers/{slug}.{ext}` no repositório p
 
 A execução #51898239547 concluiu pesquisa, corroboração e verificação factual, mas falhou após o upload da capa porque a URL da Vercel permaneceu em HTTP 404 por 30 minutos. O arquivo foi encontrado no repositório do site. Um deploy de produção da Vercel para o commit do arquivo confirmou HTTP 200 para a capa em `www.digitaltech.digital`; o artigo, porém, não existia no Neon porque a etapa de persistência ainda não havia sido alcançada. A correção passa a validar uma segunda origem pública antes de bloquear o fluxo.
 
+## Metadados SEO
+
+O título SEO deve ter entre 30 e 65 caracteres. O agente solicita a mesma faixa ao modelo e, se a resposta vier vazia ou fora do intervalo, usa um fallback determinístico derivado do título editorial: trunca por palavra quando necessário e acrescenta a categoria quando o título for curto. O fallback não cria fatos nem relaxa a validação dos demais campos SEO. A publicação continua bloqueada se slug, descrição, palavras-chave, tags, Open Graph, alt ou intenção de busca não passarem na validação.
+
+A execução #51911318752 confirmou a capa em produção, mas foi interrompida porque o modelo devolveu título SEO fora da faixa em duas tentativas. A correção alinha o prompt à validação e normaliza deterministicamente o título a partir do título editorial, preservando o bloqueio para qualquer outro metadado inválido.
+
 ## Persistência e publicação
 
 O pipeline reutiliza pesquisa, revisão factual, quality gate, SEO, validação de idioma e validação de capa. A decisão editorial é autônoma: não existe aprovação humana obrigatória. Falhas em fontes, corroboração, conteúdo, imagem ou persistência interrompem o fluxo.
