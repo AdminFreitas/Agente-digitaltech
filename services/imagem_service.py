@@ -241,7 +241,7 @@ def _buscar_no_pexels(query: str) -> dict | None:
         return None
 
 
-def _buscar_no_pixabay(query: str) -> dict | None:
+def _buscar_no_pixabay(query: str, validador=None) -> dict | None:
     """Busca no Pixabay e escolhe o resultado com maior correspondência textual."""
     if not PIXABAY_API_KEY:
         return None
@@ -264,8 +264,7 @@ def _buscar_no_pixabay(query: str) -> dict | None:
         termos = {
             token.lower() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", query)
         }
-        melhor = None
-        melhor_pontuacao = 0
+        candidatos = []
         for foto in fotos:
             if not isinstance(foto, dict):
                 continue
@@ -275,19 +274,28 @@ def _buscar_no_pixabay(query: str) -> dict | None:
                 )
             }
             pontuacao = len(termos & tags)
-            if pontuacao > melhor_pontuacao and foto.get("largeImageURL"):
-                melhor = foto
-                melhor_pontuacao = pontuacao
-        if not melhor:
-            return None
-        return {
-            "url": melhor["largeImageURL"],
-            "autor": melhor.get("user") or "Pixabay contributor",
-            "link": melhor.get("pageURL") or "https://pixabay.com/",
-            "fonte": "Pixabay",
-            "query": query,
-            "alt": melhor.get("tags") or query,
-        }
+            if pontuacao > 0 and foto.get("largeImageURL"):
+                candidatos.append((pontuacao, foto))
+        for _, melhor in sorted(candidatos, key=lambda item: item[0], reverse=True):
+            candidato = {
+                "url": melhor["largeImageURL"],
+                "autor": melhor.get("user") or "Pixabay contributor",
+                "link": melhor.get("pageURL") or "https://pixabay.com/",
+                "fonte": "Pixabay",
+                "query": query,
+                "alt": melhor.get("tags") or query,
+            }
+            if validador is None or validador({
+                "imagem_url": candidato["url"],
+                "imagem_alt": candidato["alt"],
+                "imagem_fonte": candidato["fonte"],
+                "imagem_autor": candidato["autor"],
+                "imagem_credito_url": candidato["link"],
+                "imagem_licenca": "Pixabay Content License",
+                "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
+            }):
+                return candidato
+        return None
     except Exception as e:
         print(f"[Imagem] Pixabay falhou para '{query}': {type(e).__name__}")
         return None
@@ -392,6 +400,7 @@ def buscar_imagem_capa(
     titulo: str = "",
     tema: str | None = None,
     categoria: str | None = None,
+    validador=None,
 ) -> dict | None:
     """Busca imagem específica com licença e atribuição verificáveis.
 
@@ -408,7 +417,7 @@ def buscar_imagem_capa(
 
     for consulta in _montar_queries(titulo, tema, categoria):
         try:
-            imagem = buscar_imagem_item(nome=nome, consulta=consulta)
+            imagem = buscar_imagem_item(nome=nome, consulta=consulta, validador=validador)
         except RadarImageError as erro:
             print(f"[Imagem] Sem correspondência licenciada para '{consulta}': {erro}")
             continue
@@ -436,10 +445,15 @@ def buscar_imagem_capa(
             "imagem_alt": imagem.get("imagem_alt") or titulo,
             "imagem_autor": autor or "Sem atribuição exigida (CC0/PD)",
             "imagem_link": credito,
+            "imagem_licenca": licenca,
+            "imagem_licenca_url": licenca_url,
+            "imagem_credito_url": credito,
+            "imagem_largura": imagem.get("imagem_largura"),
+            "imagem_altura": imagem.get("imagem_altura"),
         }
     # Pixabay é uma fonte adicional já configurada; baixa e armazena a imagem
     # no repositório porque a URL temporária do provedor não deve ser hotlink permanente.
-    pixabay = _buscar_no_pixabay(nome)
+    pixabay = _buscar_no_pixabay(nome, validador=validador)
     if pixabay and pixabay.get("url"):
         return {
             "imagem_url": pixabay["url"],
@@ -450,6 +464,7 @@ def buscar_imagem_capa(
             "imagem_link": pixabay.get("link") or "https://pixabay.com/",
             "imagem_licenca": "Pixabay Content License",
             "imagem_licenca_url": "https://pixabay.com/service/license-summary/",
+            "imagem_credito_url": pixabay.get("link") or "https://pixabay.com/",
         }
 
     print(f"[Imagem] Nenhuma imagem específica com licença verificável para '{titulo}'.")

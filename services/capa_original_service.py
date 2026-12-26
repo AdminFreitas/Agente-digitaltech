@@ -385,19 +385,54 @@ def criar_capa_artigo(
     })
     erros = []
 
+    # Valida cada candidato durante a busca e guarda os bytes aprovados para
+    # não baixar novamente. Se um candidato falhar, o provedor continua para
+    # o próximo resultado antes de recorrer à geração por IA.
+    candidatos_validados: dict[str, tuple[bytes, str]] = {}
+
+    def validar_candidato(imagem: dict[str, Any]) -> bool:
+        url_candidato = str(imagem.get("imagem_url") or "")
+        if not url_candidato:
+            return False
+        try:
+            from radar.images import _validar_url_imagem
+            if not _validar_url_imagem(url_candidato):
+                return False
+            conteudo_candidato, tipo_candidato = _baixar_original(url_candidato)
+            original_candidato = _validar_original_licenciada(conteudo_candidato, tipo_candidato)
+            candidatos_validados[url_candidato] = (original_candidato, tipo_candidato)
+            return True
+        except Exception as erro_validacao:
+            print(
+                f"[Imagens] Candidato descartado; próximo resultado será tentado | "
+                f"fonte={imagem.get('imagem_fonte', 'desconhecida')} | "
+                f"erro={type(erro_validacao).__name__}",
+                flush=True,
+            )
+            return False
+
     # 1. Buscar nos bancos de imagens antes de qualquer geração.
     try:
-        licenciada = buscar_imagem_capa(titulo=titulo, tema=tema, categoria=categoria)
+        licenciada = buscar_imagem_capa(
+            titulo=titulo, tema=tema, categoria=categoria, validador=validar_candidato
+        )
         if licenciada and licenciada.get("imagem_url"):
-            conteudo, content_type = _baixar_original(licenciada["imagem_url"])
+            conteudo, content_type = candidatos_validados.get(
+                licenciada["imagem_url"]
+            ) or _baixar_original(licenciada["imagem_url"])
             original = _validar_original_licenciada(conteudo, content_type)
-            formato = Image.open(io.BytesIO(original)).format
+            with Image.open(io.BytesIO(original)) as imagem_original:
+                formato = imagem_original.format
+                largura_original = imagem_original.width
+                altura_original = imagem_original.height
             extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
             url = publicar_imagem_capa(slug, original, extensao)
             fallback = url_imagem_capa_github(slug, extensao)
             url = _verificar_capa_publicada(url, fallback_url=fallback)
             resultado = dict(licenciada)
             resultado["imagem_url"] = url
+            resultado["imagem_largura"] = str(largura_original)
+            resultado["imagem_altura"] = str(altura_original)
             registrar_evento_imagem("capa_banco_licenciado_publicada", slug, "sucesso", {
                 "url": url,
                 "fonte": licenciada.get("imagem_fonte"),
@@ -429,6 +464,8 @@ def criar_capa_artigo(
         })
         return {
             "imagem_url": url,
+            "imagem_largura": str(COVER_SIZE[0]),
+            "imagem_altura": str(COVER_SIZE[1]),
             "imagem_fonte": f"Imagem gerada por IA — {provedor}",
             "imagem_query": prompt,
             "imagem_alt": f"Capa editorial sobre {titulo}",
@@ -453,6 +490,8 @@ def criar_capa_artigo(
         })
         return {
             "imagem_url": url,
+            "imagem_largura": str(COVER_SIZE[0]),
+            "imagem_altura": str(COVER_SIZE[1]),
             "imagem_fonte": "DigitalTech — arte editorial local emergencial",
             "imagem_query": f"{categoria}: {tema or titulo}",
             "imagem_alt": f"Capa editorial sobre {titulo}",
