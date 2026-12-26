@@ -147,6 +147,30 @@ class StockImageOnlyTests(unittest.TestCase):
         )
         self.assertTrue(ok)
 
+    def test_rivian_bicycle_article_rejects_pickup_truck_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Rivian"),
+            images._tokens("green electric pickup truck"),
+            "Rivian bicicletas elétricas para entregas Amazon",
+        )
+        self.assertFalse(ok)
+
+    def test_rivian_bicycle_article_accepts_electric_cargo_bicycle_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Rivian"),
+            images._tokens("electric cargo bicycle delivery"),
+            "Rivian bicicletas elétricas para entregas Amazon",
+        )
+        self.assertTrue(ok)
+
+    def test_image_search_prioritizes_summary_keywords(self):
+        consultas = imagem_service._montar_queries(
+            "Rivian anuncia novos produtos logísticos",
+            "Descubra os próximos projetos de Rivian em bicicletas elétricas e entregas com a Amazon.",
+        )
+        self.assertIn("bicicletas", consultas[0].casefold())
+        self.assertIn("rivian", consultas[0].casefold())
+
     def test_twitterwebviewer_topic_matches_social_platform_visual(self):
         ok, _ = images._corresponde_ao_item(
             images._tokens("Twitterwebviewer.com"),
