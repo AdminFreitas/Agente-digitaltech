@@ -492,6 +492,8 @@ def _montar_prompt_verificacao(artigo: dict) -> str:
     resumo = str(artigo.get("excerpt") or artigo.get("resumo") or "")
     conteudo = _obter_conteudo_artigo(artigo)
     return f"""Verifique o artigo abaixo como verificador factual editorial do DigitalTech.
+Sua função é inspecionar afirmações e orientar correções. Não decida se o conteúdo
+será publicado: a decisão de publicação pertence ao fluxo editorial, não ao revisor.
 Avalie o conteúdo FINAL usando exclusivamente as evidências abaixo.
 
 REGRAS OBRIGATÓRIAS:
