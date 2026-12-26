@@ -810,6 +810,27 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "MDN Web Docs",
         )
 
+    termos_dns = ("dns", "metadados dns", "registros dns")
+    if any(termo in texto for termo in termos_dns):
+        adicionar(
+            "https://www.rfc-editor.org/rfc/rfc1035",
+            "RFC 1035 — Domain Names and DNS Resource Records",
+            "IETF",
+        )
+        adicionar(
+            "https://developers.cloudflare.com/dns/",
+            "Cloudflare — DNS Documentation",
+            "Cloudflare",
+        )
+
+    termos_http = ("http", "cabeçalho", "cabecalho", "headers")
+    if any(termo in texto for termo in termos_http):
+        adicionar(
+            "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers",
+            "MDN — HTTP Headers Reference",
+            "Mozilla",
+        )
+
     return fontes
 
 
