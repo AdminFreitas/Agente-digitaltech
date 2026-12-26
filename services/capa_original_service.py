@@ -451,7 +451,12 @@ def criar_capa_artigo(
         registrar_evento_imagem("capa_banco_licenciado_publicada", slug, "sucesso", {
             "url": url,
             "fonte": licenciada.get("imagem_fonte"),
+            "autor": licenciada.get("imagem_autor"),
+            "credito_url": licenciada.get("imagem_credito_url"),
             "licenca": licenciada.get("imagem_licenca"),
+            "licenca_url": licenciada.get("imagem_licenca_url"),
+            "consulta": licenciada.get("imagem_query") or licenciada.get("consulta"),
+            "alt": licenciada.get("imagem_alt"),
             "largura": largura,
             "altura": altura,
         })
