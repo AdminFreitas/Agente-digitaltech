@@ -207,9 +207,6 @@ def executar_radar(
                 return resultado
         for _, topic, sinais, avaliacao in candidatos[:max_updates]:
             evidencias = _extrair_evidencias(sinais)
-            if not evidencias:
-                resultado["topicos_sem_evidencia"] += 1
-                continue
             evidencias, validacao_fontes, erros_pesquisa, tentativas_pesquisa = (
                 _pesquisar_fontes_com_retry(topic, sinais, evidencias)
             )
