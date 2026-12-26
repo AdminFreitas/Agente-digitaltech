@@ -619,8 +619,8 @@ _SINONIMOS_RELEVANCIA = {
     "registros": ("registro", "registros", "record", "records"),
     "ransomware": ("ransomware",),
     "phishing": ("phishing",),
-    "botnet": ("botnet", "botnets", "botnet network", "botnet infrastructure"),
-    "botnets": ("botnet", "botnets", "botnet network", "botnet infrastructure"),
+    "botnet": ("botnet", "botnets", "botnet network", "botnet infrastructure", "malware"),
+    "botnets": ("botnet", "botnets", "botnet network", "botnet infrastructure", "malware"),
     "c2": ("c2", "command and control", "c2 server", "c2 infrastructure"),
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
@@ -722,6 +722,7 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         return (
             _contem_termo_exato(texto_fonte, "botnet")
             or _contem_termo_exato(texto_fonte, "botnets")
+            or _contem_termo_exato(texto_fonte, "malware")
         ) and any(
             _contem_termo_exato(texto_fonte, termo)
             for termo in (
@@ -927,6 +928,19 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
                 "source_type": "official",
                 "source_role": "primary",
             })
+
+    termos_c2 = ("botnet", "botnets", "command and control", "c2")
+    if any(_contem_termo_exato(texto, termo) for termo in termos_c2):
+        adicionar(
+            "https://attack.mitre.org/tactics/TA0011/",
+            "MITRE ATT&CK — Command and Control",
+            "MITRE ATT&CK",
+        )
+        adicionar(
+            "https://attack.mitre.org/techniques/T1071/",
+            "MITRE ATT&CK — Application Layer Protocol",
+            "MITRE ATT&CK",
+        )
 
     termos_osint = (
         "superfície de ataque", "superficie de ataque",
