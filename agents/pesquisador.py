@@ -564,9 +564,9 @@ def _termos_busca_artigo(tema: str) -> list[str]:
         "smartphones": "mobile devices",
     }
     termos = []
-    for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", tema.lower()):
+    for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{1,}", tema.lower()):
         termo = termo.strip(".+#-")
-        if len(termo) < 4 or termo in stopwords:
+        if (len(termo) < 4 and termo not in _SIGLAS_TECNICAS_BUSCA) or termo in stopwords:
             continue
         if termo not in termos:
             termos.append(termo)
@@ -669,7 +669,7 @@ def _contem_termo_exato(texto: str, termo: str) -> bool:
 
 
 def _termos_especificos_relevancia(tema: str) -> list[str]:
-    tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+    tokens = re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{1,}", str(tema or "").lower())
     return [
         token_normalizado
         for token in dict.fromkeys(tokens)
@@ -1184,7 +1184,8 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
     "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor", "c2",
-    "ip", "url", "osint", "sql", "iam",
+    "ip", "url", "osint", "sql", "iam", "s3", "ec2", "rds", "eks", "gke", "aks",
+    "aws", "gcp", "ci", "cd", "go", "ai", "llm", "rag", "k8s", "mcp", "pki", "waf", "ct", "osv",
 })
 
 _SINONIMOS_BUSCA_TEMA = {
@@ -1214,7 +1215,7 @@ _SINONIMOS_BUSCA_TEMA = {
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
     "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
     "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
-    "dns": "domain name system", "cabeçalhos": "headers",
+    "dns": "domain name system", "s3": "amazon s3", "aws": "amazon web services", "cabeçalhos": "headers",
     "cabecalhos": "headers", "http": "hypertext transfer protocol",
     "varredura": "scanning", "varreduras": "scans",
     "ativa": "active", "passiva": "passive",
@@ -1225,7 +1226,8 @@ _SINONIMOS_BUSCA_TEMA = {
 _TERMOS_PRIORITARIOS_BUSCA = frozenset({
     "metadados", "metadado", "mercados", "mercado", "escuros", "escuro", "remoção", "remocao", "darknet", "darkweb", "marketplace", "takedown", "seizure", "dns", "cabeçalhos", "cabecalhos", "http",
     "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
-    "osint", "sql", "iam", "proxy", "proxies", "anonimato", "anônimo",
+    "osint", "sql", "iam", "s3", "aws", "ec2", "rds", "eks", "gke", "aks",
+    "proxy", "proxies", "anonimato", "anônimo",
     "anonimo", "anonima", "anonimos", "cibercrime", "ransomware",
     "phishing", "vulnerabilidades", "vulnerabilidade", "expostos",
     "exposto", "exposta", "expostas", "varredura", "zero-day", "zero_day",
@@ -1237,7 +1239,7 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
     """Prioriza termos técnicos específicos e descarta palavras genéricas da consulta."""
     tokens = [
         termo.strip(".+#-")
-        for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+        for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{1,}", str(tema or "").lower())
     ]
     grupos = []
     for termo in tokens:
@@ -1398,6 +1400,23 @@ def _descobrir_e_extrair_fontes(
             consultas_google.insert(0, consulta_crypto_secundaria)
         if consulta_crypto_primaria not in consultas_google:
             consultas_google.append(consulta_crypto_primaria)
+
+    if _contem_termo_exato(texto_tema_normalizado, "s3") or "amazon s3" in texto_tema_normalizado:
+        consulta_s3_secundaria = (
+            '("Amazon S3" OR "S3 storage") ("cost optimization" OR "storage costs" '
+            'OR "lifecycle" OR "intelligent-tiering") '
+            '(site:cloudzero.com OR site:finops.org OR site:cast.ai '
+            'OR site:cloudability.com OR site:nops.io OR site:cloudforecast.io)'
+        )
+        consulta_s3_primaria = (
+            '("Amazon S3" OR "S3") ("storage classes" OR "lifecycle" '
+            'OR "pricing" OR "intelligent-tiering") '
+            '(site:docs.aws.amazon.com OR site:aws.amazon.com/s3/pricing)'
+        )
+        if consulta_s3_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_s3_secundaria)
+        if consulta_s3_primaria not in consultas_google:
+            consultas_google.append(consulta_s3_primaria)
 
     if "pact" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado for termo in ("go", "golang", "api", "rest")
