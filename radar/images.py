@@ -523,7 +523,7 @@ def _fontes_openverse_adicionais(http_get=requests.get) -> str:
         return ""
 
 
-def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, Any]:
+def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: bool = True) -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
@@ -544,9 +544,10 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, An
             payload = response.json()
             if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
                 raise ValueError("resposta_openverse_formato_invalido")
-            if fontes:
-                # A busca filtrada amplia as 20 fontes novas, mas a consulta
-                # geral também é mantida para não excluir provedores anteriores.
+            if fontes and incluir_geral:
+                # Executa a busca geral apenas na primeira consulta do item;
+                # as consultas seguintes continuam cobrindo os 20 acervos sem
+                # duplicar chamadas e consumir a cota anônima do Openverse.
                 try:
                     geral = http_get(
                         OPENVERSE_API,
@@ -713,14 +714,17 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         alternativas = [consulta, f"{nome} robot in operation", f"{nome} robotics", nome]
     else:
         alternativas = [consulta, nome]
-    consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
+    consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))[:4]
     candidatos: list[tuple[tuple[int, int], dict[str, str]]] = []
     erro_servico: Exception | None = None
     fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
-    for termo in consultas:
+    for indice, termo in enumerate(consultas):
         try:
-            payload = _consultar_openverse(termo, http_get, fontes=fontes_adicionais)
+            payload = _consultar_openverse(
+                termo, http_get, fontes=fontes_adicionais,
+                incluir_geral=(indice == 0),
+            )
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
