@@ -73,7 +73,7 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
             "mensagem": "DIGITALTECH_GITHUB_TOKEN é necessário para verificar a página do artigo.",
         }]
 
-    from services.github_service import artigo_existe
+    from services.site_content_recovery import garantir_artigo_publicado_no_site
 
     if SessionLocal is None:
         raise RuntimeError("DATABASE_URL não configurado.")
@@ -126,21 +126,24 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
         }).mappings().all()
         ids = []
         for row in pendentes:
-            slug = str(row.get("slug") or "").strip()
-            if not slug:
-                continue
-            # O status no Neon não basta: o blog consome Markdown versionado
-            # no repositório DigitalTech. Não divulgar links ainda inexistentes.
-            if not artigo_existe(slug):
+            artigo_id = int(row["id"])
+            try:
+                sincronizacao = garantir_artigo_publicado_no_site(artigo_id)
+                if sincronizacao.get("status") == "sincronizado":
+                    print(
+                        f"[SOCIAL][linkedin] Arquivo do artigo {artigo_id} "
+                        "reconciliado no repositório DigitalTech.",
+                        flush=True,
+                    )
+                ids.append(artigo_id)
+                if len(ids) >= limite:
+                    break
+            except Exception as erro:
                 print(
-                    f"[SOCIAL][linkedin] Artigo {row['id']} aguardando arquivo "
-                    f"content/artigos/{slug}.md no DigitalTech.",
+                    f"[SOCIAL][linkedin] Artigo {artigo_id} não está pronto para "
+                    f"distribuição: {str(erro)[:500]}",
                     flush=True,
                 )
-                continue
-            ids.append(int(row["id"]))
-            if len(ids) >= limite:
-                break
     finally:
         db.close()
 
