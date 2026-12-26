@@ -181,7 +181,7 @@ def _montar_prompt_retentativa_verificacao(
 ) -> str:
     """Solicita correção de formato e enumera as únicas URLs permitidas."""
     resposta_limitada = resposta[:12000]
-    lista_urls = "\\n".join(f"- {url}" for url in sorted(urls_validas or set()))
+    lista_urls = "\n".join(f"- {url}" for url in sorted(urls_validas or set()))
     return f"""{prompt_original}
 
 A tentativa anterior não pôde ser validada pelo código.
