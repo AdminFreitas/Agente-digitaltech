@@ -378,6 +378,8 @@ Regras editoriais obrigatorias:
 - Acrescente apenas contexto que possa ser sustentado pelo material.
 - Use prioritariamente o conteúdo extraído acima; o resumo RSS é apenas apoio.
 - Se o conteúdo extraído não sustentar uma informação, não a apresente como fato.
+- Não afirme que não existem dados oficiais, que algo não foi quantificado, que não há estudos ou que uma organização não se pronunciou, salvo quando uma evidência extraída declarar explicitamente essa ausência e delimitar seu alcance.
+- Quando um dado não estiver presente no material consultado, omita-o; não transforme a ausência no material em uma afirmação de inexistência no mundo.
 - NAO invente informacao.
 - Se o material for curto, o texto tambem deve ser curto.
 - Nao invente detalhes para atingir uma quantidade de palavras.

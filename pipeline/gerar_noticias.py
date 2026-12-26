@@ -130,12 +130,23 @@ def gerar_e_processar_noticia(
         consulta_url = tema.strip().casefold()
         filtrados = []
         for candidato in candidatos_brutos:
-            texto_item = " ".join([
-                str(getattr(candidato, "titulo", "") or ""),
-                str(getattr(candidato, "resumo", "") or ""),
-                str(getattr(candidato, "link", "") or ""),
-                str(getattr(candidato, "fonte", "") or ""),
-            ]).casefold()
+            if isinstance(candidato, dict):
+                campos_candidato = (
+                    candidato.get("titulo", ""),
+                    candidato.get("resumo", ""),
+                    candidato.get("link", ""),
+                    candidato.get("fonte", ""),
+                )
+            else:
+                campos_candidato = (
+                    getattr(candidato, "titulo", ""),
+                    getattr(candidato, "resumo", ""),
+                    getattr(candidato, "link", ""),
+                    getattr(candidato, "fonte", ""),
+                )
+            texto_item = " ".join(
+                str(valor or "") for valor in campos_candidato
+            ).casefold()
             if consulta_url.startswith(("http://", "https://")):
                 if consulta_url in texto_item:
                     filtrados.append(candidato)
@@ -198,10 +209,13 @@ def gerar_e_processar_noticia(
         # Quando o EditorChefe agrupou cobertura independente da mesma história,
         # extrai essas URLs antes da redação para permitir confirmação cruzada.
         falhas_fontes_relacionadas = 0
-        for url_relacionada in getattr(item, "links_relacionados", [])[:3]:
-            url_relacionada = str(url_relacionada or "").strip()
-            if not url_relacionada or url_relacionada == item.link:
-                continue
+        urls_relacionadas = list(dict.fromkeys(
+            str(url or "").strip()
+            for url in getattr(item, "links_relacionados", [])
+            if str(url or "").strip().startswith(("https://", "http://"))
+            and str(url or "").strip() != item.link
+        ))
+        for url_relacionada in urls_relacionadas[:3]:
             extra = extrair_conteudo_fonte(url_relacionada)
             if extra.get("fonte_extraida") and extra.get("conteudo_fonte"):
                 evidencias.append({
