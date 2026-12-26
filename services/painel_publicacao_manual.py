@@ -50,14 +50,14 @@ def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | Non
 
     if valor.startswith("data:image/"):
         match = re.fullmatch(
-            r"data:image/(jpeg|jpg|png|gif|webp);base64,([A-Za-z0-9+/=\\r\\n\\t ]+)",
+            r"data:image/(jpeg|jpg|png|gif|webp);base64,([A-Za-z0-9+/=\r\n\t ]+)",
             valor,
             flags=re.IGNORECASE,
         )
         if not match:
             raise ValueError("O arquivo deve ser JPEG, PNG, GIF ou WebP.")
         mime = match.group(1).lower()
-        base64_limpo = re.sub(r"\\s+", "", match.group(2))
+        base64_limpo = re.sub(r"\s+", "", match.group(2))
         if len(base64_limpo) > 4 * ((12 * 1024 * 1024 + 2) // 3):
             raise ValueError("A imagem excede o limite de 12 MB.")
         try:
@@ -68,9 +68,9 @@ def _imagem_manual(slug: str, titulo: str, categoria: str, imagem_url: str | Non
             raise ValueError("A imagem enviada está vazia ou excede 12 MB.")
 
         assinaturas = {
-            "jpeg": (dados.startswith(b"\\xff\\xd8\\xff"), "jpg"),
-            "jpg": (dados.startswith(b"\\xff\\xd8\\xff"), "jpg"),
-            "png": (dados.startswith(b"\\x89PNG\\r\\n\\x1a\\n"), "png"),
+            "jpeg": (dados.startswith(b"\xff\xd8\xff"), "jpg"),
+            "jpg": (dados.startswith(b"\xff\xd8\xff"), "jpg"),
+            "png": (dados.startswith(b"\x89PNG\r\n\x1a\n"), "png"),
             "gif": (dados.startswith((b"GIF87a", b"GIF89a")), "gif"),
             "webp": (len(dados) >= 12 and dados[:4] == b"RIFF" and dados[8:12] == b"WEBP", "webp"),
         }
