@@ -339,7 +339,8 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         for item in independentes_validas
     }
     total_grupos_independentes = len(grupos_independentes)
-    aprovada = bool(primarias) and total_grupos_independentes >= 2
+    # Uma fonte extraída e classificada já permite análise editorial; a falta de corroboração adicional vira limitação, não veto.
+    aprovada = bool(primarias or independentes_validas)
 
     problemas = []
     if not primarias:
@@ -374,7 +375,7 @@ def avaliar_fontes_independentes(evidencias: list[dict[str, Any]] | None) -> dic
         "total_dominios": len(por_dominio),
         "fontes_invalidas": fontes_invalidas,
         "problemas": problemas,
-        "limitacao": "exige_uma_fonte_primaria_e_dois_grupos_independentes_por_organizacao_e_autoria",
+        "limitacao": "preferencia_por_fonte_primaria_e_corroboração_independente; insuficiência registrada como limitação",
     }
 
 
