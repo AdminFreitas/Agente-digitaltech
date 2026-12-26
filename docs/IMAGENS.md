@@ -10,7 +10,7 @@
 6. Armazenar a imagem no repositório do site e confirmar a URL pública antes de persistir/publicar.
 7. Registrar origem, autor, link de crédito, licença ou indicação de geração por IA.
 
-A imagem fornecida pelo proprietário no painel manual é preservada byte a byte. Ela não é substituída pela busca nem enviada à revisão editorial de imagens.
+A imagem fornecida pelo proprietário no painel manual é preservada sem substituição ou processamento pela cadeia automática. Ela não é enviada à revisão editorial de imagens.
 
 ## Bancos já existentes preservados
 
