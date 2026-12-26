@@ -1,0 +1,119 @@
+"""Geração de imagens editoriais por provedores gratuitos.
+
+A cadeia não usa modelos pagos. AI Horde é a primeira opção (workers voluntários);
+Pollinations Classic é o segundo fallback gratuito, limitado a uma imagem/45 s/IP.
+Toda resposta é validada como imagem antes de ser devolvida.
+"""
+from __future__ import annotations
+
+import time
+from urllib.parse import quote
+
+import httpx
+
+TIMEOUT = 30
+HORDE_BASE = "https://aihorde.net/api/v2"
+POLLINATIONS_BASE = "https://image.pollinations.ai/prompt"
+
+
+def _baixar_imagem(url: str, *, timeout: int = TIMEOUT) -> bytes:
+    with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        response = client.get(url, headers={"User-Agent": "DigitalTech/1.0"})
+        response.raise_for_status()
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+        if not content_type.startswith("image/"):
+            raise ValueError(f"Resposta do gerador não é imagem: {content_type or 'sem Content-Type'}.")
+        if not response.content:
+            raise ValueError("O gerador retornou uma imagem vazia.")
+        return response.content
+
+
+def _gerar_ai_horde(prompt: str, timeout_total: int = 360) -> bytes:
+    """Usa a rede pública de workers voluntários do AI Horde."""
+    headers = {
+        "apikey": "0000000000",
+        "Client-Agent": "DigitalTech:1.0:contact@digitaltech.digital",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "prompt": prompt,
+        "params": {
+            "width": 1024,
+            "height": 576,
+            "steps": 25,
+            "cfg_scale": 7.0,
+            "sampler_name": "k_euler_a",
+            "n": 1,
+        },
+        "nsfw": False,
+        "censor_nsfw": True,
+        "models": ["stable_diffusion"],
+    }
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+        response = client.post(f"{HORDE_BASE}/generate/async", headers=headers, json=payload)
+        response.raise_for_status()
+        request_id = str(response.json().get("id") or "").strip()
+        if not request_id:
+            raise RuntimeError("AI Horde não retornou o identificador da geração.")
+
+        deadline = time.monotonic() + timeout_total
+        while time.monotonic() < deadline:
+            status_response = client.get(
+                f"{HORDE_BASE}/generate/check/{request_id}",
+                headers={"Client-Agent": headers["Client-Agent"]},
+            )
+            status_response.raise_for_status()
+            status = status_response.json()
+            if status.get("faulted"):
+                raise RuntimeError("AI Horde informou falha na geração.")
+            if status.get("done"):
+                result_response = client.get(
+                    f"{HORDE_BASE}/generate/status/{request_id}",
+                    headers={"Client-Agent": headers["Client-Agent"]},
+                )
+                result_response.raise_for_status()
+                generations = result_response.json().get("generations") or []
+                if not generations:
+                    raise RuntimeError("AI Horde concluiu sem entregar imagem.")
+                image_value = str(generations[0].get("img") or "").strip()
+                if image_value.startswith(("https://", "http://")):
+                    return _baixar_imagem(image_value)
+                raise RuntimeError("AI Horde retornou formato de imagem não reconhecido.")
+            time.sleep(min(8, max(3, int(status.get("wait_time") or 5))))
+    raise TimeoutError("AI Horde excedeu o tempo máximo de espera.")
+
+
+def _gerar_pollinations(prompt: str) -> bytes:
+    """Usa o endpoint Classic sem conta, sujeito ao limite público por IP."""
+    url = f"{POLLINATIONS_BASE}/{quote(prompt, safe='')}"
+    with httpx.Client(timeout=90, follow_redirects=True) as client:
+        response = client.get(
+            url,
+            params={"width": 768, "height": 432},
+            headers={"Accept": "image/jpeg", "User-Agent": "DigitalTech/1.0"},
+        )
+        if response.status_code == 402:
+            raise RuntimeError("Pollinations atingiu o limite gratuito temporário (HTTP 402).")
+        response.raise_for_status()
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+        if not content_type.startswith("image/") or not response.content:
+            raise ValueError("Pollinations não retornou um arquivo de imagem válido.")
+        return response.content
+
+
+def gerar_imagem_ia(prompt: str) -> tuple[bytes, str]:
+    """Tenta dois geradores gratuitos; retorna bytes e nome do provedor."""
+    if not isinstance(prompt, str) or len(prompt.strip()) < 12:
+        raise ValueError("Prompt insuficiente para gerar uma capa temática.")
+    erros = []
+    for provedor, funcao in (
+        ("AI Horde", _gerar_ai_horde),
+        ("Pollinations Classic", _gerar_pollinations),
+    ):
+        try:
+            dados = funcao(prompt.strip())
+            if dados:
+                return dados, provedor
+        except Exception as erro:
+            erros.append(f"{provedor}: {str(erro)[:300]}")
+    raise RuntimeError("Todos os geradores gratuitos falharam: " + " | ".join(erros))
