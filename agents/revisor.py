@@ -46,26 +46,25 @@ _SCHEMA_VERIFICACAO_FACTUAL = {
 
 
 def _gerar_resposta_verificacao(prompt: str) -> str:
-    """Usa saída JSON com schema validado e fallback gratuito Groq/Gemini."""
-    try:
-        resultado = gerar_json_com_metadados(
-            prompt=prompt,
-            nome_funcao="verificar_afirmacoes_factuais",
-            descricao_funcao=(
-                "Avalia afirmações factuais do artigo somente contra as evidências fornecidas. "
-                "Cada afirmação deve apontar para uma URL exata ou ser marcada como não suportada."
-            ),
-            schema=_SCHEMA_VERIFICACAO_FACTUAL,
-            tentativas_por_modelo=2,
-        )
-        dados = resultado.get("dados") if isinstance(resultado, dict) else None
-        if not isinstance(dados, dict):
-            raise ValueError("resposta_estruturada_sem_objeto")
-        return json.dumps(dados, ensure_ascii=False)
-    except Exception as exc:
-        # Último fallback textual continua sujeito ao parser e à validação factual local.
-        print(f"[Revisor] JSON estruturado indisponível; tentando resposta textual validável: {exc}")
-        return gerar_texto(prompt)
+    """Obtém exclusivamente uma resposta JSON estruturada e validada por schema.
+
+    Não substitui uma falha de saída estruturada por texto livre: sem contrato
+    válido, a verificação falha fechada e os pipelines bloqueiam a persistência.
+    """
+    resultado = gerar_json_com_metadados(
+        prompt=prompt,
+        nome_funcao="verificar_afirmacoes_factuais",
+        descricao_funcao=(
+            "Avalia afirmações factuais do artigo somente contra as evidências fornecidas. "
+            "Cada afirmação deve apontar para uma URL exata ou ser marcada como não suportada."
+        ),
+        schema=_SCHEMA_VERIFICACAO_FACTUAL,
+        tentativas_por_modelo=2,
+    )
+    dados = resultado.get("dados") if isinstance(resultado, dict) else None
+    if not isinstance(dados, dict):
+        raise ValueError("resposta_estruturada_sem_objeto")
+    return json.dumps(dados, ensure_ascii=False)
 
 
 
