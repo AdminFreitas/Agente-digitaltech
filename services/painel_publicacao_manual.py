@@ -20,6 +20,10 @@ from repositories.noticia_repository import NoticiaRepository
 from services import github_service
 from services.capa_original_service import criar_capa_artigo
 from agents import publisher
+from services.daily_publication_limits import (
+    LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
+    categoria_cota_conteudo,
+)
 
 
 def _slugify(value: str) -> str:
@@ -274,13 +278,33 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         "keyword_principal": dados_seo["keyword_principal"],
         "keywords_secundarias": dados_seo["keywords_secundarias"],
     }
-    if tipo == "artigo":
-        github = publisher.publicar_no_github(artigo_publicacao, imagem)
-        ArtigoRepository(db).publicar(ref_id)
-    else:
-        markdown_final = _frontmatter_noticia(artigo_publicacao, imagem)
-        github = github_service.publicar_noticia(slug, markdown_final, titulo_seo)
-        NoticiaRepository(db).publicar(ref_id)
+    categoria_cota = categoria_cota_conteudo(db, tipo, ref_id)
+    try:
+        reserva_cota_id = reservar_cota_diaria(
+            db, categoria_cota, f"manual:{tipo}:{ref_id}"
+        )
+    except LimiteDiarioAtingido as exc:
+        raise ValueError(str(exc)) from exc
+
+    try:
+        if tipo == "artigo":
+            github = publisher.publicar_no_github(artigo_publicacao, imagem)
+            ArtigoRepository(db).publicar(ref_id)
+        else:
+            markdown_final = _frontmatter_noticia(artigo_publicacao, imagem)
+            github = github_service.publicar_noticia(slug, markdown_final, titulo_seo)
+            NoticiaRepository(db).publicar(ref_id)
+        atualizar_reserva_cota(db, reserva_cota_id, "published")
+        db.commit()
+    except Exception:
+        # Após a chamada externa, qualquer falha de confirmação é conservadora:
+        # a publicação pode ter sido aceita e a cota não deve ser liberada.
+        try:
+            atualizar_reserva_cota(db, reserva_cota_id, "uncertain")
+            db.commit()
+        except Exception:
+            db.rollback()
+        raise
 
     return {
         "ok": True, "id": f"{tipo}:{ref_id}", "tipo": tipo,
