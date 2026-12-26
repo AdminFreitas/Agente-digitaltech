@@ -31,7 +31,7 @@ DOMINIOS_SECUNDARIOS = {
     "krebsonsecurity.com", "therecord.media", "infosecurity-magazine.com",
     "helpnetsecurity.com", "scmagazine.com", "thehackernews.com",
     "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
-    "theregister.com", "portswigger.net", "securelist.com", "welivesecurity.com",
+    "theregister.com",
 }
 DOMINIOS_BAIXA_CONFIABILIDADE = {
     "reddit.com", "medium.com", "substack.com", "x.com",
