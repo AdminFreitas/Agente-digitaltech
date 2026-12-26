@@ -14,10 +14,14 @@ from services.image_audit import registrar_evento_imagem
 from services.imagem_service import buscar_imagem_capa
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
-MIN_WIDTH = 640
-MIN_HEIGHT = 360
+# O banco de imagens já filtra candidatos com pelo menos 320 px em cada
+# dimensão. Não exigir 640x360 evita reprovar fotos legítimas em orientação
+# retrato ou miniaturas grandes; a capa é servida no tamanho original.
+MIN_WIDTH = 320
+MIN_HEIGHT = 320
+MIN_PIXELS = 320 * 320
 COVER_SIZE = (1200, 630)
-SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF"}
+SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF", "WEBP"}
 
 
 def _normalizar_gerada(conteudo: bytes) -> bytes:
@@ -46,27 +50,42 @@ def _normalizar_gerada(conteudo: bytes) -> bytes:
     return result
 
 
-def _validar_original_licenciada(conteudo: bytes, content_type: str) -> bytes:
+def _validar_original_licenciada(conteudo: bytes, content_type: str = "") -> bytes:
+    """Valida os bytes reais; Content-Type incorreto/ausente não reprova sozinho.
+
+    O MIME informado pelo servidor é registrado, mas a decisão de formato é
+    tomada pelo decodificador Pillow. Assim, CDN com application/octet-stream
+    não faz uma imagem íntegra ser confundida com arquivo inválido.
+    """
     if not conteudo or len(conteudo) > MAX_IMAGE_BYTES:
         raise ValueError("Imagem licenciada vazia ou acima do limite de 12 MB.")
     tipo = (content_type or "").split(";", 1)[0].strip().lower()
-    if not tipo.startswith("image/"):
-        raise ValueError(f"Resposta não é uma imagem: Content-Type={tipo or 'ausente'}.")
     try:
         with Image.open(io.BytesIO(conteudo)) as source:
             source.verify()
         with Image.open(io.BytesIO(conteudo)) as source:
-            if source.format not in SUPPORTED_FORMATS:
+            formato = str(source.format or "").upper()
+            if formato not in SUPPORTED_FORMATS:
                 raise ValueError(
-                    f"Formato {source.format or 'desconhecido'} não suportado pelo LinkedIn."
+                    f"Formato real {formato or 'desconhecido'} não suportado para a capa."
                 )
-            if source.width < MIN_WIDTH or source.height < MIN_HEIGHT:
+            largura, altura = source.size
+            if (
+                largura < MIN_WIDTH
+                or altura < MIN_HEIGHT
+                or largura * altura < MIN_PIXELS
+            ):
                 raise ValueError(
-                    f"Resolução insuficiente: {source.width}x{source.height}."
+                    f"Resolução insuficiente: {largura}x{altura}; "
+                    f"mínimo {MIN_WIDTH}x{MIN_HEIGHT} e {MIN_PIXELS} pixels."
                 )
+            # verify() checa a estrutura; load() força a decodificação dos pixels.
+            source.load()
     except (UnidentifiedImageError, OSError) as erro:
-        raise ValueError(f"Imagem licenciada corrompida ou inválida: {erro}") from erro
-    # Preserva os bytes originais: imagens CC BY-ND não podem ser adaptadas.
+        raise ValueError(
+            f"Bytes não formam uma imagem íntegra (Content-Type={tipo or 'ausente'}): {erro}"
+        ) from erro
+    # Mantém os bytes originais para respeitar as condições da licença.
     return conteudo
 
 
@@ -357,10 +376,32 @@ def _verificar_capa_publicada(
 def _baixar_original(url: str) -> tuple[bytes, str]:
     if not url or not url.startswith(("https://", "http://")):
         raise ValueError("URL da imagem licenciada inválida.")
+    cabecalhos = {
+        "User-Agent": "DigitalTechBot/1.0",
+        "Accept": "image/avif,image/webp,image/*,*/*;q=0.8",
+    }
+    partes: list[bytes] = []
+    total = 0
     with httpx.Client(timeout=30, follow_redirects=True) as client:
-        response = client.get(url, headers={"User-Agent": "DigitalTechBot/1.0"})
-        response.raise_for_status()
-    return response.content, response.headers.get("Content-Type", "")
+        with client.stream("GET", url, headers=cabecalhos) as response:
+            response.raise_for_status()
+            tamanho_declarado = response.headers.get("Content-Length")
+            if tamanho_declarado:
+                try:
+                    if int(tamanho_declarado) > MAX_IMAGE_BYTES:
+                        raise ValueError("Imagem licenciada excede 12 MB.")
+                except ValueError as erro:
+                    if "excede" in str(erro):
+                        raise
+            for parte in response.iter_bytes():
+                if not parte:
+                    continue
+                total += len(parte)
+                if total > MAX_IMAGE_BYTES:
+                    raise ValueError("Imagem licenciada excede 12 MB durante o download.")
+                partes.append(parte)
+            content_type = response.headers.get("Content-Type", "")
+    return b"".join(partes), content_type
 
 
 def criar_capa_artigo(
@@ -383,25 +424,38 @@ def criar_capa_artigo(
     candidatos_validados: dict[str, tuple[bytes, str]] = {}
 
     def validar_candidato(imagem: dict[str, Any]) -> bool:
-        url_candidato = str(imagem.get("imagem_url") or "")
-        if not url_candidato:
+        urls = [
+            str(imagem.get("imagem_url") or "").strip(),
+            str(imagem.get("imagem_url_alternativa") or "").strip(),
+        ]
+        urls = list(dict.fromkeys(url for url in urls if url))
+        if not urls:
             return False
-        try:
-            from radar.images import _validar_url_imagem
-            if not _validar_url_imagem(url_candidato):
-                return False
-            conteudo, content_type = _baixar_original(url_candidato)
-            original = _validar_original_licenciada(conteudo, content_type)
-            candidatos_validados[url_candidato] = (original, content_type)
-            return True
-        except Exception as erro:
-            print(
-                "[Imagens] Candidato descartado; a pesquisa continuará | "
-                f"fonte={imagem.get('imagem_fonte', 'desconhecida')} | "
-                f"erro={type(erro).__name__}: {str(erro)[:180]}",
-                flush=True,
-            )
-            return False
+        from radar.images import _validar_url_imagem
+        diagnosticos = []
+        for url_candidato in urls:
+            try:
+                if not _validar_url_imagem(url_candidato):
+                    diagnosticos.append(f"{url_candidato[:100]}: acesso/MIME indisponível")
+                    continue
+                conteudo, content_type = _baixar_original(url_candidato)
+                original = _validar_original_licenciada(conteudo, content_type)
+                candidatos_validados[url_candidato] = (original, content_type)
+                # Atualiza o candidato para a URL efetivamente validada.
+                imagem["imagem_url"] = url_candidato
+                return True
+            except Exception as erro:
+                diagnosticos.append(
+                    f"{url_candidato[:100]}: {type(erro).__name__}: {str(erro)[:140]}"
+                )
+        print(
+            "[Imagens] Candidato descartado após testar URLs disponíveis; "
+            "a pesquisa continuará | "
+            f"fonte={imagem.get('imagem_fonte', 'desconhecida')} | "
+            f"diagnosticos={' || '.join(diagnosticos)[:500]}",
+            flush=True,
+        )
+        return False
 
     try:
         licenciada = buscar_imagem_capa(
@@ -435,8 +489,8 @@ def criar_capa_artigo(
             formato = imagem_original.format
             largura = imagem_original.width
             altura = imagem_original.height
-        extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}.get(formato)
-        if not extensao or min(largura, altura) < 320:
+        extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif", "WEBP": "webp"}.get(formato)
+        if not extensao or min(largura, altura) < MIN_WIDTH or largura * altura < MIN_PIXELS:
             raise ValueError("Formato ou dimensões da imagem não são aceitos.")
 
         url = publicar_imagem_capa(slug, original, extensao)
