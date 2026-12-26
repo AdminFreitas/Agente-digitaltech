@@ -90,9 +90,10 @@ def salvar_artigo(db, artigo: dict, imagem: dict | None, automatic_run_id: int |
 
     return repo.criar(
         slug=artigo["slug"],
-        titulo=artigo.get("titulo_seo") or artigo["titulo"],
+        # Preserva o título editorial; o título SEO fica em sua coluna própria.
+        titulo=artigo["titulo"],
         categoria_id=categoria_id,
-        resumo=artigo.get("meta_description") or artigo.get("excerpt", ""),
+        resumo=artigo.get("excerpt", ""),
         conteudo_markdown=artigo["conteudo_markdown"],
         status="rascunho",
         imagem_url=imagem["imagem_url"] if imagem else None,
@@ -101,6 +102,8 @@ def salvar_artigo(db, artigo: dict, imagem: dict | None, automatic_run_id: int |
         imagem_fonte=imagem["imagem_fonte"] if imagem else None,
         imagem_query=imagem["imagem_query"] if imagem else None,
         imagem_alt=imagem["imagem_alt"] if imagem else None,
+        meta_title=artigo.get("titulo_seo") or artigo.get("meta_title"),
+        meta_description=artigo.get("meta_description"),
         automatic_run_id=automatic_run_id,
     )
 
@@ -185,6 +188,11 @@ def publicar(db, artigo_id: int) -> dict:
     for campo in campos_opcionais:
         if hasattr(artigo_db, campo):
             artigo[campo] = getattr(artigo_db, campo)
+
+    # A coluna do Neon chama-se meta_title; o front matter usa titulo_seo.
+    meta_title = getattr(artigo_db, "meta_title", None)
+    if meta_title:
+        artigo["titulo_seo"] = meta_title
 
     imagem = None
     if artigo_db.imagem_url:

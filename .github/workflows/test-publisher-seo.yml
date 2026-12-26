@@ -1,0 +1,30 @@
+name: Testes de persistência SEO de artigos
+
+on:
+  pull_request:
+    paths:
+      - "agents/publisher.py"
+      - "tests/test_publisher_seo_persistence.py"
+      - ".github/workflows/test-publisher-seo.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  testes-seo:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Testar persistência e reconstrução SEO
+        run: pytest -q tests/test_publisher_seo_persistence.py
