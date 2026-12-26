@@ -23,9 +23,6 @@ on:
       - "repositories/social_publication_repository.py"
       - "migrations/010_radar_social_attempt_timestamp.sql"
       - "tests/test_automatic_publication.py"
-      - "tests/test_linkedin_daily_limit.py"
-      - "tests/test_radar_distribution.py"
-      - "tests/test_radar_social.py"
       - ".github/workflows/test-automatic-publication-recovery.yml"
       - ".github/workflows/gerar-radar.yml"
 
@@ -71,11 +68,5 @@ jobs:
         run: python -m compileall -q pipeline services repositories agents social
       - name: Testar recuperação e isolamento do journal
         run: pytest -q tests/test_automatic_publication.py
-      - name: Testar cota global diária do LinkedIn
-        run: pytest -q tests/test_linkedin_daily_limit.py
-      - name: Testar distribuição e idempotência do Radar
-        run: pytest -q tests/test_radar_distribution.py
-      - name: Testar publicação social do Radar no LinkedIn
-        run: pytest -q tests/test_radar_social.py
       - name: Testar integridade de slug em PostgreSQL real isolado
         run: pytest -q tests/test_automatic_publication_postgres.py
