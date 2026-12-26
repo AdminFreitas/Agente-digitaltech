@@ -141,7 +141,7 @@ def validar_metadados_seo(artigo: dict) -> list[str]:
 
 def _normalizar_titulo_fonte(titulo: str) -> str:
     """Normaliza títulos para detectar republicações evidentes."""
-    return re.sub(r"[^\\w]+", " ", str(titulo or "").casefold()).strip()
+    return re.sub(r"[^\w]+", " ", str(titulo or "").casefold()).strip()
 
 
 def validar_corroboracao(fontes: list[dict]) -> dict:
