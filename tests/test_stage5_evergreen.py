@@ -125,3 +125,40 @@ def test_gate_seo_geo_reprova_score_um_ponto_abaixo_do_minimo():
     resultado = avaliar_gate_seo_geo(artigo)
     assert resultado['aprovado'] is False
     assert 'seo_score_abaixo_do_minimo:74<75' in resultado['bloqueios']
+
+
+def test_corroboração_nao_conta_marcas_do_mesmo_grupo_editorial():
+    evidencias = [
+        _evidencia('https://nist.gov/guide'),
+        _evidencia('https://wired.com/story', 'Autor A', 'Wired'),
+        _evidencia('https://arstechnica.com/article', 'Autor B', 'Ars Technica'),
+    ]
+    resultado = avaliar_corroboração_evergreen(evidencias)
+    assert resultado['aprovada'] is False
+    assert resultado['fontes_secundarias_independentes'] == 1
+
+
+def test_corroboração_normaliza_espacos_no_nome_do_autor():
+    evidencias = [
+        _evidencia('https://nist.gov/guide'),
+        _evidencia('https://reuters.com/a', 'Jane Doe', 'Reuters'),
+        _evidencia('https://apnews.com/b', 'Jane   Doe', 'Associated Press'),
+    ]
+    resultado = avaliar_corroboração_evergreen(evidencias)
+    assert resultado['aprovada'] is False
+    assert resultado['fontes_secundarias_independentes'] == 1
+
+
+def test_links_internos_nao_perdem_prosa_apos_bloco_de_codigo_fechado():
+    corpo = (
+        "Exemplo de implementação.\\n\\n"
+        "```python\\n"
+        "endpoint = 'API REST'\\n"
+        "```\\n\\n"
+        "A explicação também compara API REST com outras arquiteturas."
+    )
+    catalogo = [{'slug': 'api-rest-segura', 'titulo': 'API REST'}]
+    resultado = inserir_links_internos(corpo, catalogo)
+    assert resultado['quantidade'] == 1
+    assert "endpoint = 'API REST'" in resultado['conteudo_markdown']
+    assert "compara [API REST](/artigos/api-rest-segura)" in resultado['conteudo_markdown']
