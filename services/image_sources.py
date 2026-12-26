@@ -515,8 +515,8 @@ PROVEDORES_ADICIONAIS = (
 )
 
 
-def buscar_imagem_em_bancos_adicionais(query: str) -> dict | None:
-    """Consulta os bancos adicionais; falha isolada de um provedor não encerra a busca."""
+def buscar_imagem_em_bancos_adicionais(query: str, validador=None) -> dict | None:
+    """Consulta bancos adicionais; falhas e resultados irrelevantes não encerram a busca."""
     termo = " ".join(str(query or "").split())[:240]
     if not termo:
         return None
@@ -525,9 +525,11 @@ def buscar_imagem_em_bancos_adicionais(query: str) -> dict | None:
             continue
         try:
             resultado = funcao(termo)
-            if resultado:
+            if resultado and (validador is None or validador(resultado)):
                 print(f"[Imagem] Resultado encontrado em {nome}.", flush=True)
                 return resultado
+            if resultado:
+                print(f"[Imagem] Resultado de {nome} não passou na validação de relevância.", flush=True)
         except Exception as erro:
             print(
                 f"[Imagem] Provedor {nome} indisponível | tipo={type(erro).__name__}.",
