@@ -242,6 +242,7 @@ def _buscar_no_pexels(query: str) -> dict | None:
 
 
 def _buscar_no_pixabay(query: str) -> dict | None:
+    """Busca no Pixabay e escolhe o resultado com maior correspondência textual."""
     if not PIXABAY_API_KEY:
         return None
     print(f'[Imagem] Buscando "{query}" no Pixabay')
@@ -254,25 +255,41 @@ def _buscar_no_pixabay(query: str) -> dict | None:
                 "image_type": "photo",
                 "orientation": "horizontal",
                 "safesearch": "true",
-                "per_page": 10,
+                "per_page": 30,
             },
             timeout=TIMEOUT,
         )
         resp.raise_for_status()
         fotos = resp.json().get("hits", [])
-        if not fotos:
+        termos = {
+            token.lower() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", query)
+        }
+        melhor = None
+        melhor_pontuacao = 0
+        for foto in fotos:
+            if not isinstance(foto, dict):
+                continue
+            tags = {
+                token.lower() for token in re.findall(
+                    r"[a-zA-Z0-9À-ÿ]{3,}", str(foto.get("tags") or "")
+                )
+            }
+            pontuacao = len(termos & tags)
+            if pontuacao > melhor_pontuacao and foto.get("largeImageURL"):
+                melhor = foto
+                melhor_pontuacao = pontuacao
+        if not melhor:
             return None
-        foto = random.choice(fotos)
         return {
-            "url": foto["webformatURL"],
-            "autor": foto["user"],
-            "link": foto["pageURL"],
+            "url": melhor["largeImageURL"],
+            "autor": melhor.get("user") or "Pixabay contributor",
+            "link": melhor.get("pageURL") or "https://pixabay.com/",
             "fonte": "Pixabay",
             "query": query,
-            "alt": foto.get("tags") or query,
+            "alt": melhor.get("tags") or query,
         }
     except Exception as e:
-        print(f"[Imagem] Pixabay falhou para '{query}': {e}")
+        print(f"[Imagem] Pixabay falhou para '{query}': {type(e).__name__}")
         return None
 
 
