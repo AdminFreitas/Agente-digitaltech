@@ -988,6 +988,22 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
     return prioritarios, secundarios
 
 
+def _consulta_oficial_darknet(tema: str) -> str:
+    """Busca cobertura oficial de operações contra mercados darknet."""
+    texto = _normalizar_texto_relevancia(tema)
+    termos = (
+        "mercado escuro", "mercados escuros", "darknet", "dark web",
+        "dark market", "darknet market", "marketplace", "mercado negro",
+    )
+    if not any(termo in texto for termo in termos):
+        return ""
+    return (
+        '("darknet market" OR "dark web marketplace" OR "dark market" '
+        'OR "market takedown" OR "darknet seizure") '
+        '(site:europol.europa.eu OR site:justice.gov OR site:interpol.int)'
+    )
+
+
 def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[dict], list[str]]:
     """Coleta candidatos em lote, extrai páginas e seleciona fontes diversas."""
     try:
@@ -1029,6 +1045,10 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
     if consulta_fallback and consulta_fallback not in consultas_google:
         consultas_google.append(consulta_fallback)
 
+    consulta_oficial_darknet = _consulta_oficial_darknet(tema)
+    if consulta_oficial_darknet and consulta_oficial_darknet not in consultas_google:
+        consultas_google.append(consulta_oficial_darknet)
+
     # Recuperação complementar: busca fontes secundárias reconhecidas fora
     # do conjunto de resultados genéricos do Google News. A classificação
     # continua determinística e a corroboração permanece obrigatória.
@@ -1054,7 +1074,8 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         f"tema={tema[:180]!r}; consultas_google={len(consultas_google)}; "
         f"fontes_primarias_tematicas={fontes_primarias_tematicas}; "
         f"consulta_principal={consulta_google[:180]!r}; "
-        f"consulta_secundaria={consulta_secundaria[:220]!r}"
+        f"consulta_secundaria={consulta_secundaria[:220]!r}; "
+        f"consulta_oficial={consulta_oficial_darknet[:180]!r}"
     )
 
     # Consulta precisa e fallback são coletados em conjunto para ampliar a
