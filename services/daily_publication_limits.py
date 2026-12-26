@@ -92,7 +92,13 @@ def reservar_cota_diaria(
         },
     ).first()
     if existente and existente.status in STATUS_CONSUMIDORES:
-        return int(existente.id)
+        # A mesma chave não pode autorizar uma segunda publicação. Retornar o
+        # ID permitiria reutilizar uma reserva publicada/indeterminada e enviar
+        # novamente o mesmo conteúdo sem consumir uma nova cota.
+        raise LimiteDiarioAtingido(
+            f"reserva_diaria_ja_utilizada:site:{categoria}:{dia.isoformat()}:"
+            f"{reservation_key.strip()}:{existente.status}"
+        )
 
     total = _contar_reservas(db, categoria, dia)
     if total >= LIMITES_SITE[categoria]:
