@@ -263,6 +263,22 @@ def extrair_conteudo_fonte(url: str, max_chars: int = MAX_CONTENT_CHARS) -> dict
         conteudo = (texto or "").strip()
         metodo = "trafilatura"
         if len(conteudo) < 300:
+            # Segunda passagem favorece recuperação em páginas com marcação
+            # editorial menos convencional. Continua exigindo corpo real >=300
+            # caracteres; metadados/snippets não são aceitos como evidência.
+            texto_recall = trafilatura.extract(
+                html,
+                url=url_final,
+                include_comments=False,
+                include_tables=True,
+                deduplicate=True,
+                favor_recall=True,
+            )
+            texto_recall = (texto_recall or "").strip()
+            if len(texto_recall) > len(conteudo):
+                conteudo = texto_recall
+                metodo = "trafilatura_recall"
+        if len(conteudo) < 300:
             alternativo = _extrair_texto_html_semantico(html)
             if len(alternativo) > len(conteudo):
                 conteudo = alternativo
