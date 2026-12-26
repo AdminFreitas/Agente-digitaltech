@@ -77,6 +77,17 @@ def publicar_artigos_pendentes(limite: int = 2) -> list[dict]:
 
     db = SessionLocal()
     try:
+        rede_ativa = db.execute(text("""
+            SELECT COALESCE(
+                (SELECT ativa FROM social_redes WHERE codigo = 'linkedin'),
+                FALSE
+            )
+        """)).scalar_one()
+        if not rede_ativa:
+            raise RuntimeError(
+                "LinkedIn está desativado em social_redes; fila automática interrompida."
+            )
+
         pendentes = db.execute(text("""
             SELECT a.id
             FROM artigos a
