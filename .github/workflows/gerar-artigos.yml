@@ -11,7 +11,7 @@ on:
         description: "Tema do artigo a gerar e publicar"
         required: true
         type: string
-        default: "Zero-Day: o mercado oculto onde uma falha no seu celular vale milhões"
+        default: "Como funcionam as vulnerabilidades zero-day e como reduzir riscos em dispositivos móveis"
       categoria:
         description: "Categoria editorial do artigo"
         required: true
@@ -27,7 +27,7 @@ on:
           - Engenharia de Software
           - Open Source
           - Carreira
-        default: "Investigação Digital"
+        default: "Cibersegurança"
 
 concurrency:
   group: digitaltech-geracao-conteudo
