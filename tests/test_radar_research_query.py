@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -99,7 +98,7 @@ class RadarResearchQueryTests(unittest.TestCase):
         consulta = pesquisador._montar_consulta_contextual("generative ai", contexto)
 
         self.assertIn('"generative ai"', consulta)
-        self.assertIn("Python", consulta)
+        self.assertIn("python", consulta)
         for identificador in ("Hardik-K12/AI-Projects", "ansvisor/ansvisor", "SSFSKIM/Palladion"):
             self.assertNotIn(identificador, consulta)
 
