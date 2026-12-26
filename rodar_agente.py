@@ -124,6 +124,7 @@ def _falha_pesquisa_recuperavel(erro: Exception) -> bool:
         "erro_descoberta",
         "falha_na_descoberta_de_fontes",
         "fontes_tematicamente_insuficientes",
+        "pauta_repetida_antes_da_geracao",
     )
     return any(marcador in mensagem for marcador in marcadores)
 
