@@ -404,7 +404,7 @@ def buscar_imagem_capa(
     for consulta in _montar_queries(titulo, tema, categoria):
         # 1. Fontes que já estavam integradas: Openverse, Wikimedia Commons e Pexels.
         try:
-            imagem = buscar_imagem_item(nome=nome, consulta=consulta)
+            imagem = buscar_imagem_item(nome=nome, consulta=consulta, incluir_bancos_adicionais=False, gerar_ia=False)
         except RadarImageError as erro:
             print(f"[Imagem] Fontes atuais sem correspondência para '{consulta}': {erro}")
             imagem = None
