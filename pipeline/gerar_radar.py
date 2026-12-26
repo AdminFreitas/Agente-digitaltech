@@ -248,7 +248,13 @@ def executar_radar(
                 })
                 repo.commit()
                 return resultado
-        for _, topic, sinais, avaliacao in candidatos[:max_updates]:
+        limite_publicacoes = max(0, int(max_updates))
+        limite_tentativas = min(len(candidatos), max(1, limite_publicacoes) * 5)
+        for _, topic, sinais, avaliacao in candidatos[:limite_tentativas]:
+            # Uma pauta sem evidência suficiente não encerra a execução:
+            # tenta a próxima candidata até obter o limite de publicações.
+            if resultado["atualizacoes_aprovadas"] >= limite_publicacoes:
+                break
             evidencias = _extrair_evidencias(sinais)
             evidencias, validacao_fontes, erros_pesquisa, tentativas_pesquisa = (
                 _pesquisar_fontes_com_retry(topic, sinais, evidencias)
