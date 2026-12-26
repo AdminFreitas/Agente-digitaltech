@@ -18,6 +18,7 @@ on:
       - "pipeline/gerar_investigacoes.py"
       - "tests/test_automatic_publication.py"
       - ".github/workflows/test-automatic-publication-recovery.yml"
+      - ".github/workflows/gerar-radar.yml"
 
 permissions:
   contents: read
