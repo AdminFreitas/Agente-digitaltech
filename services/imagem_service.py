@@ -319,20 +319,17 @@ def _buscar_no_pixabay(query: str, validador=None) -> dict | None:
         )
         resp.raise_for_status()
         fotos = resp.json().get("hits", [])
-        termos = {
-            token.lower() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", query)
-        }
+        from radar.images import _corresponde_ao_item, _tokens
+        termos = _tokens(query)
         candidatos = []
         for foto in fotos:
             if not isinstance(foto, dict):
                 continue
-            tags = {
-                token.lower() for token in re.findall(
-                    r"[a-zA-Z0-9À-ÿ]{3,}", str(foto.get("tags") or "")
-                )
-            }
-            pontuacao = len(termos & tags)
-            if pontuacao > 0 and foto.get("largeImageURL"):
+            tags_texto = str(foto.get("tags") or "")
+            corresponde, pontuacao = _corresponde_ao_item(
+                termos, _tokens(tags_texto), query
+            )
+            if corresponde and foto.get("largeImageURL"):
                 candidatos.append((pontuacao, foto))
         for _, melhor in sorted(candidatos, key=lambda item: item[0], reverse=True):
             candidato = {
@@ -584,7 +581,11 @@ def buscar_imagem_capa(
         }
     # Pixabay é uma fonte adicional já configurada; baixa e armazena a imagem
     # no repositório porque a URL temporária do provedor não deve ser hotlink permanente.
-    pixabay = _buscar_no_pixabay(nome, validador=validador)
+    pixabay = None
+    for consulta_pixabay in _montar_queries(titulo, tema, categoria)[:4]:
+        pixabay = _buscar_no_pixabay(consulta_pixabay, validador=validador)
+        if pixabay and pixabay.get("url"):
+            break
     if pixabay and pixabay.get("url"):
         return {
             "imagem_url": pixabay["url"],
