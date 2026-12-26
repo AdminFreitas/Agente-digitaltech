@@ -59,7 +59,8 @@ Para ativar o segundo gerador, cadastrar o segredo POLLINATIONS_API_KEY no ambie
 
 - Não aceitar licença desconhecida.
 - Não aceitar licenças não comerciais para conteúdo do site monetizado.
-- Não aceitar CC BY-ND quando a imagem precisar de recorte ou adaptação.
+- Aceitar apenas CC0, PDM e CC BY no fluxo atual.
+- Rejeitar CC BY-SA e CC BY-ND até existir processo explícito para cumprir share-alike ou restrições de adaptação.
 - Preservar atribuição e link da licença quando exigidos.
 - Não tratar a origem do domínio como prova suficiente de licença.
 - Não transformar ausência de resultado em aprovação automática.
