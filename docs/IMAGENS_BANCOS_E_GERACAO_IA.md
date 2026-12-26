@@ -34,7 +34,7 @@ Openverse, Wikimedia Commons, Pexels, Unsplash e Pixabay permanecem no projeto. 
 | 14 | Rijksmuseum | RIJKSMUSEUM_API_KEY |
 | 15 | Harvard Art Museums | HARVARD_API_KEY |
 | 16 | Museum of New Zealand Te Papa | TEPAPA_API_KEY |
-| 17 | Minneapolis Institute of Art | Público, sem chave |
+| 17 | Science Museum Group | Público, sem chave; somente imagens com licença comercialmente compatível |
 | 18 | Victoria and Albert Museum | Público, sem chave |
 | 19 | Getty Open Content | Público, sem chave |
 | 20 | Museum Data Service | MDS_API_TOKEN |
