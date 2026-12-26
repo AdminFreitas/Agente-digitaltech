@@ -79,6 +79,41 @@ def _tokens(value: str) -> set[str]:
     }
 
 
+# Canonicalização leve de termos técnicos em pt-BR/inglês. Mantém o texto
+# original para auditoria, mas compara conceitos equivalentes sem exigir
+# correspondência literal de cada palavra do título.
+_CANONICAL_VISUAL_TOKENS = {
+    "ia": "ai", "artificial": "ai", "intelligence": "ai",
+    "inteligencia": "ai", "ai": "ai",
+    "ciberseguranca": "cybersecurity", "cyber": "cybersecurity",
+    "cybersecurity": "cybersecurity", "seguranca": "cybersecurity",
+    "security": "cybersecurity",
+    "programacao": "programming", "programming": "programming",
+    "coding": "programming", "code": "programming",
+    "banco": "database", "database": "database", "databases": "database",
+    "rede": "network", "network": "network",
+    "nuvem": "cloud", "cloud": "cloud",
+    "servidor": "server", "server": "server",
+    "agentes": "agent", "agents": "agent", "agent": "agent",
+    "aplicativo": "app", "application": "app", "app": "app",
+    "computador": "computer", "laptop": "computer", "notebook": "computer",
+    "smartphone": "phone", "celular": "phone", "phone": "phone",
+    "maquina": "machine", "machine": "machine",
+    "aprendizado": "learning", "aprendizagem": "learning",
+    "learning": "learning",
+    "vulnerabilidade": "vulnerability", "vulnerability": "vulnerability",
+}
+_GENERIC_VISUAL_TOKENS = {"technology", "technologies", "tech", "digital", "online", "photo", "image", "picture"}
+
+
+def _tokens_canonicos(tokens: set[str]) -> set[str]:
+    return {
+        _CANONICAL_VISUAL_TOKENS.get(token, token)
+        for token in tokens
+        if token not in _GENERIC_VISUAL_TOKENS and not token.isdigit()
+    }
+
+
 def _corresponde_ao_item(
     tokens: set[str],
     encontrados: set[str],
@@ -196,13 +231,26 @@ def _corresponde_ao_item(
         correspondencias_gpu = sinais_gpu.intersection(encontrados)
         if len(correspondencias_gpu) >= 2:
             return True, len(correspondencias_gpu)
-    identificadores = {token for token in tokens if any(char.isdigit() for char in token)}
-    if not identificadores.issubset(encontrados):
+    # Números de versão são um sinal de precisão, não uma exigência absoluta:
+    # bancos de imagens raramente incluem "17", "5" etc. em título/alt.
+    # Se o candidato declarar outra versão numérica, porém, ele é descartado.
+    identificadores = {token for token in tokens if token.isdigit()}
+    identificadores_encontrados = {token for token in encontrados if token.isdigit()}
+    if identificadores and identificadores_encontrados and not identificadores.intersection(identificadores_encontrados):
         return False, 0
-    minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else math.ceil(len(tokens) * 0.75)
-    cobertura = len(tokens.intersection(encontrados))
+
+    alvo_semantico = _tokens_canonicos(tokens)
+    encontrado_semantico = _tokens_canonicos(encontrados)
+    if not alvo_semantico:
+        return False, 0
+    cobertura = len(alvo_semantico.intersection(encontrado_semantico))
+    # Títulos editoriais costumam conter palavras funcionais e contexto que
+    # não aparecem nos metadados das fotos. Exige dois conceitos para assuntos
+    # compostos e metade dos conceitos para títulos longos, sem o antigo 75%.
+    minimo = 1 if len(alvo_semantico) <= 2 else max(2, math.ceil(len(alvo_semantico) * 0.5))
     if cobertura < minimo:
         return False, cobertura
+
     termos_contextuais = contexto & {
         "software", "interface", "app", "application", "dashboard",
         "editor", "design", "graphic", "screenshot", "screen", "ui",
@@ -211,10 +259,17 @@ def _corresponde_ao_item(
         "sensor", "camera", "phone", "smartphone", "tablet",
         "computer", "laptop", "monitor", "device",
     }
+    encontrados_contextuais = _tokens_canonicos(encontrados)
+    contexto_canonico = _tokens_canonicos(termos_contextuais)
+    contexto_compativel = bool(contexto_canonico.intersection(encontrados_contextuais))
+    # Uma interface de software pode ser representada por tela, computador
+    # ou smartphone; não exige que a descrição use a mesma palavra do prompt.
+    if not contexto_compativel and termos_contextuais.intersection({"software", "interface", "app", "application", "dashboard", "ui"}):
+        contexto_compativel = bool(encontrados_contextuais.intersection({"computer", "phone", "screen", "app"}))
     if "logo" in contexto:
-        if "logo" not in encontrados and not termos_contextuais.intersection(encontrados):
+        if "logo" not in encontrados and not contexto_compativel:
             return False, cobertura
-    elif termos_contextuais and not termos_contextuais.intersection(encontrados):
+    elif termos_contextuais and not contexto_compativel:
         return False, cobertura
     return True, cobertura
 
@@ -384,19 +439,41 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
 
 
 
+def _assinatura_de_imagem(conteudo: bytes) -> bool:
+    """Reconhece assinaturas comuns; a decodificação completa é feita pelo Pillow."""
+    if not conteudo:
+        return False
+    return (
+        conteudo.startswith(b"\\xff\\xd8\\xff")
+        or conteudo.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        or conteudo.startswith((b"GIF87a", b"GIF89a"))
+        or conteudo.startswith(b"BM")
+        or (conteudo.startswith(b"RIFF") and conteudo[8:12] == b"WEBP")
+        or (len(conteudo) >= 12 and conteudo[4:8] == b"ftyp" and conteudo[8:12] in {b"avif", b"avis"})
+        or conteudo.startswith((b"II*\\x00", b"MM\\x00*"))
+    )
+
+
 def _validar_url_imagem(url: str) -> bool:
-    """Confirma HTTPS público, redirecionamentos seguros e tipo raster real."""
-    permitidos = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"}
+    """Tenta GET direto; HEAD bloqueado por CDN não significa imagem inválida.
+
+    A URL e cada redirecionamento continuam sujeitos à validação anti-SSRF.
+    O MIME é uma pista: quando ausente/genérico, a assinatura binária decide.
+    A integridade completa será confirmada posteriormente pelo Pillow.
+    """
     try:
         from services.source_extractor import _validar_url_publica
         atual = url
-        for _ in range(4):
+        for _ in range(5):
             if not _https_publica(atual):
                 return False
             _validar_url_publica(atual)
-            response = requests.head(
-                atual, headers={"User-Agent": USER_AGENT},
-                allow_redirects=False, timeout=TIMEOUT,
+            response = requests.get(
+                atual,
+                headers={"User-Agent": USER_AGENT, "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"},
+                allow_redirects=False,
+                stream=True,
+                timeout=TIMEOUT,
             )
             if response.status_code in {301, 302, 303, 307, 308}:
                 destino = response.headers.get("Location")
@@ -405,29 +482,28 @@ def _validar_url_imagem(url: str) -> bool:
                     return False
                 atual = urljoin(atual, destino)
                 continue
-            tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
-            if response.status_code in {403, 405} or not tipo:
+            if response.status_code not in {200, 206}:
                 response.close()
-                if not _https_publica(atual):
-                    return False
-                _validar_url_publica(atual)
-                response = requests.get(
-                    atual, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"},
-                    allow_redirects=False, stream=True, timeout=TIMEOUT,
-                )
-                if response.status_code in {301, 302, 303, 307, 308}:
-                    destino = response.headers.get("Location")
-                    response.close()
-                    if not destino:
-                        return False
-                    atual = urljoin(atual, destino)
-                    continue
-                tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
-            valido = response.status_code in {200, 206} and tipo in permitidos
+                return False
+            tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            primeiro_bloco = b""
+            for bloco in response.iter_content(chunk_size=64):
+                if bloco:
+                    primeiro_bloco = bloco[:64]
+                    break
             response.close()
-            return valido
+            if tipo.startswith("image/"):
+                return True
+            if tipo in {"", "application/octet-stream", "binary/octet-stream"}:
+                return _assinatura_de_imagem(primeiro_bloco)
+            return False
         return False
-    except Exception:
+    except Exception as erro:
+        print(
+            f"[Radar Images] Falha ao acessar imagem; candidata será reavaliada por outra URL/provedor | "
+            f"tipo={type(erro).__name__}",
+            flush=True,
+        )
         return False
 
 
@@ -777,6 +853,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 "nome": nome,
                 "consulta": consulta,
                 "imagem_url": url,
+                "imagem_url_alternativa": (
+                    _https_publica(item.get("thumbnail"))
+                    if _https_publica(item.get("thumbnail")) != url else None
+                ),
                 "imagem_alt": str(item.get("alt") or item.get("title") or nome)[:300],
                 "imagem_fonte": rotulo_fonte,
                 "imagem_autor": str(item.get("creator") or "Autor não informado")[:180],
@@ -790,16 +870,31 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
             }
             # Prioriza metadados que identificam mais termos do nome solicitado.
             pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
-            if cobertura == len(tokens) and validar_url and not _validar_url_imagem(url):
-                print("[Radar Images] URL Openverse inacessível ou formato inválido.", flush=True)
-                continue
+            # Acessibilidade é avaliada depois da ordenação, tentando a URL
+            # original e a miniatura do próprio provedor. CDNs podem bloquear
+            # uma URL e servir normalmente a outra.
+            pontuacao = (
+                cobertura,
+                int(bool(_tokens(str(item.get("title") or "")) & tokens)),
+                min(largura, altura),
+                largura * altura,
+            )
             candidatos.append((pontuacao, imagem))
 
     for _, candidato in sorted(candidatos, key=lambda item: item[0], reverse=True):
-        if validar_url and not _validar_url_imagem(candidato["imagem_url"]):
-            continue
-        if validador is None or validador(candidato):
-            return candidato
+        urls_candidatas = [
+            candidato.get("imagem_url"),
+            candidato.get("imagem_url_alternativa"),
+        ]
+        for url_candidata in dict.fromkeys(urls_candidatas):
+            if not url_candidata:
+                continue
+            if validar_url and not _validar_url_imagem(url_candidata):
+                continue
+            tentativa = dict(candidato)
+            tentativa["imagem_url"] = url_candidata
+            if validador is None or validador(tentativa):
+                return tentativa
 
     commons = _buscar_imagem_commons(
         nome, consultas, http_get=http_get, consulta_contexto=consulta, validador=validador
