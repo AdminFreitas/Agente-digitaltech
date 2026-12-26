@@ -15,6 +15,7 @@ services.llm_service.gerar_texto().
 
 import json
 import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from radar.evidence import compactar_evidencias_para_prompt
 from services.llm_service import OPENROUTER_KEY, gerar_json_com_metadados, gerar_texto
@@ -93,7 +94,7 @@ def verificar_artigo(artigo: dict) -> dict:
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             ultimo_erro = str(exc)
             if tentativa == 0:
-                prompt = _montar_prompt_retentativa_verificacao(prompt, resposta, ultimo_erro)
+                prompt = _montar_prompt_retentativa_verificacao(prompt, resposta, ultimo_erro, urls_validas)
 
     return _erro_verificacao("resposta_verificacao_invalida", ultimo_erro)
 
@@ -151,8 +152,13 @@ def _interpretar_resposta_verificacao(resposta: str, urls_validas: set[str]) -> 
             raise ValueError("motivo_invalido")
         if suportada and not fonte:
             raise ValueError("afirmacao_suportada_sem_fonte")
-        if fonte and fonte not in urls_validas:
-            raise ValueError("fonte_nao_presente_nas_evidencias")
+        if fonte:
+            fonte_permitida = _resolver_url_evidencia(fonte, urls_validas)
+            if not fonte_permitida:
+                partes_fonte = urlsplit(fonte)
+                diagnostico = f"{partes_fonte.hostname or 'url_invalida'}{partes_fonte.path[:100]}"
+                raise ValueError(f"fonte_nao_presente_nas_evidencias:{diagnostico}")
+            fonte = fonte_permitida
         afirmacoes.append({
             "texto": texto.strip(),
             "suportada": suportada,
@@ -167,9 +173,15 @@ def _interpretar_resposta_verificacao(resposta: str, urls_validas: set[str]) -> 
     }
 
 
-def _montar_prompt_retentativa_verificacao(prompt_original: str, resposta: str, erro: str) -> str:
-    """Solicita uma única correção de formato; não altera evidências nem critérios."""
+def _montar_prompt_retentativa_verificacao(
+    prompt_original: str,
+    resposta: str,
+    erro: str,
+    urls_validas: set[str] | None = None,
+) -> str:
+    """Solicita correção de formato e enumera as únicas URLs permitidas."""
     resposta_limitada = resposta[:12000]
+    lista_urls = "\\n".join(f"- {url}" for url in sorted(urls_validas or set()))
     return f"""{prompt_original}
 
 A tentativa anterior não pôde ser validada pelo código.
@@ -180,6 +192,8 @@ O objeto deve conter a chave "afirmacoes" com pelo menos uma afirmação factual
 realmente presente no artigo. Para cada afirmação use "texto" (string), "suportada" (boolean),
 "fonte" (URL exata de uma evidência; string vazia somente quando não suportada)
 e "motivo" (string explicando a falta de suporte; vazio quando suportada).
+URLs permitidas (copie uma URL literalmente, sem criar variantes):
+{lista_urls}
 Não invente afirmações nem fontes. Se não houver afirmações sustentáveis,
 marque as afirmações existentes como não suportadas; nunca aprove por ausência.
 Resposta anterior inválida:
@@ -308,6 +322,53 @@ def _erro_verificacao(erro: str, detalhe: str | None = None) -> dict:
     if detalhe:
         resultado["detalhe"] = detalhe
     return resultado
+
+
+def _normalizar_url_evidencia(url: str) -> str:
+    """Normaliza apenas variações seguras de apresentação de uma URL já permitida."""
+    try:
+        valor = re.sub(r"[.,;:]+$", "", str(url or "").strip().strip("<>"))
+        partes = urlsplit(valor)
+        esquema = partes.scheme.lower()
+        if esquema not in {"http", "https"} or not partes.hostname:
+            return ""
+        host = partes.hostname.lower().rstrip(".")
+        if host.startswith("www."):
+            host = host[4:]
+        porta = partes.port
+        if porta and not (
+            (esquema == "http" and porta == 80)
+            or (esquema == "https" and porta == 443)
+        ):
+            host = f"{host}:{porta}"
+        caminho = partes.path or "/"
+        caminho = caminho.rstrip("/") or "/"
+        parametros = []
+        for chave, valor_parametro in parse_qsl(partes.query, keep_blank_values=True):
+            chave_normalizada = chave.lower()
+            if chave_normalizada.startswith("utm_") or chave_normalizada in {
+                "gclid", "fbclid", "mc_cid", "mc_eid", "ref", "ref_src",
+            }:
+                continue
+            parametros.append((chave, valor_parametro))
+        parametros.sort()
+        return urlunsplit((esquema, host, caminho, urlencode(parametros, doseq=True), ""))
+    except (TypeError, ValueError):
+        return ""
+
+
+def _resolver_url_evidencia(url: str, urls_validas: set[str]) -> str | None:
+    """Retorna a URL original permitida; não aceita host ou caminho não evidenciado."""
+    valor = str(url or "").strip()
+    if valor in urls_validas:
+        return valor
+    normalizada = _normalizar_url_evidencia(valor)
+    if not normalizada:
+        return None
+    for candidata in sorted(urls_validas):
+        if _normalizar_url_evidencia(candidata) == normalizada:
+            return candidata
+    return None
 
 
 def _urls_das_evidencias(artigo: dict) -> set[str]:
