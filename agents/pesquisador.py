@@ -1284,6 +1284,15 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
     """Escolhe veículos secundários compatíveis com o domínio técnico da pauta."""
     texto = _normalizar_texto_relevancia(tema)
 
+    if _tema_eh_darkweb(tema):
+        return (
+            "bleepingcomputer.com", "therecord.media", "krebsonsecurity.com",
+            "darkreading.com", "securityweek.com", "404media.co",
+            "cyberscoop.com", "bellingcat.com", "osintcurio.us",
+            "infosecurity-magazine.com", "scmagazine.com", "helpnetsecurity.com",
+            "wired.com", "arstechnica.com", "occrp.org",
+        )
+
     if any(termo in texto for termo in (
         "criptomoeda", "criptomoedas", "cryptocurrency", "crypto",
         "bitcoin", "blockchain", "transacoes ilicitas", "transacoes",
