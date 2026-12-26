@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
-from services.github_service import publicar_imagem_capa
+from services.github_service import publicar_imagem_capa, url_imagem_capa_github
 from services.image_audit import registrar_evento_imagem
 from services.imagem_service import buscar_imagem_capa
 
@@ -294,62 +294,63 @@ def _validar_adequacao_tematica_local(titulo: str, tema: str, categoria: str) ->
 
 def _verificar_capa_publicada(
     url: str,
-    tentativas: int = 90,
-    intervalo: int = 20,
-) -> None:
-    """Aguarda a publicação da imagem pela Vercel e confirma HTTP 200 + image/*.
+    fallback_url: str | None = None,
+    tentativas: int = 2,
+    intervalo: int = 3,
+) -> str:
+    """Confirma a capa no domínio do site ou, se o deploy não a serviu, no GitHub Raw.
 
-    O commit do asset no GitHub e o deploy de produção da Vercel são assíncronos.
-    Já houve deploy que levou mais de 20 minutos para ficar READY; a janela
-    anterior de 60 segundos encerrava o artigo antes da propagação do asset.
-    A janela agora é de até 30 minutos, abaixo do timeout de 45 minutos do job.
-    Se a URL não ficar pública nesse prazo, o artigo continua bloqueado.
+    O commit do asset no repositório do site nem sempre dispara imediatamente um
+    deploy da Vercel. O fallback GitHub Raw serve o mesmo arquivo já versionado,
+    sem liberar publicação com URL não verificada.
     """
-    ultimo_status = None
-    ultimo_erro = None
-    total_tentativas = max(1, int(tentativas))
-    for tentativa in range(total_tentativas):
-        try:
-            response = httpx.get(
-                url,
-                params={"_dt_verify": tentativa},
-                timeout=15,
-                follow_redirects=True,
-                headers={
-                    "User-Agent": "DigitalTechBot/1.0",
-                    "Cache-Control": "no-cache",
-                    "Pragma": "no-cache",
-                },
-            )
-            ultimo_status = response.status_code
-            content_type = response.headers.get("Content-Type", "").lower()
-            if response.status_code == 200 and content_type.startswith("image/"):
-                print(
-                    f"[Imagens] Capa pública confirmada após {tentativa + 1} tentativa(s).",
-                    flush=True,
-                )
-                return
-            ultimo_erro = (
-                f"HTTP {response.status_code}, Content-Type={content_type or 'ausente'}"
-            )
-        except httpx.HTTPError as erro:
-            ultimo_erro = str(erro)
+    candidatos = [(url, max(1, int(tentativas)), max(1, int(intervalo)), "Vercel")]
+    if fallback_url and fallback_url != url:
+        candidatos.append((fallback_url, 3, 2, "GitHub Raw"))
 
-        if tentativa < total_tentativas - 1:
-            if tentativa == 0 or (tentativa + 1) % 9 == 0:
-                print(
-                    f"[Imagens] Aguardando deploy da capa "
-                    f"({tentativa + 1}/{total_tentativas}); último resultado: "
-                    f"{ultimo_erro or f'HTTP {ultimo_status}'}.",
-                    flush=True,
+    diagnosticos = []
+    for candidato, total_tentativas, pausa, provedor in candidatos:
+        ultimo_erro = "sem resposta HTTP"
+        for tentativa in range(total_tentativas):
+            try:
+                response = httpx.get(
+                    candidato,
+                    params={"_dt_verify": tentativa},
+                    timeout=15,
+                    follow_redirects=True,
+                    headers={
+                        "User-Agent": "DigitalTechBot/1.0",
+                        "Cache-Control": "no-cache",
+                        "Pragma": "no-cache",
+                    },
                 )
-            time.sleep(max(1, int(intervalo)))
+                content_type = response.headers.get("Content-Type", "").lower()
+                if (
+                    response.status_code == 200
+                    and content_type.startswith("image/")
+                    and bool(response.content)
+                ):
+                    print(
+                        f"[Imagens] Capa pública confirmada via {provedor} "
+                        f"após {tentativa + 1} tentativa(s).",
+                        flush=True,
+                    )
+                    return candidato
+                ultimo_erro = (
+                    f"HTTP {response.status_code}, "
+                    f"Content-Type={content_type or 'ausente'}"
+                )
+            except httpx.HTTPError as erro:
+                ultimo_erro = str(erro)
+
+            if tentativa < total_tentativas - 1:
+                time.sleep(pausa)
+        diagnosticos.append(f"{provedor}: {ultimo_erro}")
 
     raise RuntimeError(
-        f"A capa foi enviada ao GitHub, mas ainda não está acessível no site "
-        f"após {total_tentativas * max(1, int(intervalo))} segundos: "
-        f"{ultimo_erro or f'HTTP {ultimo_status}'}. "
-        "A publicação do artigo foi bloqueada."
+        "A capa foi enviada ao GitHub, mas nenhuma URL pública foi validada. "
+        + " | ".join(diagnosticos)
+        + " A publicação do artigo foi bloqueada."
     )
 
 
@@ -389,7 +390,8 @@ def criar_capa_artigo(
             "bytes": len(bytes_validos),
         })
         url = publicar_imagem_capa(slug, bytes_validos, "jpg")
-        _verificar_capa_publicada(url)
+        url_fallback = url_imagem_capa_github(slug, "jpg")
+        url = _verificar_capa_publicada(url, fallback_url=url_fallback)
         registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
             "url": url,
             "fonte": "DigitalTech — composição gráfica original local",
@@ -426,7 +428,8 @@ def criar_capa_artigo(
         formato = Image.open(io.BytesIO(original)).format
         extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
         url = publicar_imagem_capa(slug, original, extensao)
-        _verificar_capa_publicada(url)
+        url_fallback = url_imagem_capa_github(slug, extensao)
+        url = _verificar_capa_publicada(url, fallback_url=url_fallback)
         resultado = dict(licenciada)
         resultado["imagem_url"] = url
         registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
