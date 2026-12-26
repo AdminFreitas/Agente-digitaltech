@@ -363,87 +363,127 @@ def _baixar_original(url: str) -> tuple[bytes, str]:
     return response.content, response.headers.get("Content-Type", "")
 
 
+def _publicar_capa_gerada(
+    slug: str,
+    titulo: str,
+    tema: str,
+    categoria: str,
+    conteudo: bytes,
+    fonte: str,
+    evento: str,
+) -> dict[str, Any]:
+    """Normaliza, armazena e confirma a URL pública de uma imagem gerada."""
+    bytes_validos = _normalizar_gerada(conteudo)
+    url = publicar_imagem_capa(slug, bytes_validos, "jpg")
+    url_fallback = url_imagem_capa_github(slug, "jpg")
+    url = _verificar_capa_publicada(url, fallback_url=url_fallback)
+    registrar_evento_imagem(evento, slug, "sucesso", {
+        "fonte": fonte,
+        "formato": "JPEG",
+        "largura": COVER_SIZE[0],
+        "altura": COVER_SIZE[1],
+        "bytes": len(bytes_validos),
+        "url": url,
+    })
+    return {
+        "imagem_url": url,
+        "imagem_fonte": f"DigitalTech — imagem gerada por {fonte}",
+        "imagem_query": f"{categoria}: {tema or titulo}",
+        "imagem_alt": f"Imagem editorial gerada sobre {titulo}",
+        "imagem_autor": "DigitalTech",
+        "imagem_link": None,
+        "imagem_licenca": "Imagem gerada por IA; termos do provedor aplicáveis",
+        "imagem_licenca_url": None,
+    }
+
+
 def criar_capa_artigo(
     slug: str,
     titulo: str,
     tema: str,
     categoria: str,
 ) -> dict[str, Any]:
-    """Cria capa original sem serviços pagos; usa imagem licenciada como alternativa."""
+    """Busca primeiro nos bancos; sem resultado, gera por IA gratuita e valida."""
     if not slug or not titulo:
         raise ValueError("Slug e título são obrigatórios para criar a capa.")
 
-    registrar_evento_imagem("capa_geracao_iniciada", slug, "iniciado", {
-        "metodo": "Pillow local — sem IA generativa ou API paga"
+    registrar_evento_imagem("capa_busca_bancos_iniciada", slug, "iniciado", {
+        "regra": "bancos existentes + 20 bancos adicionais antes da geração por IA"
     })
-    erro_geracao_detalhe = "Geração local não executada."
+    erro_busca = "Nenhuma imagem licenciada específica foi encontrada."
 
-    try:
-        bytes_gerados = _gerar_capa_local(titulo, tema, categoria)
-        bytes_validos = _normalizar_gerada(bytes_gerados)
-        adequacao = _validar_adequacao_tematica_local(titulo, tema, categoria)
-        registrar_evento_imagem("capa_gerada_localmente", slug, "sucesso", {
-            **adequacao,
-            "formato": "JPEG",
-            "largura": COVER_SIZE[0],
-            "altura": COVER_SIZE[1],
-            "bytes": len(bytes_validos),
-        })
-        url = publicar_imagem_capa(slug, bytes_validos, "jpg")
-        url_fallback = url_imagem_capa_github(slug, "jpg")
-        url = _verificar_capa_publicada(url, fallback_url=url_fallback)
-        registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
-            "url": url,
-            "fonte": "DigitalTech — composição gráfica original local",
-        })
-        return {
-            "imagem_url": url,
-            "imagem_fonte": "DigitalTech — composição gráfica original gerada localmente com Pillow",
-            "imagem_query": f"{categoria}: {tema or titulo}",
-            "imagem_alt": f"Capa editorial sobre {titulo}",
-            "imagem_autor": "DigitalTech",
-            "imagem_link": None,
-        }
-    except Exception as erro_geracao:
-        # Variáveis de exceção são limpas ao sair do bloco except pelo Python.
-        # Guardamos o texto em uma variável independente para a auditoria posterior.
-        erro_geracao_detalhe = str(erro_geracao)[:1000]
-        registrar_evento_imagem("capa_geracao_local_falhou", slug, "fallback", {
-            "erro": erro_geracao_detalhe
-        })
-
-    registrar_evento_imagem("capa_busca_licenciada_iniciada", slug, "iniciado", {})
+    # 1. Primeiro esgota os bancos de imagens e preserva a atribuição/licença.
     try:
         licenciada = buscar_imagem_capa(
             titulo=titulo, tema=tema, categoria=categoria
         )
-        if not licenciada or not licenciada.get("imagem_url"):
-            raise RuntimeError("Nenhuma imagem licenciada específica foi encontrada.")
-        conteudo, content_type = _baixar_original(licenciada["imagem_url"])
-        original = _validar_original_licenciada(conteudo, content_type)
-        registrar_evento_imagem("capa_licenciada_validada", slug, "sucesso", {
-            "fonte": licenciada.get("imagem_fonte"),
-            "bytes": len(original),
-        })
-        formato = Image.open(io.BytesIO(original)).format
-        extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
-        url = publicar_imagem_capa(slug, original, extensao)
-        url_fallback = url_imagem_capa_github(slug, extensao)
-        url = _verificar_capa_publicada(url, fallback_url=url_fallback)
-        resultado = dict(licenciada)
-        resultado["imagem_url"] = url
-        registrar_evento_imagem("capa_armazenada", slug, "sucesso", {
-            "url": url, "fonte": licenciada.get("imagem_fonte")
-        })
-        return resultado
+        if licenciada and licenciada.get("imagem_url"):
+            conteudo, content_type = _baixar_original(licenciada["imagem_url"])
+            original = _validar_original_licenciada(conteudo, content_type)
+            formato = Image.open(io.BytesIO(original)).format
+            extensao = {"JPEG": "jpg", "PNG": "png", "GIF": "gif"}[formato]
+            url = publicar_imagem_capa(slug, original, extensao)
+            url_fallback = url_imagem_capa_github(slug, extensao)
+            url = _verificar_capa_publicada(url, fallback_url=url_fallback)
+            resultado = dict(licenciada)
+            resultado["imagem_url"] = url
+            registrar_evento_imagem("capa_banco_armazenada", slug, "sucesso", {
+                "url": url,
+                "fonte": licenciada.get("imagem_fonte"),
+                "licenca": licenciada.get("imagem_licenca"),
+                "autor": licenciada.get("imagem_autor"),
+                "bytes": len(original),
+            })
+            return resultado
+        registrar_evento_imagem("capa_bancos_sem_resultado", slug, "fallback", {})
     except Exception as erro:
+        erro_busca = str(erro)[:1000]
+        registrar_evento_imagem("capa_bancos_falharam", slug, "fallback", {
+            "erro": erro_busca,
+        })
+
+    # 2. Sem imagem nos bancos, aciona os geradores gratuitos de IA.
+    erro_ia = "Geração por IA não executada."
+    registrar_evento_imagem("capa_geracao_ia_iniciada", slug, "iniciado", {
+        "provedores": ["Cloudflare Workers AI", "AI Horde"],
+    })
+    try:
+        from services.image_generation import gerar_imagem_por_ia
+        bytes_ia, fonte_ia = gerar_imagem_por_ia(
+            titulo=titulo,
+            contexto=tema,
+            categoria=categoria,
+        )
+        return _publicar_capa_gerada(
+            slug, titulo, tema, categoria, bytes_ia, fonte_ia, "capa_ia_armazenada"
+        )
+    except Exception as erro:
+        erro_ia = str(erro)[:1000]
+        registrar_evento_imagem("capa_geracao_ia_falhou", slug, "fallback", {
+            "erro": erro_ia,
+        })
+
+    # 3. Último recurso local: não deixa a indisponibilidade temporária das IAs
+    # apagar a publicação se o Pillow ainda conseguir produzir uma arte válida.
+    try:
+        bytes_locais = _gerar_capa_local(titulo, tema, categoria)
+        return _publicar_capa_gerada(
+            slug,
+            titulo,
+            tema,
+            categoria,
+            bytes_locais,
+            "composição gráfica local do DigitalTech (Pillow)",
+            "capa_local_armazenada",
+        )
+    except Exception as erro_local:
         registrar_evento_imagem("capa_pipeline_falhou", slug, "erro", {
-            "erro_geracao_local": erro_geracao_detalhe[:800],
-            "erro_fallback": str(erro)[:1000],
+            "erro_busca": erro_busca[:500],
+            "erro_ia": erro_ia[:500],
+            "erro_local": str(erro_local)[:800],
         })
         raise RuntimeError(
-            f"Não foi possível criar nem localizar uma capa válida para '{slug}'. "
-            "O artigo não será salvo nem publicado sem imagem."
-        ) from erro
-
-
+            f"Não foi possível obter nem gerar uma capa válida para '{slug}'. "
+            "Foram tentados os bancos de imagens, os geradores gratuitos de IA "
+            "e a composição local."
+        ) from erro_local
