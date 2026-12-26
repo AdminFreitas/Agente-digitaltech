@@ -11,6 +11,7 @@ import httpx
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
 from services.github_service import publicar_imagem_capa, url_imagem_capa_github
+from services import clip_visual_validation
 from services.image_audit import registrar_evento_imagem
 from services.imagem_service import buscar_imagem_capa
 
@@ -417,6 +418,33 @@ def _baixar_original(url: str) -> tuple[bytes, str]:
     raise ValueError("Imagem excedeu o limite de redirecionamentos permitidos.")
 
 
+
+def _classificar_falha_candidato(erro: Exception) -> str:
+    """Separa indisponibilidade HTTP de arquivo de imagem tecnicamente inválido."""
+    if isinstance(erro, httpx.TimeoutException):
+        return "falha_temporaria_acesso"
+    if isinstance(erro, httpx.NetworkError):
+        return "falha_temporaria_acesso"
+    if isinstance(erro, httpx.HTTPStatusError):
+        status = erro.response.status_code
+        if status in {408, 425, 429, 500, 502, 503, 504}:
+            return "falha_temporaria_acesso"
+        if status in {401, 403, 404, 410}:
+            return "acesso_negado_ou_recurso_ausente"
+        return "falha_http"
+    mensagem = str(erro).casefold()
+    if any(sinal in mensagem for sinal in (
+        "bytes não formam", "formato real", "resolução insuficiente",
+        "imagem licenciada vazia", "acima do limite de 12 mb",
+        "arquivo de imagem",
+    )):
+        return "imagem_invalida_ou_nao_aceita"
+    if isinstance(erro, (ValueError, OSError)):
+        return "falha_de_validacao_tecnica"
+    return "erro_no_candidato"
+
+
+
 def criar_capa_artigo(
     slug: str,
     titulo: str,
@@ -435,6 +463,7 @@ def criar_capa_artigo(
         "politica": "somente_bancos_de_imagens",
     })
     candidatos_validados: dict[str, tuple[bytes, str]] = {}
+    auditoria_candidatos: list[dict[str, Any]] = []
 
     def validar_candidato(imagem: dict[str, Any]) -> bool:
         urls = [
@@ -451,13 +480,51 @@ def criar_capa_artigo(
                 # O download integral abaixo confirma o arquivo de verdade.
                 conteudo, content_type = _baixar_original(url_candidato)
                 original = _validar_original_licenciada(conteudo, content_type)
+                visual = clip_visual_validation.avaliar_imagem(
+                    original, titulo=titulo, tema=tema, categoria=categoria
+                )
+                imagem["imagem_validacao_visual"] = visual
+                if visual.get("status") != "aprovada":
+                    auditoria_candidatos.append({
+                        "status": visual.get("status", "inconclusiva"),
+                        "motivo": visual.get("motivo", "sem_motivo"),
+                        "fonte": str(imagem.get("imagem_fonte") or "")[:120],
+                        "url": url_candidato[:220],
+                        "score": visual.get("score"),
+                        "margem": visual.get("margem"),
+                        "erro": visual.get("erro"),
+                    })
+                    diagnosticos.append(
+                        f"{url_candidato[:100]}: validação visual "
+                        f"{visual.get('status')} ({visual.get('motivo')})"
+                    )
+                    # Reprovada, inconclusiva ou modelo indisponível: não aprovar.
+                    # O chamador continuará nos demais candidatos/provedores.
+                    continue
                 candidatos_validados[url_candidato] = (original, content_type)
+                auditoria_candidatos.append({
+                    "status": "aprovada",
+                    "motivo": visual.get("motivo"),
+                    "fonte": str(imagem.get("imagem_fonte") or "")[:120],
+                    "url": url_candidato[:220],
+                    "score": visual.get("score"),
+                    "margem": visual.get("margem"),
+                })
                 # Atualiza o candidato para a URL efetivamente validada.
                 imagem["imagem_url"] = url_candidato
                 return True
             except Exception as erro:
+                estado = _classificar_falha_candidato(erro)
+                auditoria_candidatos.append({
+                    "status": estado,
+                    "motivo": type(erro).__name__,
+                    "fonte": str(imagem.get("imagem_fonte") or "")[:120],
+                    "url": url_candidato[:220],
+                    "erro": str(erro)[:220],
+                })
                 diagnosticos.append(
-                    f"{url_candidato[:100]}: {type(erro).__name__}: {str(erro)[:140]}"
+                    f"{url_candidato[:100]}: {estado} | "
+                    f"{type(erro).__name__}: {str(erro)[:140]}"
                 )
         print(
             "[Imagens] Candidato descartado após testar URLs disponíveis; "
@@ -475,9 +542,20 @@ def criar_capa_artigo(
             categoria=categoria,
             validador=validar_candidato,
         )
+        if auditoria_candidatos:
+            registrar_evento_imagem(
+                "capa_candidatos_avaliados", slug, "concluido",
+                {"candidatos": auditoria_candidatos[:30]},
+            )
     except Exception as erro:
+        if auditoria_candidatos:
+            registrar_evento_imagem(
+                "capa_candidatos_avaliados", slug, "concluido",
+                {"candidatos": auditoria_candidatos[:30]},
+            )
         registrar_evento_imagem("capa_busca_bancos_falhou", slug, "erro", {
             "erro": f"{type(erro).__name__}: {str(erro)[:900]}",
+            "candidatos_avaliados": len(auditoria_candidatos),
         })
         raise RuntimeError(
             f"Nenhum banco de imagens forneceu capa aprovada para '{slug}'. "
@@ -525,6 +603,7 @@ def criar_capa_artigo(
             "alt": licenciada.get("imagem_alt"),
             "largura": largura,
             "altura": altura,
+            "validacao_visual": licenciada.get("imagem_validacao_visual"),
         })
         return resultado
     except Exception as erro:
