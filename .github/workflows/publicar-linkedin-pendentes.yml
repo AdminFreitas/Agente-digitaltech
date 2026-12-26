@@ -29,6 +29,11 @@ jobs:
       LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
       LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
       LINKEDIN_API_VERSION: "202611"
+      DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+      GITHUB_OWNER: "AdminFreitas"
+      DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+      GITHUB_BRANCH: "main"
+      GITHUB_CONTENT_PATH: "content"
       SOCIAL_KILL_SWITCH: ${{ vars.SOCIAL_KILL_SWITCH || 'false' }}
     steps:
       - name: Checkout
@@ -49,7 +54,12 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          obrigatorias = ("DATABASE_URL", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_PERSON_URN")
+          obrigatorias = (
+              "DATABASE_URL",
+              "LINKEDIN_ACCESS_TOKEN",
+              "LINKEDIN_PERSON_URN",
+              "DIGITALTECH_GITHUB_TOKEN",
+          )
           ausentes = [nome for nome in obrigatorias if not os.getenv(nome)]
           if ausentes and os.getenv("SOCIAL_KILL_SWITCH", "false").lower() not in {"1", "true", "yes"}:
               raise SystemExit("Configuração ausente: " + ", ".join(ausentes))
