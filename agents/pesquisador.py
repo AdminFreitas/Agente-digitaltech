@@ -952,7 +952,7 @@ _TERMOS_PRIORITARIOS_BUSCA = frozenset({
     "anonimo", "anonima", "anonimos", "cibercrime", "ransomware",
     "phishing", "vulnerabilidades", "vulnerabilidade", "expostos",
     "exposto", "exposta", "expostas", "varredura", "zero-day", "zero_day",
-    "fingerprinting", "explorados",
+    "fingerprinting",
 })
 
 
