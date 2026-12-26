@@ -148,6 +148,10 @@ def _corresponde_ao_item(
                 {"social", "media"}.issubset(encontrados)
                 and sinais_social.intersection(encontrados & {"phone", "smartphone", "app", "platform", "browser", "screen", "website"})
             )
+            or (
+                {"phone", "smartphone"}.intersection(encontrados)
+                and {"app", "browser", "screen", "website", "interface"}.intersection(encontrados)
+            )
         ):
             return True, len(sinais_social.intersection(encontrados))
     if ({"gerador", "senhas"}.issubset(tokens) or {"password", "generator"}.issubset(tokens)):
@@ -666,7 +670,8 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         alternativas = [
             consulta, "Twitter X social media logo", "Twitter platform bird logo",
             "social media platform icon", "social media app on smartphone",
-            "social media website browser interface", "social networking platform screen", nome,
+            "social media website browser interface", "social networking platform screen",
+            "smartphone app interface", "website on phone screen", nome,
         ]
     elif {"gerador", "senhas"}.issubset(tokens) or {"password", "generator"}.issubset(tokens):
         alternativas = [
