@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: digitaltech-geracao-conteudo
+  group: digitaltech-geracao-noticias
   cancel-in-progress: false
 
 permissions:
