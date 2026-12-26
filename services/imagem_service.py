@@ -374,8 +374,9 @@ def buscar_imagem_capa(
     titulo: str = "",
     tema: str | None = None,
     categoria: str | None = None,
+    validador=None,
 ) -> dict | None:
-    """Esgota os bancos de imagem antes de permitir geração por IA."""
+    """Esgota os bancos; candidatos inválidos são rejeitados e a busca continua."""
     titulo = " ".join(str(titulo or "").split())
     nome = _extrair_palavras_chave(titulo) or titulo
     if not nome:
@@ -400,6 +401,21 @@ def buscar_imagem_capa(
         (_buscar_no_pixabay, "Pixabay Content License", "https://pixabay.com/service/license-summary/"),
     )
 
+    def _candidato_valido(candidato: dict | None) -> bool:
+        if not candidato or not candidato.get("imagem_url"):
+            return False
+        if validador is None:
+            return True
+        try:
+            return bool(validador(candidato))
+        except Exception as erro:
+            print(
+                f"[Imagem] Candidato rejeitado na validação final | "
+                f"fonte={candidato.get('imagem_fonte')} | tipo={type(erro).__name__}",
+                flush=True,
+            )
+            return False
+
     for consulta in _montar_queries(titulo, tema, categoria):
         # 1. Fontes que já estavam integradas: Openverse, Wikimedia Commons e Pexels.
         try:
@@ -417,7 +433,7 @@ def buscar_imagem_capa(
                 for marcador in ("cc0", "pdm", "public domain", "domínio público")
             )
             if credito and licenca_url and (autor or sem_atribuicao):
-                return {
+                candidato = {
                     "imagem_url": imagem["imagem_url"],
                     "imagem_fonte": f"{imagem.get('imagem_fonte', 'Openverse/Wikimedia')} — {licenca}",
                     "imagem_query": consulta,
@@ -427,6 +443,13 @@ def buscar_imagem_capa(
                     "imagem_licenca": licenca,
                     "imagem_licenca_url": licenca_url,
                 }
+                if _candidato_valido(candidato):
+                    return candidato
+                print(
+                    f"[Imagem] Imagem de {candidato.get('imagem_fonte')} inválida; "
+                    "continuando para o próximo banco.",
+                    flush=True,
+                )
 
         # 2. Unsplash, Pexels e Pixabay já tinham chaves no projeto; agora são usados.
         for funcao, licenca, licenca_url in provedores_stock:
@@ -436,16 +459,25 @@ def buscar_imagem_capa(
                 print(f"[Imagem] Banco {funcao.__name__} indisponível: {type(erro).__name__}")
                 stock = None
             if stock and stock.get("url"):
-                return _normalizar_stock(stock, licenca, licenca_url)
+                candidato = _normalizar_stock(stock, licenca, licenca_url)
+                if _candidato_valido(candidato):
+                    return candidato
+                print(
+                    f"[Imagem] Imagem de {candidato.get('imagem_fonte')} inválida; "
+                    "continuando para o próximo banco.",
+                    flush=True,
+                )
 
         # 3. Vinte bancos/coleções adicionais. A falha de um provedor é isolada.
         try:
             from services.image_sources import buscar_imagem_em_bancos_adicionais
-            adicional = buscar_imagem_em_bancos_adicionais(consulta)
+            adicional = buscar_imagem_em_bancos_adicionais(
+                consulta, validador=validador
+            )
         except Exception as erro:
             print(f"[Imagem] Bancos adicionais indisponíveis: {type(erro).__name__}")
             adicional = None
-        if adicional and adicional.get("imagem_url"):
+        if adicional and adicional.get("imagem_url") and _candidato_valido(adicional):
             return adicional
 
     print(
