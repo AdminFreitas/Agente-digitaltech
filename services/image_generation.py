@@ -106,13 +106,16 @@ def _gerar_pollinations(prompt: str) -> bytes:
     }
     with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
         catalog_response = client.get(
-            "https://gen.pollinations.ai/image/models",
+            "https://gen.pollinations.ai/models",
+            params={"free": "true", "category": "image"},
             headers=headers,
         )
         catalog_response.raise_for_status()
         catalog = catalog_response.json()
+        if isinstance(catalog, dict):
+            catalog = catalog.get("data") or catalog.get("models") or []
         if not isinstance(catalog, list):
-            raise ValueError("Catálogo de modelos de imagem Pollinations inválido.")
+            raise ValueError("Catálogo de modelos gratuitos Pollinations inválido.")
 
         gratuitos = []
         for model in catalog:
@@ -129,7 +132,7 @@ def _gerar_pollinations(prompt: str) -> bytes:
                 continue
             if model.get("paid_only") or model.get("required_safety"):
                 continue
-            nome = str(model.get("name") or "").strip()
+            nome = str(model.get("id") or model.get("name") or "").strip()
             if nome:
                 gratuitos.append(nome)
 
