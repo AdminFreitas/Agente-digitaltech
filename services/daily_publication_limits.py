@@ -105,10 +105,12 @@ def reservar_cota_diaria(
             text("""
                 UPDATE public.daily_publication_reservations
                 SET status = 'reserved', updated_at = NOW()
-                WHERE id = :id
+                WHERE id = :id AND status = 'released'
             """),
             {"id": existente.id},
         )
+        if existente.status != "released":
+            raise RuntimeError(f"estado_de_reserva_nao_reutilizavel:{existente.status}")
         return int(existente.id)
 
     row = db.execute(
@@ -128,9 +130,19 @@ def reservar_cota_diaria(
 
 
 def atualizar_reserva_cota(db, reservation_id: int, status: str) -> None:
+    """Aplica somente transições válidas; estados confirmados nunca são liberados.
+
+    Transições permitidas:
+    - reserved -> published | uncertain | released
+    - uncertain -> published
+    - published -> published (idempotência)
+    - uncertain -> uncertain (idempotência)
+
+    A condição é verificada no próprio UPDATE para evitar corridas entre sessões.
+    """
     if status not in {"published", "uncertain", "released"}:
         raise ValueError(f"status_de_reserva_invalido:{status}")
-    db.execute(
+    resultado = db.execute(
         text("""
             UPDATE public.daily_publication_reservations
             SET status = :status,
@@ -139,9 +151,18 @@ def atualizar_reserva_cota(db, reservation_id: int, status: str) -> None:
                                     ELSE published_at END,
                 updated_at = NOW()
             WHERE id = :id
+              AND (
+                    status = :status
+                    OR (status = 'reserved' AND :status IN ('published', 'uncertain', 'released'))
+                    OR (status = 'uncertain' AND :status = 'published')
+              )
         """),
         {"id": reservation_id, "status": status},
     )
+    if resultado.rowcount != 1:
+        raise RuntimeError(
+            f"transicao_de_reserva_nao_permitida:id={reservation_id}:destino={status}"
+        )
 
 
 def verificar_cota_diaria(
