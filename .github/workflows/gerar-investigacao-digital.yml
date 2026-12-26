@@ -207,6 +207,14 @@ jobs:
           assert classificar_confiabilidade("https://support.torproject.org/").get("nivel") == "alta", "Tor Project deve ser classificado como fonte primária"
           fonte_tor = {"titulo_fonte": "Tor network relays and exposed servers", "conteudo_fonte": "The Tor anonymity network uses relays and servers that expose directory information; OSINT can identify exposed relay infrastructure."}
           assert _pontuar_relevancia_tematica(tema_anonimato, fonte_tor)[0] >= 2, "Evidência Tor deve corresponder a anonimato, servidores expostos e OSINT"
+          tema_anonimato = "Como usar OSINT para mapear e identificar servidores expostos em redes de anonimato antes que sejam explorados"
+          grupos_anonimato, _ = _grupos_busca_por_tema(tema_anonimato)
+          assert [grupo[0] for grupo in grupos_anonimato[:4]] == ["osint", "expostos", "anonimato", "servidores"], "A consulta deve priorizar OSINT, servidores expostos e anonimato antes de verbos genéricos"
+          fontes_primarias_anonimato = {item["url"] for item in _fontes_primarias_tematicas(tema_anonimato)}
+          assert "https://support.torproject.org/" in fontes_primarias_anonimato and "https://metrics.torproject.org/" in fontes_primarias_anonimato, "Tema de redes de anonimato deve incluir documentação oficial Tor"
+          assert classificar_confiabilidade("https://support.torproject.org/").get("nivel") == "alta", "Tor Project deve ser classificado como fonte primária"
+          fonte_tor = {"titulo_fonte": "Tor network relays and exposed servers", "conteudo_fonte": "The Tor anonymity network uses relays and servers that expose directory information; OSINT can identify exposed relay infrastructure."}
+          assert _pontuar_relevancia_tematica(tema_anonimato, fonte_tor)[0] >= 2, "Evidência Tor deve corresponder a anonimato, servidores expostos e OSINT"
           print("Validações de corroboração, relevância temática, capa e título SEO aprovadas.")
           PY
 
