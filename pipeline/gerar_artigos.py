@@ -18,7 +18,9 @@ from services.capa_original_service import criar_capa_artigo
 from services.image_audit import registrar_evento_imagem
 from agents.idioma import validar_texto_pt_br
 from editorial.quality_gate import anexar_fontes_consultadas, exigir_qualidade_editorial, encontrar_pauta_repetida
-from services.daily_publication_limits import reservar_cota_diaria, atualizar_reserva_cota
+from services.daily_publication_limits import (
+    reservar_cota_diaria, atualizar_reserva_cota, verificar_cota_diaria,
+)
 from services.automatic_publication import (
     iniciar_execucao, marcar_publicada, marcar_pendente, marcar_falha_sem_conteudo,
     recuperar_publicacoes_pendentes,
@@ -66,6 +68,8 @@ def gerar_e_processar_artigo(
                 "publicacoes_automaticas_pendentes: "
                 + str(recuperacao["falhas"][:3])
             )
+        with _sessao_curta() as db:
+            verificar_cota_diaria(db, "artigo")
 
     # 0. Deduplicação semântica antes de pesquisar ou chamar qualquer LLM.
     with _sessao_curta() as db:
