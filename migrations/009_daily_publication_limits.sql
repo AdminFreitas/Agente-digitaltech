@@ -22,3 +22,16 @@ CREATE INDEX IF NOT EXISTS idx_daily_publication_reservations_count
 CREATE INDEX IF NOT EXISTS idx_daily_publication_reservations_linkedin
     ON public.daily_publication_reservations (channel, local_date, status)
     WHERE channel = 'linkedin';
+
+DO $grant$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dt_agent_rw') THEN
+        GRANT SELECT, INSERT, UPDATE
+            ON TABLE public.daily_publication_reservations
+            TO dt_agent_rw;
+        GRANT USAGE, SELECT
+            ON SEQUENCE public.daily_publication_reservations_id_seq
+            TO dt_agent_rw;
+    END IF;
+END;
+$grant$;
