@@ -74,7 +74,15 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
         ) from exc
     if response.status_code not in (200, 201):
         raise _erro(response, "LinkedIn")
-    post_id = response.headers.get("x-restli-id") or response.json().get("id")
+    try:
+        dados_resposta = response.json()
+    except ValueError as exc:
+        raise ResultadoPublicacaoIndeterminado(
+            "LinkedIn respondeu sucesso ao envio do Radar, mas a resposta não pôde ser interpretada; verificar antes de repetir."
+        ) from exc
+    post_id = response.headers.get("x-restli-id") or (
+        dados_resposta.get("id") if isinstance(dados_resposta, dict) else None
+    )
     if not post_id:
         raise ResultadoPublicacaoIndeterminado(
             "LinkedIn não confirmou o identificador da publicação com imagem."
