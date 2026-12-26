@@ -31,9 +31,6 @@ DOMINIOS_SECUNDARIOS = {
     "krebsonsecurity.com", "therecord.media", "infosecurity-magazine.com",
     "helpnetsecurity.com", "scmagazine.com", "thehackernews.com",
     "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
-    "bleepingcomputer.com", "securityweek.com", "darkreading.com",
-    "thehackernews.com", "krebsonsecurity.com", "therecord.media",
-    "helpnetsecurity.com", "infosecurity-magazine.com", "scmagazine.com",
     "theregister.com", "portswigger.net", "securelist.com", "welivesecurity.com",
 }
 DOMINIOS_BAIXA_CONFIABILIDADE = {
