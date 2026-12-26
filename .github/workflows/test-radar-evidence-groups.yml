@@ -1,0 +1,28 @@
+name: Testes de independência de fontes do Radar
+
+on:
+  pull_request:
+    paths:
+      - "radar/evidence.py"
+      - "tests/test_radar_source_independence_groups.py"
+      - ".github/workflows/test-radar-evidence-groups.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  testes-fontes:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Testar independência por organização e autoria
+        run: python -m unittest discover -s tests -p "test_radar_source_independence_groups.py" -v
