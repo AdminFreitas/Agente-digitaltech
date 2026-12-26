@@ -79,6 +79,26 @@ class SourceDiscoveryAndFactCheckTests(unittest.TestCase):
         self.assertIn('"java"', consulta)
         self.assertIn('("microsserviços" OR "microservices")', consulta)
 
+    def test_consulta_zero_day_expande_termos_e_remove_palavras_de_enfase(self):
+        from agents.pesquisador import _descobrir_e_extrair_fontes
+
+        with patch(
+            "agents.pesquisador._baixar_e_parsear_feed",
+            return_value=SimpleNamespace(entries=[]),
+        ) as parse_feed:
+            _descobrir_e_extrair_fontes(
+                "Zero-Day: o mercado oculto onde uma falha no seu celular vale milhões",
+                max_fontes=1,
+            )
+
+        consulta = parse_qs(urlparse(parse_feed.call_args_list[0].args[0]).query)["q"][0]
+        self.assertIn('"zero-day" OR "zero day"', consulta)
+        self.assertIn('"falha" OR "vulnerability"', consulta)
+        self.assertIn('"celular" OR "mobile"', consulta)
+        self.assertNotIn('"mercado"', consulta)
+        self.assertNotIn('"oculto"', consulta)
+        self.assertNotIn('"milhões"', consulta)
+
     def test_sanitiza_detalhes_externos_antes_do_log(self):
         detalhe = (
             "Falha Bearer abc.def.ghi api_key=segredo "
