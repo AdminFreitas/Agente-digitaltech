@@ -156,7 +156,7 @@ class StockImageOnlyTests(unittest.TestCase):
     def test_pexels_source_label_fits_article_varchar_50_and_keeps_full_audit_detail(self):
         candidato = {
             "imagem_url": "https://images.example/cybersecurity.jpg",
-            "imagem_alt": "Cybersecurity on a laptop",
+            "imagem_alt": "Cybersecurity " + ("x" * 300),
             "imagem_fonte": "Pexels",
             "imagem_autor": "cottonbro studio",
             "imagem_credito_url": "https://www.pexels.com/photo/example/",
@@ -175,6 +175,7 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertEqual(resultado["imagem_fonte"], "Pexels — Pexels License")
         self.assertLessEqual(len(resultado["imagem_fonte"]), 50)
         self.assertIn("https://www.pexels.com/license/", resultado["imagem_fonte_detalhe"])
+        self.assertLessEqual(len(resultado["imagem_alt"]), 255)
 
     def test_openverse_source_label_fits_article_varchar_50(self):
         candidato = {
