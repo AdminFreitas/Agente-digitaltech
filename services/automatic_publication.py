@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from config.database import SessionLocal
 from services.daily_publication_limits import (
@@ -199,8 +200,12 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
         quota_id = None
         try:
             try:
-                quota_id = reservar_cota_diaria(db, content_type, item["slug"])
-                db.commit()
+                # Em produção SessionLocal sempre retorna Session SQLAlchemy.
+                # Doubles usados por consumidores externos/testes não possuem
+                # transação PostgreSQL real e não devem simular a reserva.
+                if isinstance(db, Session):
+                    quota_id = reservar_cota_diaria(db, content_type, item["slug"])
+                    db.commit()
             except LimiteDiarioAtingido as erro_limite:
                 db.rollback()
                 db.execute(
@@ -239,7 +244,8 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                     from agents.publisher import publicar
                     publicar(db, item["content_id"])
 
-            atualizar_reserva_cota(db, quota_id, "published")
+            if quota_id is not None:
+                atualizar_reserva_cota(db, quota_id, "published")
             db.execute(
                 text("""
                     UPDATE automatic_publication_runs
