@@ -706,9 +706,17 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, val
                 if tentativa < 2:
                     time.sleep(2 ** tentativa)
         if imagem is None:
-            raise RadarImageError(
-                f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}"
-            )
+            try:
+                imagem = _gerar_imagem_radar(nome, consulta)
+                print(
+                    f"[Radar Images] Imagem gerada após busca sem correspondência | item={nome[:100]}",
+                    flush=True,
+                )
+            except Exception as erro_geracao:
+                raise RadarImageError(
+                    f"imagem_nao_encontrada_nem_gerada:{nome}:"
+                    f"busca={erro_final}:geracao={str(erro_geracao)[:300]}"
+                ) from erro_geracao
         imagens.append(imagem)
     if len(imagens) != len(itens):
         raise RadarImageError("quantidade_de_imagens_incompleta")
