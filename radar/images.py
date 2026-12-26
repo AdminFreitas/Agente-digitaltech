@@ -250,7 +250,11 @@ def _corresponde_ao_item(
     # Títulos editoriais costumam conter palavras funcionais e contexto que
     # não aparecem nos metadados das fotos. Exige dois conceitos para assuntos
     # compostos e metade dos conceitos para títulos longos, sem o antigo 75%.
-    minimo = 1 if len(alvo_semantico) <= 2 else max(2, math.ceil(len(alvo_semantico) * 0.5))
+    minimo = (
+        1 if len(alvo_semantico) <= 2
+        else 2 if len(alvo_semantico) <= 5
+        else max(2, math.ceil(len(alvo_semantico) * 0.4))
+    )
     if cobertura < minimo:
         return False, cobertura
 
