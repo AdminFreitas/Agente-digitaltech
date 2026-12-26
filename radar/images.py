@@ -199,7 +199,7 @@ def _corresponde_ao_item(
     identificadores = {token for token in tokens if any(char.isdigit() for char in token)}
     if not identificadores.issubset(encontrados):
         return False, 0
-    minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else max(2, math.ceil(len(tokens) * 0.6))
+    minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else max(2, math.ceil(len(tokens) * 0.5))
     cobertura = len(tokens.intersection(encontrados))
     if cobertura < minimo:
         return False, cobertura
