@@ -42,6 +42,7 @@ env:
   # Geradores gratuitos de imagem: Cloudflare tem cota gratuita; AI Horde é comunitário.
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_FREE_PLAN_ENABLED: ${{ vars.CLOUDFLARE_FREE_PLAN_ENABLED || 'false' }}
   AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
   FALLBACK_ORDER: "groq,ollama,openrouter,gemini"
