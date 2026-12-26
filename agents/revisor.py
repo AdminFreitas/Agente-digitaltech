@@ -347,7 +347,7 @@ def _normalizar_url_evidencia(url: str) -> str:
         for chave, valor_parametro in parse_qsl(partes.query, keep_blank_values=True):
             chave_normalizada = chave.lower()
             if chave_normalizada.startswith("utm_") or chave_normalizada in {
-                "gclid", "fbclid", "mc_cid", "mc_eid", "ref", "ref_src",
+                "gclid", "fbclid", "mc_cid", "mc_eid", "ref_src",
             }:
                 continue
             parametros.append((chave, valor_parametro))
