@@ -43,7 +43,8 @@ def main() -> int:
             noticias = connection.execute(
                 text(f"""
                     SELECT n.id, n.titulo, n.slug, n.resumo, n.status,
-                           n.imagem_url, c.nome AS categoria
+                           n.imagem_url, n.imagem_autor, n.imagem_fonte,
+                           c.nome AS categoria
                     FROM public.noticias AS n
                     JOIN public.categorias AS c ON c.id = n.categoria_id
                     WHERE n.id IN ({ids_sql})
@@ -56,10 +57,26 @@ def main() -> int:
         if ausentes:
             raise RuntimeError("Notícias não encontradas: " + ", ".join(map(str, ausentes)))
 
-        pendentes = [
-            row for row in noticias
-            if row["status"] == "publicado" and not str(row["imagem_url"] or "").strip()
-        ]
+        autores_sem_atribuicao = {
+            "", "autor não informado", "autor nao informado", "unknown",
+            "unknown author", "unknown creator", "not stated", "not provided",
+            "not available", "not specified", "anonymous", "no author", "n/a",
+        }
+        pendentes = []
+        for row in noticias:
+            if row["status"] != "publicado":
+                continue
+            imagem_atual = str(row["imagem_url"] or "").strip()
+            autor_atual = str(row["imagem_autor"] or "").strip().casefold()
+            fonte_atual = str(row["imagem_fonte"] or "").casefold()
+            precisa_substituir_cc_by_sem_autor = (
+                bool(imagem_atual)
+                and "wikimedia commons" in fonte_atual
+                and "cc by" in fonte_atual
+                and autor_atual in autores_sem_atribuicao
+            )
+            if not imagem_atual or precisa_substituir_cc_by_sem_autor:
+                pendentes.append(row)
         if not pendentes:
             print("[Notícias] Os sete registros já possuem imagem ou não estão publicados.")
             return 0
@@ -172,7 +189,18 @@ def main() -> int:
                         WHERE id = :id
                           AND slug = :slug
                           AND status = 'publicado'
-                          AND imagem_url IS NULL
+                          AND (
+                            imagem_url IS NULL
+                            OR (
+                              imagem_fonte ILIKE 'Wikimedia Commons%CC BY%'
+                              AND lower(coalesce(imagem_autor, '')) IN (
+                                'autor não informado', 'autor nao informado', 'unknown',
+                                'unknown author', 'unknown creator', 'not stated',
+                                'not provided', 'not available', 'not specified',
+                                'anonymous', 'no author', 'n/a'
+                              )
+                            )
+                          )
                     """),
                     {
                         "id": item["id"],
