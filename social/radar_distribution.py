@@ -12,6 +12,7 @@ from config.database import SessionLocal
 from social.linkedin.daily_limit import reservar_cota_diaria
 from social.radar_publishers import (
     FalhaPublicacaoTemporaria,
+    ResultadoPublicacaoIndeterminado,
     publicar_facebook,
     publicar_instagram,
     publicar_linkedin,
@@ -136,8 +137,12 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                     resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
                     continue
 
+                publicacao_externa_confirmada = False
                 try:
                     published = publishers[platform](update)
+                    publicacao_externa_confirmada = True
+                    # O retorno do publisher confirma a aceitação externa.
+                    # A partir daqui, qualquer falha local deve preservar a reserva.
                     external_id = published.get("external_id")
                     external_url = published.get("external_url")
                     if not external_id or not external_url:
@@ -174,8 +179,26 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                     resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
                 except Exception as error:
                     mensagem = str(error)[:2000]
-                    _atualizar_falha(db, reserved, "permanent_error", mensagem)
-                    resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
+                    if publicacao_externa_confirmada:
+                        # A API já aceitou a publicação. Se a confirmação local
+                        # falhar, o estado reservado (gravado antes do envio)
+                        # continua consumindo a cota e bloqueando duplicidade.
+                        try:
+                            db.rollback()
+                        except Exception:
+                            pass
+                        resultado[platform].append({
+                            "update_id": row["id"], "ok": False,
+                            "indeterminado": True,
+                            "error": f"Publicação externa confirmada; persistência local pendente: {mensagem}",
+                        })
+                    else:
+                        try:
+                            db.rollback()
+                        except Exception:
+                            pass
+                        _atualizar_falha(db, reserved, "permanent_error", mensagem)
+                        resultado[platform].append({"update_id": row["id"], "ok": False, "error": mensagem})
         return resultado
     finally:
         if owns_db:
