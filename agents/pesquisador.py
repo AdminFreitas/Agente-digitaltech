@@ -911,20 +911,75 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         )
         return tem_phishing and tem_ancora
 
-    if any(
-        termo in texto_tema
-        for termo in ("mercados ilegais", "mercado ilegal", "mercados de dados",
-                      "mercado de dados", "deep web", "dark web", "darknet")
-    ):
-        return any(
-            termo in texto_fonte
-            for termo in (
-                "darknet market", "dark web market", "deep web market",
-                "illegal marketplace", "market takedown",
-            )
+    if _tema_eh_darkweb(tema):
+        ancoras_darkweb = (
+            "darknet market", "dark web market", "dark web marketplace",
+            "deep web market", "illegal marketplace", "illicit marketplace",
+            "underground marketplace", "stolen credentials", "leaked credentials",
+            "stolen data", "data leak marketplace", "breach forum",
+            "underground forum", "cybercrime forum", "stealer logs",
+            "infostealer", "credential dump", "market takedown",
+            "marketplace seizure", "marketplace seized", "law enforcement operation",
+            "operation dismantled", "forum takedown", "forum seized",
+            "apreensao de mercado", "mercado clandestino", "credenciais roubadas",
+            "dados roubados", "forum clandestino", "operacao de desmantelamento",
         )
+        return any(_contem_termo_exato(texto_fonte, termo) for termo in ancoras_darkweb)
 
     return True
+
+
+def _deduplicar_evidencias_republicadas(evidencias: list[dict]) -> list[dict]:
+    """Remove cópias e republicações quase idênticas antes da análise de independência."""
+    prioridade = {"alta": 0, "media": 1, "nao_verificada": 2, "baixa": 3}
+    ordenadas = sorted(
+        evidencias,
+        key=lambda item: (
+            prioridade.get(
+                classificar_confiabilidade(
+                    str(item.get("url_canonica_fonte") or item.get("url") or "")
+                ).get("nivel", "nao_verificada"),
+                4,
+            ),
+            -len(str(item.get("conteudo_fonte") or "")),
+        ),
+    )
+    unicas: list[dict] = []
+    for item in ordenadas:
+        titulo = _normalizar_texto_relevancia(
+            str(item.get("titulo_fonte") or item.get("titulo") or "")
+        )
+        corpo = _normalizar_texto_relevancia(
+            str(item.get("conteudo_fonte") or "")[:4000]
+        )
+        duplicada = False
+        for existente in unicas:
+            titulo_existente = _normalizar_texto_relevancia(
+                str(existente.get("titulo_fonte") or existente.get("titulo") or "")
+            )
+            corpo_existente = _normalizar_texto_relevancia(
+                str(existente.get("conteudo_fonte") or "")[:4000]
+            )
+            titulo_similaridade = (
+                SequenceMatcher(None, titulo, titulo_existente, autojunk=False).ratio()
+                if len(titulo) >= 30 and len(titulo_existente) >= 30
+                else 0.0
+            )
+            corpo_similaridade = (
+                SequenceMatcher(None, corpo, corpo_existente, autojunk=False).ratio()
+                if len(corpo) >= 500 and len(corpo_existente) >= 500
+                else 0.0
+            )
+            if (
+                (titulo and titulo == titulo_existente and corpo_similaridade >= 0.70)
+                or corpo_similaridade >= 0.94
+                or (titulo_similaridade >= 0.94 and corpo_similaridade >= 0.84)
+            ):
+                duplicada = True
+                break
+        if not duplicada:
+            unicas.append(item)
+    return unicas
 
 
 def _filtrar_evidencias_relevantes(
