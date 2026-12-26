@@ -35,18 +35,40 @@ class SocialPublicationRepository:
 
         rede_id, teto = rede["id"], int(rede["teto_diario"])
         existente = self.db.execute(text("""
-            SELECT id, estado FROM social_publicacoes
+            SELECT id, estado, tentativas, proxima_tentativa_em
+            FROM social_publicacoes
             WHERE artigo_id=:artigo_id AND rede_id=:rede_id
               AND conta_destino=:conta AND versao_conteudo=1
             FOR UPDATE
         """), {"artigo_id": artigo_id, "rede_id": rede_id,
               "conta": conta_destino}).mappings().first()
 
-        if existente and existente["estado"] != "erro_temporario":
-            raise RuntimeError(
-                f"Publicação já registrada em {rede_codigo} "
-                f"(estado={existente['estado']}); duplicidade bloqueada."
-            )
+        if existente:
+            if existente["estado"] != "erro_temporario":
+                raise RuntimeError(
+                    f"Publicação já registrada em {rede_codigo} "
+                    f"(estado={existente['estado']}); duplicidade bloqueada."
+                )
+            if int(existente["tentativas"] or 0) >= 3:
+                raise RuntimeError(
+                    f"Publicação em {rede_codigo} atingiu o máximo de 3 tentativas."
+                )
+            proxima = existente["proxima_tentativa_em"]
+            if proxima is not None:
+                liberada = self.db.execute(
+                    text("SELECT :proxima <= NOW()"),
+                    {"proxima": proxima},
+                ).scalar_one()
+            else:
+                liberada = self.db.execute(
+                    text("SELECT atualizado_em <= NOW() - INTERVAL '30 minutes' "
+                         "FROM social_publicacoes WHERE id=:id"),
+                    {"id": existente["id"]},
+                ).scalar_one()
+            if not liberada:
+                raise RuntimeError(
+                    f"Publicação em {rede_codigo} ainda está no intervalo de retry."
+                )
 
         if teto <= 0:
             raise RuntimeError(f"Teto diário de {rede_codigo} desativado ({teto}).")
@@ -69,7 +91,7 @@ class SocialPublicationRepository:
                 UPDATE social_publicacoes SET estado='enviando',
                   tentativas=tentativas+1, mensagem_erro=NULL,
                   imagem_url_final=:imagem, url_com_utm=:url,
-                  enviado_em=NOW(), atualizado_em=NOW()
+                  proxima_tentativa_em=NULL, enviado_em=NOW(), atualizado_em=NOW()
                 WHERE id=:id
             """), {"id": publicacao_id, "imagem": imagem_url,
                   "url": url_com_utm})
@@ -107,6 +129,10 @@ class SocialPublicationRepository:
         self.db.execute(text(f"""
             UPDATE social_publicacoes SET estado=:estado,
               atualizado_em=NOW(), mensagem_erro=:erro,
+              proxima_tentativa_em=CASE
+                WHEN :estado='erro_temporario' THEN NOW() + INTERVAL '30 minutes'
+                ELSE NULL
+              END,
               post_id_externo=COALESCE(:post_id, post_id_externo),
               url_post=COALESCE(:post_url, url_post),
               texto=COALESCE(:texto, texto),
