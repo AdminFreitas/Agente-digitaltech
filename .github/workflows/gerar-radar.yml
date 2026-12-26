@@ -59,6 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Restaurar cache dos pesos CLIP ONNX
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/digitaltech/clip-vit-base-patch32
+          key: clip-onnx-6ef1ebc-${{ runner.os }}
+
       # O agente principal permanece em Python 3.11. O Last30Days roda isolado
       # em Python 3.12 e entrega somente um JSON versionado ao coletor.
       - name: Configurar Python do agente
