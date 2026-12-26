@@ -9,6 +9,7 @@ from typing import Any, Callable
 from sqlalchemy import text
 
 from config.database import SessionLocal
+from social.linkedin.daily_limit import reservar_cota_diaria
 from social.radar_publishers import (
     FalhaPublicacaoTemporaria,
     publicar_facebook,
@@ -76,6 +77,7 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
     }
     resultado = {platform: [] for platform in PLATAFORMAS}
     resultado["ignorados_sem_imagem"] = []
+    linkedin_limite_atingido = False
     try:
         for row in _pendentes(db, max(1, min(int(limite), 20)), radar_update_id=radar_update_id):
             correlation_id = uuid.uuid4().hex
@@ -93,6 +95,20 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 continue
 
             for platform in plataformas:
+                if platform == "linkedin":
+                    if linkedin_limite_atingido:
+                        continue
+                    try:
+                        # A reserva da cota e a gravação na fila compartilham a mesma transação.
+                        reservar_cota_diaria(db, "radar")
+                    except RuntimeError as error:
+                        linkedin_limite_atingido = True
+                        resultado[platform].append({
+                            "update_id": row["id"], "ok": False,
+                            "error": str(error),
+                        })
+                        continue
+
                 reserved = db.execute(text("""
                     UPDATE radar_social_publications
                     SET status='reserved', attempts=attempts + 1, correlation_id=:correlation_id,
