@@ -147,7 +147,8 @@ def _frontmatter_noticia(conteudo: dict, imagem: dict) -> str:
     if conteudo.get("intencao_busca"):
         linhas.append(f"searchIntent: {q(conteudo['intencao_busca'])}")
     linhas.append("---")
-    return "\n".join(linhas) + "\n\n" + conteudo["conteudo_markdown"].strip() + "\n"
+    corpo = conteudo["conteudo_markdown"]
+    return "\n".join(linhas) + "\n\n" + corpo + ("" if corpo.endswith("\n") else "\n")
 
 
 def _valor_registro(registro, *nomes, default=None):
@@ -207,7 +208,7 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         categoria = payload.get("categoria") or "Tecnologia"
         resumo = payload.get("resumo") or ""
 
-    if not titulo or not isinstance(corpo, str) or not corpo.strip():
+    if not isinstance(titulo, str) or not titulo.strip() or not isinstance(corpo, str) or not corpo.strip():
         raise ValueError("Título e conteúdo são obrigatórios.")
     corpo_final = _corpo_com_h1(corpo, titulo)
 
@@ -217,7 +218,7 @@ def publicar_manual(db, payload: dict, content_id: str | None = None) -> dict:
         else (payload.get("slug") or _valor_registro(registro_existente, "slug", default="") or _slugify(titulo))
     )
     slug = str(slug or "").strip()
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
+    if len(slug) > 70 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         raise ValueError("Slug inválido. Use letras minúsculas, números e hífens.")
 
     imagem_atual = _valor_registro(registro_existente, "imagem_url", default=None)
