@@ -33,8 +33,7 @@ env:
   POLLINATIONS_IMAGE_MODEL: ${{ secrets.POLLINATIONS_IMAGE_MODEL }}
   POLLINATIONS_IMAGE_MODEL_LICENSE: ${{ secrets.POLLINATIONS_IMAGE_MODEL_LICENSE }}
   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-  HUGGINGFACE_API_KEY: ${{ secrets.HUGGINGFACE_API_KEY }}
-  FALLBACK_ORDER: "groq,ollama,gemini,huggingface,openrouter"
+  FALLBACK_ORDER: "groq,ollama,gemini,openrouter"
   OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
   OPENROUTER_FALLBACK_MODELS: "nvidia/nemotron-3.5-lightning:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
   OPENROUTER_MAX_TOKENS: "1600"

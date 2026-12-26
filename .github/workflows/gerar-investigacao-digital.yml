@@ -37,6 +37,11 @@ jobs:
     if: github.repository == 'AdminFreitas/Agente-digitaltech' && github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[investigation-production-publish]'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
     env:
       PYTHONUNBUFFERED: "1"
       PYTHONPATH: ${{ github.workspace }}
@@ -68,8 +73,11 @@ jobs:
       GEMINI_MODEL: "gemini-3.6-flash"
       GEMINI_MAX_OUTPUT_TOKENS: "3000"
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      HUGGINGFACE_API_KEY: ${{ secrets.HUGGINGFACE_API_KEY }}
-      FALLBACK_ORDER: "groq,gemini,huggingface,openrouter"
+      OLLAMA_URL: "http://localhost:11434"
+      OLLAMA_MODEL: "qwen2.5:3b"
+      OLLAMA_MAX_OUTPUT_TOKENS: "3000"
+      OLLAMA_TIMEOUT_SECONDS: "240"
+      FALLBACK_ORDER: "groq,ollama,gemini,openrouter"
       OPENROUTER_MODEL: "nvidia/nemotron-3.5-lightning:free"
       OPENROUTER_FALLBACK_MODELS: "google/gemma-4-26b-a4b-it:free,openrouter/free"
       OPENROUTER_MAX_TOKENS: "3000"
@@ -96,11 +104,11 @@ jobs:
               exit 1
             fi
           done
-          if [ -z "${GROQ_API_KEY:-}" ] && [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${HUGGINGFACE_API_KEY:-}" ] && [ -z "${OPENROUTER_API_KEY:-}" ]; then
+          if [ -z "${GROQ_API_KEY:-}" ] && [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${OPENROUTER_API_KEY:-}" ] && [ -z "${OLLAMA_URL:-}" ]; then
             echo "::error::Nenhum provedor gratuito está configurado."
             exit 1
           fi
-          test "$FALLBACK_ORDER" = "groq,gemini,huggingface,openrouter"
+          test "$FALLBACK_ORDER" = "groq,ollama,gemini,openrouter"
           case "$GEMINI_MODEL" in
             gemini-*-flash) ;;
             *) echo "::error::O fallback Gemini deve usar a família Flash."; exit 1 ;;
@@ -273,6 +281,31 @@ jobs:
                       )
           finally:
               engine.dispose()
+          PY
+
+      - name: Preparar fallback local gratuito Ollama
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for _ in {1..30}; do
+            if curl -fsS http://localhost:11434/api/tags >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --show-error --silent --max-time 900 \
+            http://localhost:11434/api/pull \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"qwen2.5:3b"}' \
+            -o "$RUNNER_TEMP/ollama-pull.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          linhas = Path(os.environ["RUNNER_TEMP"], "ollama-pull.json").read_text(encoding="utf-8").splitlines()
+          estados = [json.loads(linha) for linha in linhas if linha.strip()]
+          if not estados or estados[-1].get("status") != "success":
+              raise SystemExit("Ollama não confirmou o download do modelo qwen2.5:3b")
+          print("Fallback local pronto: qwen2.5:3b")
           PY
 
       - name: Gerar, validar, persistir e publicar

@@ -35,7 +35,11 @@ env:
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_MODEL: "gemini-3.6-flash"
   GEMINI_MAX_OUTPUT_TOKENS: "3000"
-  FALLBACK_ORDER: "groq,gemini,huggingface,openrouter"
+  FALLBACK_ORDER: "groq,ollama,gemini,openrouter"
+  OLLAMA_URL: "http://localhost:11434"
+  OLLAMA_MODEL: "qwen2.5:3b"
+  OLLAMA_MAX_OUTPUT_TOKENS: "3000"
+  OLLAMA_TIMEOUT_SECONDS: "240"
 
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -89,6 +93,11 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[news-production-publish]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
     steps:
       - uses: actions/checkout@v4
 
@@ -162,7 +171,7 @@ jobs:
           if missing:
               print("ERRO: Secrets obrigatórios ausentes: " + ", ".join(missing))
               sys.exit(1)
-          if not configured:
+          if not configured and not os.getenv("OLLAMA_URL"):
               print("ERRO: nenhum provedor de IA possui chave configurada.")
               sys.exit(1)
           print("Configuração básica presente.")
@@ -310,6 +319,31 @@ jobs:
               "Neon OK: conexão, tabelas, autor padrão, permissões e "
               "teste transacional de escrita confirmados."
           )
+          PY
+
+      - name: Preparar fallback local gratuito Ollama
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for _ in {1..30}; do
+            if curl -fsS http://localhost:11434/api/tags >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --show-error --silent --max-time 900 \
+            http://localhost:11434/api/pull \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"qwen2.5:3b"}' \
+            -o "$RUNNER_TEMP/ollama-pull.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          linhas = Path(os.environ["RUNNER_TEMP"], "ollama-pull.json").read_text(encoding="utf-8").splitlines()
+          estados = [json.loads(linha) for linha in linhas if linha.strip()]
+          if not estados or estados[-1].get("status") != "success":
+              raise SystemExit("Ollama não confirmou o download do modelo qwen2.5:3b")
+          print("Fallback local pronto: qwen2.5:3b")
           PY
 
       - name: Gerar e publicar notícia
