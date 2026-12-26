@@ -9,7 +9,6 @@ from repositories.social_publication_repository import SocialPublicationReposito
 from social.linkedin.config import LINKEDIN_PERSON_URN
 from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
 from agents.idioma import validar_texto_pt_br
-from services.image_audit import registrar_evento_imagem
 
 
 def _titulo_publicacao(artigo: dict) -> str:
@@ -50,24 +49,12 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             )
         if not artigo["slug"]:
             raise ValueError("O artigo precisa ter slug para publicação no LinkedIn.")
-        if not artigo["imagem_url"] or not str(artigo["imagem_url"]).strip():
-            registrar_evento_imagem(
-                "linkedin_bloqueado_sem_imagem",
-                artigo["slug"],
-                "bloqueado",
-                {},
-                artigo_id=artigo_id,
-            )
-            raise ValueError(
-                "Artigo sem capa: publicação no LinkedIn bloqueada antes da reserva."
-            )
-
         url_base = f"https://digitaltech.digital/artigos/{artigo['slug']}"
         parametros = urlencode({
             "utm_source": "linkedin",
             "utm_medium": "organic_social",
             "utm_campaign": f"artigo_{artigo_id}",
-            "utm_content": "post_imagem",
+            "utm_content": "post_imagem" if artigo["imagem_url"] else "post_texto",
         })
         url_artigo = f"{url_base}?{parametros}"
 
@@ -100,8 +87,6 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         # O retorno de publicar_post representa confirmação da API externa.
         # Falhas locais posteriores devem manter a reserva consumida.
         publicacao_externa_confirmada = True
-        if not resultado.get("image_urn"):
-            raise RuntimeError("LinkedIn não confirmou a imagem; publicação bloqueada.")
         post_url = (
             "https://www.linkedin.com/feed/update/"
             + quote(resultado["post_id"], safe=":")
@@ -116,7 +101,8 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             "publicacao_id": publicacao_id,
             "post_id": resultado["post_id"],
             "post_url": post_url,
-            "image_urn": resultado["image_urn"],
+            "image_urn": resultado.get("image_urn"),
+            "formato": "imagem" if resultado.get("image_urn") else "texto",
             "artigo_url": url_artigo,
         }
     except ResultadoPublicacaoIndeterminado as erro:
