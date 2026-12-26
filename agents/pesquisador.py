@@ -633,7 +633,7 @@ def _termos_especificos_relevancia(tema: str) -> list[str]:
     return [
         token_normalizado
         for token in dict.fromkeys(tokens)
-        if len(token_normalizado := _normalizar_texto_relevancia(token)) >= 4
+        if (len(token_normalizado := _normalizar_texto_relevancia(token)) >= 4 or token_normalizado in _SIGLAS_TECNICAS_BUSCA)
         and token_normalizado not in _STOPWORDS_RELEVANCIA
         and token_normalizado not in _TERMOS_GENERICOS_RELEVANCIA
     ]
