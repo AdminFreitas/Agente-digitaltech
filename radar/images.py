@@ -257,13 +257,13 @@ def _corresponde_ao_item(
     if not alvo_semantico:
         return False, 0
     cobertura = len(alvo_semantico.intersection(encontrado_semantico))
-    # Títulos editoriais costumam conter palavras funcionais e contexto que
-    # não aparecem nos metadados das fotos. Exige dois conceitos para assuntos
-    # compostos e metade dos conceitos para títulos longos, sem o antigo 75%.
+    # Títulos editoriais podem ser longos, enquanto bancos de imagens usam
+    # tags curtas. Exige ao menos dois conceitos relevantes; em títulos longos,
+    # usa 35% dos conceitos, sem o antigo corte literal de 75%.
     minimo = (
         1 if len(alvo_semantico) <= 2
         else 2 if len(alvo_semantico) <= 5
-        else max(2, math.ceil(len(alvo_semantico) * 0.4))
+        else max(2, math.floor(len(alvo_semantico) * 0.35))
     )
     if cobertura < minimo:
         return False, cobertura
