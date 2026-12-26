@@ -52,6 +52,8 @@ permissions:
 jobs:
   testes-noticias:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
