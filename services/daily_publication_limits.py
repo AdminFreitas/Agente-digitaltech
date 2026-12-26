@@ -80,9 +80,31 @@ def reservar_cota_diaria(
             "reservation_key": reservation_key.strip(),
         },
     ).first()
+    if existente and existente.status in STATUS_CONSUMIDORES:
+        return int(existente.id)
+
+    total = db.execute(
+        text("""
+            SELECT COUNT(*)
+            FROM public.daily_publication_reservations
+            WHERE channel = :channel
+              AND local_date = :dia
+              AND status IN ('reserved', 'published', 'uncertain')
+              AND (:filtrar_categoria IS FALSE OR category = :categoria)
+        """),
+        {
+            "channel": channel,
+            "dia": dia,
+            "categoria": categoria,
+            "filtrar_categoria": channel == "site",
+        },
+    ).scalar_one()
+    if int(total) >= limite:
+        raise LimiteDiarioAtingido(
+            f"limite_diario_atingido:{channel}:{categoria}:{dia.isoformat()}:{limite}"
+        )
+
     if existente:
-        if existente.status in STATUS_CONSUMIDORES:
-            return int(existente.id)
         db.execute(
             text("""
                 UPDATE public.daily_publication_reservations
@@ -92,23 +114,6 @@ def reservar_cota_diaria(
             {"id": existente.id},
         )
         return int(existente.id)
-
-    filtro_categoria = "AND category = :categoria" if channel == "site" else ""
-    total = db.execute(
-        text(f"""
-            SELECT COUNT(*)
-            FROM public.daily_publication_reservations
-            WHERE channel = :channel
-              AND local_date = :dia
-              AND status IN ('reserved', 'published', 'uncertain')
-              {filtro_categoria}
-        """),
-        {"channel": channel, "dia": dia, "categoria": categoria},
-    ).scalar_one()
-    if int(total) >= limite:
-        raise LimiteDiarioAtingido(
-            f"limite_diario_atingido:{channel}:{categoria}:{dia.isoformat()}:{limite}"
-        )
 
     row = db.execute(
         text("""
