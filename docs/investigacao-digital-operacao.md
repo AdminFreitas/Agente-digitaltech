@@ -37,7 +37,7 @@ A execução #51898239547 concluiu pesquisa, corroboração e verificação fact
 
 ## Relevância temática das fontes
 
-A descoberta não pode aprovar fontes apenas por confiabilidade e diversidade de domínios. Após a extração, cada página recebe uma pontuação determinística por conceitos específicos presentes no tema. Só seguem para o briefing fontes com pelo menos dois conceitos correspondentes; o conjunto precisa conter ao menos duas fontes relevantes, independentes e com níveis primário e secundário. Se esse mínimo não for atingido, a pesquisa termina como insuficiente antes da geração do artigo. O revisor factual permanece como controle posterior e não tem seus critérios relaxados.
+A descoberta não pode aprovar fontes apenas por confiabilidade e diversidade de domínios. Após a extração, cada página recebe uma pontuação determinística por conceitos específicos presentes no tema. Só seguem para o briefing fontes que correspondam a até dois conceitos específicos do tema (um conceito quando a pauta tiver apenas um termo específico); o conjunto precisa conter ao menos duas fontes relevantes, independentes e com níveis primário e secundário. Se esse mínimo não for atingido, a pesquisa termina como insuficiente antes da geração do artigo. O revisor factual permanece como controle posterior e não tem seus critérios relaxados.
 
 A execução #51911546275 mostrou a necessidade desse gate: a busca retornou cinco fontes, mas o revisor identificou que as afirmações sobre proxies, Nmap e aspectos legais não eram sustentadas pelo material selecionado. O pipeline bloqueou a publicação, como deveria.
 
