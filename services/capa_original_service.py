@@ -20,6 +20,23 @@ COVER_SIZE = (1200, 630)
 SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF"}
 
 
+def _registrar_evento_seguro(
+    evento: str,
+    slug: str,
+    estado: str,
+    detalhes: dict | None = None,
+) -> None:
+    """A auditoria é observacional: indisponibilidade dela não bloqueia a imagem."""
+    try:
+        registrar_evento_imagem(evento, slug, estado, detalhes)
+    except Exception as erro:
+        print(
+            f"[Imagem] Auditoria indisponível; fluxo continua | evento={evento} | "
+            f"tipo={type(erro).__name__}",
+            flush=True,
+        )
+
+
 def _normalizar_gerada(conteudo: bytes) -> bytes:
     if not conteudo or len(conteudo) > MAX_IMAGE_BYTES:
         raise ValueError("Imagem gerada vazia ou acima do limite de 12 MB.")
@@ -377,7 +394,7 @@ def _publicar_capa_gerada(
     url = publicar_imagem_capa(slug, bytes_validos, "jpg")
     url_fallback = url_imagem_capa_github(slug, "jpg")
     url = _verificar_capa_publicada(url, fallback_url=url_fallback)
-    registrar_evento_imagem(evento, slug, "sucesso", {
+    _registrar_evento_seguro(evento, slug, "sucesso", {
         "fonte": fonte,
         "formato": "JPEG",
         "largura": COVER_SIZE[0],
@@ -407,7 +424,7 @@ def criar_capa_artigo(
     if not slug or not titulo:
         raise ValueError("Slug e título são obrigatórios para criar a capa.")
 
-    registrar_evento_imagem("capa_busca_bancos_iniciada", slug, "iniciado", {
+    _registrar_evento_seguro("capa_busca_bancos_iniciada", slug, "iniciado", {
         "regra": "bancos existentes + 20 bancos adicionais antes da geração por IA"
     })
     erro_busca = "Nenhuma imagem licenciada específica foi encontrada."
@@ -427,7 +444,7 @@ def criar_capa_artigo(
             url = _verificar_capa_publicada(url, fallback_url=url_fallback)
             resultado = dict(licenciada)
             resultado["imagem_url"] = url
-            registrar_evento_imagem("capa_banco_armazenada", slug, "sucesso", {
+            _registrar_evento_seguro("capa_banco_armazenada", slug, "sucesso", {
                 "url": url,
                 "fonte": licenciada.get("imagem_fonte"),
                 "licenca": licenciada.get("imagem_licenca"),
@@ -435,16 +452,16 @@ def criar_capa_artigo(
                 "bytes": len(original),
             })
             return resultado
-        registrar_evento_imagem("capa_bancos_sem_resultado", slug, "fallback", {})
+        _registrar_evento_seguro("capa_bancos_sem_resultado", slug, "fallback", {})
     except Exception as erro:
         erro_busca = str(erro)[:1000]
-        registrar_evento_imagem("capa_bancos_falharam", slug, "fallback", {
+        _registrar_evento_seguro("capa_bancos_falharam", slug, "fallback", {
             "erro": erro_busca,
         })
 
     # 2. Sem imagem nos bancos, aciona os geradores gratuitos de IA.
     erro_ia = "Geração por IA não executada."
-    registrar_evento_imagem("capa_geracao_ia_iniciada", slug, "iniciado", {
+    _registrar_evento_seguro("capa_geracao_ia_iniciada", slug, "iniciado", {
         "provedores": ["Cloudflare Workers AI", "AI Horde"],
     })
     try:
@@ -459,7 +476,7 @@ def criar_capa_artigo(
         )
     except Exception as erro:
         erro_ia = str(erro)[:1000]
-        registrar_evento_imagem("capa_geracao_ia_falhou", slug, "fallback", {
+        _registrar_evento_seguro("capa_geracao_ia_falhou", slug, "fallback", {
             "erro": erro_ia,
         })
 
@@ -477,7 +494,7 @@ def criar_capa_artigo(
             "capa_local_armazenada",
         )
     except Exception as erro_local:
-        registrar_evento_imagem("capa_pipeline_falhou", slug, "erro", {
+        _registrar_evento_seguro("capa_pipeline_falhou", slug, "erro", {
             "erro_busca": erro_busca[:500],
             "erro_ia": erro_ia[:500],
             "erro_local": str(erro_local)[:800],
