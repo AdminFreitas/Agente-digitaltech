@@ -104,6 +104,16 @@ _CANONICAL_VISUAL_TOKENS = {
     "aprendizado": "learning", "aprendizagem": "learning",
     "learning": "learning",
     "vulnerabilidade": "vulnerability", "vulnerability": "vulnerability",
+    "analisar": "analysis", "analise": "analysis", "analysis": "analysis",
+    "investigar": "investigate", "investigate": "investigate",
+    "registro": "logs", "registros": "logs", "record": "logs",
+    "records": "logs", "log": "logs", "logs": "logs",
+    "passivo": "passive", "passiva": "passive", "passivos": "passive",
+    "passivas": "passive", "passive": "passive",
+    "dns": "network", "domain": "domain", "domains": "domain",
+    "dominio": "domain", "dominios": "domain",
+    "suspeito": "suspicious", "suspeitos": "suspicious",
+    "suspicious": "suspicious",
 }
 _GENERIC_VISUAL_TOKENS = {"technology", "technologies", "tech", "digital", "online", "photo", "image", "picture"}
 
