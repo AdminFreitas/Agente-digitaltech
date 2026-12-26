@@ -700,6 +700,19 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
 
+    if any(
+        termo in texto_tema
+        for termo in ("criptomoeda", "criptomoedas", "cryptocurrency", "crypto", "bitcoin", "blockchain")
+    ):
+        return any(
+            termo in texto_fonte
+            for termo in ("cryptocurrency", "crypto", "bitcoin", "blockchain")
+        ) and any(
+            termo in texto_fonte
+            for termo in ("transaction", "transactions", "illicit", "trace",
+                          "tracing", "money laundering", "blockchain analytics")
+        )
+
     if "pact" in texto_tema and any(
         termo in texto_tema for termo in ("go", "golang", "api", "rest")
     ):
@@ -1019,6 +1032,16 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
     texto = _normalizar_texto_relevancia(tema)
 
     if any(termo in texto for termo in (
+        "criptomoeda", "criptomoedas", "cryptocurrency", "crypto",
+        "bitcoin", "blockchain", "transacoes ilicitas", "transacoes",
+    )):
+        return (
+            "coindesk.com", "theblock.co", "decrypt.co", "reuters.com",
+            "therecord.media", "bleepingcomputer.com", "securityweek.com",
+            "arstechnica.com", "wired.com",
+        )
+
+    if any(termo in texto for termo in (
         "phishing", "ransomware", "malware", "credential", "osint",
         "cybersecurity", "ciberseguranca", "darknet", "dark web",
         "vulnerabilidade", "vulnerability", "ameaca", "threat",
@@ -1235,6 +1258,28 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if any(
+        termo in texto_tema_normalizado
+        for termo in ("criptomoeda", "criptomoedas", "cryptocurrency", "crypto", "bitcoin", "blockchain")
+    ):
+        consulta_crypto_secundaria = (
+            '("cryptocurrency tracing" OR "crypto transactions" '
+            'OR "illicit crypto transactions" OR "blockchain analytics") '
+            '(site:coindesk.com OR site:theblock.co OR site:decrypt.co '
+            'OR site:reuters.com OR site:therecord.media '
+            'OR site:bleepingcomputer.com OR site:securityweek.com)'
+        )
+        consulta_crypto_primaria = (
+            '("cryptocurrency tracing" OR "illicit crypto transactions" '
+            'OR "blockchain analytics" OR "crypto crime investigation") '
+            '(site:chainalysis.com OR site:elliptic.co OR site:trmlabs.com '
+            'OR site:justice.gov OR site:fbi.gov OR site:europol.europa.eu)'
+        )
+        if consulta_crypto_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_crypto_secundaria)
+        if consulta_crypto_primaria not in consultas_google:
+            consultas_google.append(consulta_crypto_primaria)
+
     if "pact" in texto_tema_normalizado and any(
         termo in texto_tema_normalizado for termo in ("go", "golang", "api", "rest")
     ):
