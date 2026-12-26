@@ -317,6 +317,7 @@ def _buscar_imagem_commons(
     http_get=requests.get,
     consulta_contexto: str = "",
     validador=None,
+    validar_url: bool = True,
 ) -> dict[str, str] | None:
     """Fallback gratuito do Wikimedia Commons, com licença e crédito explícitos."""
     tokens = _tokens(nome)
@@ -404,6 +405,9 @@ def _buscar_imagem_commons(
                 "imagem_validacao_status": "aprovada",
                 "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
             }
+            # Confirma a URL antes de baixar a imagem completa no validador.
+            if validar_url and not _validar_url_imagem(image_url):
+                continue
             if validador is None or validador(candidato):
                 return candidato
     return None
@@ -793,7 +797,7 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     else:
         alternativas = [consulta, nome]
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))[:4]
-    candidatos: list[tuple[tuple[int, int], dict[str, str]]] = []
+    candidatos: list[tuple[tuple[int, int, int, int], dict[str, str]]] = []
     erro_servico: Exception | None = None
     fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
@@ -870,8 +874,6 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 "imagem_validacao_status": "aprovada",
                 "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_permitida",
             }
-            # Prioriza metadados que identificam mais termos do nome solicitado.
-            pontuacao = (cobertura, int(bool(_tokens(str(item.get("title") or "")) & tokens)))
             # Acessibilidade é avaliada depois da ordenação, tentando a URL
             # original e a miniatura do próprio provedor. CDNs podem bloquear
             # uma URL e servir normalmente a outra.
@@ -899,12 +901,11 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 return tentativa
 
     commons = _buscar_imagem_commons(
-        nome, consultas, http_get=http_get, consulta_contexto=consulta, validador=validador
+        nome, consultas, http_get=http_get, consulta_contexto=consulta,
+        validador=validador, validar_url=validar_url,
     )
     if commons is not None:
-        if not validar_url or _validar_url_imagem(commons["imagem_url"]):
-            return commons
-        print("[Radar Images] Imagem Commons reprovada na validação HTTP/formato.", flush=True)
+        return commons
     pexels = _buscar_imagem_pexels(
         nome, consultas, validar_url=validar_url, consulta_contexto=consulta, validador=validador
     )
