@@ -16,6 +16,12 @@ on:
       - "pipeline/gerar_artigos.py"
       - "pipeline/gerar_noticias.py"
       - "pipeline/gerar_investigacoes.py"
+      - "social/linkedin/daily_limit.py"
+      - "social/linkedin/manual_publish.py"
+      - "social/radar_distribution.py"
+      - "social/radar_publishers.py"
+      - "repositories/social_publication_repository.py"
+      - "migrations/010_radar_social_attempt_timestamp.sql"
       - "tests/test_automatic_publication.py"
       - ".github/workflows/test-automatic-publication-recovery.yml"
       - ".github/workflows/gerar-radar.yml"
@@ -59,7 +65,7 @@ jobs:
           pip install -r requirements.txt
           pip install pytest psycopg2-binary
       - name: Verificar sintaxe dos módulos alterados
-        run: python -m compileall -q pipeline services repositories agents
+        run: python -m compileall -q pipeline services repositories agents social
       - name: Testar recuperação e isolamento do journal
         run: pytest -q tests/test_automatic_publication.py
       - name: Testar integridade de slug em PostgreSQL real isolado
