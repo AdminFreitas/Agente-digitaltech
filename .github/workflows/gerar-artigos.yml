@@ -191,6 +191,11 @@ jobs:
       - name: Executar testes de regressão dos fluxos editoriais
         run: python -m unittest discover -s tests -v
 
+      - name: Testar inferência real do CLIP ONNX
+        env:
+          DIGITALTECH_CLIP_INTEGRATION_TESTS: "1"
+        run: python -m unittest discover -s tests -p "test_clip_onnx_integration.py" -v
+
 
   gerar:
     needs: validar
