@@ -1,12 +1,11 @@
 """
 imagem_service.py — Busca de capas editoriais com licença verificável.
 
-Para artigos e notícias, a imagem é opcional. O serviço usa apenas
-correspondências específicas validadas pelo módulo radar.images
-(Openverse/Wikimedia Commons), com licença e atribuição registradas.
-Se não encontrar uma imagem que corresponda ao assunto, retorna None.
-Não reutiliza automaticamente imagens OG de terceiros, não recorre a
-imagens genéricas e não gera fotografias ilustrativas por IA.
+O serviço central consulta Openverse (incluindo 21 acervos/provedores adicionais),
+Wikimedia Commons, Pexels e Pixabay. A seleção exige correspondência temática,
+URL pública acessível, formato raster e licença permitida. A geração por IA
+é orquestrada por services.capa_original_service quando os bancos não encontram
+uma imagem adequada; a imagem manual enviada pelo proprietário é preservada.
 """
 
 import os
