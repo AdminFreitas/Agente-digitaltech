@@ -50,7 +50,7 @@ _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 _OPENVERSE_COOLDOWN_UNTIL = 0.0
 _OPENVERSE_COOLDOWN_REASON = ""
-LICENCAS_PERMITIDAS = {"cc0", "pdm", "by"}
+LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
     "celular", "smartphone", "produto", "foto", "imagem", "oficial",
@@ -199,7 +199,7 @@ def _corresponde_ao_item(
     identificadores = {token for token in tokens if any(char.isdigit() for char in token)}
     if not identificadores.issubset(encontrados):
         return False, 0
-    minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else math.ceil(len(tokens) * 0.75)
+    minimo = 1 if len(tokens) == 1 else 2 if len(tokens) == 2 else max(2, math.ceil(len(tokens) * 0.6))
     cobertura = len(tokens.intersection(encontrados))
     if cobertura < minimo:
         return False, cobertura
@@ -386,7 +386,7 @@ def _openverse_headers(usar_oauth: bool = True) -> dict[str, str]:
 
 def _validar_url_imagem(url: str) -> bool:
     """Confirma HTTPS público, redirecionamentos seguros e tipo raster real."""
-    permitidos = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"}
+    permitidos = {"image/jpeg", "image/png", "image/webp", "image/gif"}
     try:
         from services.source_extractor import _validar_url_publica
         atual = url
@@ -536,7 +536,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: 
             response = http_get(
                 OPENVERSE_API,
                 # 20 é compatível com a paginação anônima documentada pelo Openverse.
-                params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial,modification", "extension": "jpg,jpeg,png,gif", **({"source": fontes} if fontes else {})},
+                params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial", "extension": "jpg,jpeg,png,gif,webp", **({"source": fontes} if fontes else {})},
                 headers=headers,
                 timeout=TIMEOUT,
             )
@@ -551,7 +551,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: 
                 try:
                     geral = http_get(
                         OPENVERSE_API,
-                        params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial,modification", "extension": "jpg,jpeg,png,gif"},
+                        params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial", "extension": "jpg,jpeg,png,gif,webp"},
                         headers=headers,
                         timeout=TIMEOUT,
                     )
@@ -733,6 +733,10 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
                 f"tipo={type(exc).__name__}; fallback habilitado",
                 flush=True,
             )
+            # Em cooldown (especialmente HTTP 429), não repete chamadas inúteis
+            # para cada sinônimo; segue imediatamente para Commons e Pexels.
+            if time.monotonic() < _OPENVERSE_COOLDOWN_UNTIL:
+                break
             continue
 
         results = payload.get("results", []) if isinstance(payload, dict) else []
