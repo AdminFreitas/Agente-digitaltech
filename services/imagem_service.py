@@ -457,7 +457,9 @@ def buscar_imagem_capa(
             marcador in licenca_normalizada for marcador in ("cc0", "pdm", "public domain", "domínio público")
         )
         autor_indefinido = autor.casefold() in {
-            "", "autor não informado", "autor nao informado", "unknown", "unknown author", "n/a"
+            "", "autor não informado", "autor nao informado", "unknown",
+            "unknown author", "unknown creator", "not stated", "not provided",
+            "not available", "not specified", "anonymous", "no author", "n/a",
         }
         credito_generico = False
         licenca_generica = False
