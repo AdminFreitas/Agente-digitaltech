@@ -914,8 +914,10 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
 
     if _tema_eh_darkweb(tema):
         ancoras_darkweb = (
-            "darknet market", "dark web market", "dark web marketplace",
-            "deep web market", "illegal marketplace", "illicit marketplace",
+            "darknet market", "darknet marketplace", "darknet forum",
+            "dark web market", "dark web marketplace", "deep web market",
+            "illegal marketplace", "illicit marketplace", "stolen data market",
+            "stolen credential marketplace", "market for stolen credentials",
             "underground marketplace", "stolen credentials", "leaked credentials",
             "stolen data", "data leak marketplace", "breach forum",
             "underground forum", "cybercrime forum", "stealer logs",
@@ -962,12 +964,12 @@ def _deduplicar_evidencias_republicadas(evidencias: list[dict]) -> list[dict]:
                 str(existente.get("conteudo_fonte") or "")[:4000]
             )
             titulo_similaridade = (
-                SequenceMatcher(None, titulo, titulo_existente, autojunk=False).ratio()
+                SequenceMatcher(None, titulo[:2000], titulo_existente[:2000]).ratio()
                 if len(titulo) >= 30 and len(titulo_existente) >= 30
                 else 0.0
             )
             corpo_similaridade = (
-                SequenceMatcher(None, corpo, corpo_existente, autojunk=False).ratio()
+                SequenceMatcher(None, corpo[:2000], corpo_existente[:2000]).ratio()
                 if len(corpo) >= 500 and len(corpo_existente) >= 500
                 else 0.0
             )
@@ -1399,8 +1401,13 @@ _SINONIMOS_BUSCA_TEMA = {
     "proxy": "proxy server", "proxies": "proxy servers",
     "identidade": "identity", "privacidade": "privacy",
     "metadados": "metadata", "metadado": "metadata",
-    "mercados": "markets", "mercado": "marketplace", "escuros": "dark web", "escuro": "dark web",
-    "remoção": "takedown", "remocao": "takedown", "apreensão": "seizure", "apreensao": "seizure",
+    "mercados": "darknet markets", "mercado": "darknet marketplace", "escuros": "dark web", "escuro": "dark web",
+    "credenciais": "stolen credentials", "roubados": "stolen data", "roubadas": "stolen credentials",
+    "clandestinos": "underground forums", "clandestino": "underground forum",
+    "fóruns": "underground forums", "foruns": "underground forums", "fórum": "underground forum", "forum": "underground forum",
+    "vazados": "leaked data", "vazadas": "leaked credentials",
+    "infostealer": "infostealer logs", "stealer": "stealer logs", "marketplace": "dark web marketplace",
+    "remoção": "market takedown", "remocao": "market takedown", "apreensão": "marketplace seizure", "apreensao": "marketplace seizure",
     "iot": "internet of things", "dispositivos": "devices", "vulnerabilidades": "vulnerabilities",
     "servidores": "servers", "servidor": "server", "expostos": "exposed", "exposto": "exposed",
     "anonimato": "anonymity network", "explorados": "exploited", "tor": "Tor Project",
