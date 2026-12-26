@@ -48,9 +48,11 @@ class LinkedInPendingQueueTests(unittest.TestCase):
                 {"ok": True, "artigo_id": 163},
                 {"ok": True, "artigo_id": 164},
             ]) as publicar,
+            patch("services.github_service.artigo_existe", return_value=True),
             patch.dict(os.environ, {
                 "LINKEDIN_ACCESS_TOKEN": "token-test",
                 "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "DIGITALTECH_GITHUB_TOKEN": "github-token-test",
                 "SOCIAL_KILL_SWITCH": "false",
             }),
         ):
@@ -62,7 +64,7 @@ class LinkedInPendingQueueTests(unittest.TestCase):
         query, params = db.statements[-1]
         self.assertIn("LEFT JOIN social_publicacoes", query)
         self.assertIn("sp.estado = 'erro_temporario'", query)
-        self.assertEqual(params["limite"], 2)
+        self.assertEqual(params["limite"], 50)
 
     def test_queue_stops_when_linkedin_is_inactive(self):
         db = FakeSession(active=False)
@@ -71,6 +73,7 @@ class LinkedInPendingQueueTests(unittest.TestCase):
             patch.dict(os.environ, {
                 "LINKEDIN_ACCESS_TOKEN": "token-test",
                 "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "DIGITALTECH_GITHUB_TOKEN": "github-token-test",
                 "SOCIAL_KILL_SWITCH": "false",
             }),
         ):
@@ -88,9 +91,11 @@ class LinkedInPendingQueueTests(unittest.TestCase):
                 "publicar_artigo_linkedin",
                 side_effect=RuntimeError("Limite diário global do LinkedIn atingido"),
             ),
+            patch("services.github_service.artigo_existe", return_value=True),
             patch.dict(os.environ, {
                 "LINKEDIN_ACCESS_TOKEN": "token-test",
                 "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "DIGITALTECH_GITHUB_TOKEN": "github-token-test",
                 "SOCIAL_KILL_SWITCH": "false",
             }),
         ):
@@ -99,6 +104,24 @@ class LinkedInPendingQueueTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertTrue(result[0]["ok"])
         self.assertEqual(result[0]["status"], "limite_diario_atingido")
+
+    def test_articles_missing_from_site_are_skipped_before_linkedin(self):
+        db = FakeSession(rows=[{"id": 163, "slug": "artigo-ausente"}, {"id": 164, "slug": "artigo-presente"}])
+        with (
+            patch.object(social_service, "SessionLocal", return_value=db),
+            patch.object(social_service, "publicar_artigo_linkedin", return_value={"ok": True, "artigo_id": 164}) as publicar,
+            patch("services.github_service.artigo_existe", side_effect=[False, True]),
+            patch.dict(os.environ, {
+                "LINKEDIN_ACCESS_TOKEN": "token-test",
+                "LINKEDIN_PERSON_URN": "urn:li:person:123",
+                "DIGITALTECH_GITHUB_TOKEN": "github-token-test",
+                "SOCIAL_KILL_SWITCH": "false",
+            }),
+        ):
+            result = social_service.publicar_artigos_pendentes()
+
+        self.assertEqual([item["artigo_id"] for item in result], [164])
+        publicar.assert_called_once_with(164)
 
     def test_kill_switch_prevents_database_access(self):
         with (
