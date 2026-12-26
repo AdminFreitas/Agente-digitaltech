@@ -1,10 +1,10 @@
 """Imagens editoriais do Radar Tech, com busca específica por item visual.
 
-Este módulo é exclusivo do Radar Tech; a recuperação é limitada; consultas distintas continuam sendo avaliadas pelos provedores. Não altera o serviço de imagens dos
-artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não usa geração de imagem nem serviços pagos. Cada fonte exige validação de relevância, acessibilidade e licença.
+Este módulo é exclusivo do Radar Tech; a recuperação é limitada; consultas distintas continuam sendo avaliadas pelos provedores. Mantém Openverse, Wikimedia Commons e Pexels, amplia 20 fontes do catálogo Openverse e gera uma ilustração quando nenhum banco retorna imagem adequada. Cada imagem de banco exige validação de relevância, acessibilidade e licença.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -16,6 +16,31 @@ from urllib.parse import urljoin, urlsplit
 import requests
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
+OPENVERSE_STATS_API = "https://api.openverse.org/v1/images/stats/"
+FONTES_IMAGEM_ADICIONAIS = (
+    ("Animal Diversity Web", "animaldiversity.org"),
+    ("Biodiversity Heritage Library", "biodiversitylibrary.org"),
+    ("Brooklyn Museum", "brooklynmuseum.org"),
+    ("Cleveland Museum of Art", "clevelandart.org"),
+    ("Digitalt Museum", "digitaltmuseum.no"),
+    ("Europeana", "europeana.eu"),
+    ("Smithsonian National Portrait Gallery", "npg.si.edu"),
+    ("Smithsonian National Postal Museum", "postalmuseum.si.edu"),
+    ("Smithsonian National Zoo", "nationalzoo.si.edu"),
+    ("Smithsonian American Art Museum", "americanart.si.edu"),
+    ("Smithsonian Gardens", "gardens.si.edu"),
+    ("Smithsonian Libraries", "library.si.edu"),
+    ("SpaceX", "spacex.com"),
+    ("StockSnap", "stocksnap.io"),
+    ("SVG Silh", "svgsilh.com"),
+    ("Thingiverse", "thingiverse.com"),
+    ("Wellcome Collection", "wellcomecollection.org"),
+    ("WOCinTech Chat", "wocintechchat.com"),
+    ("World Register of Marine Species", "marinespecies.org"),
+    ("WP Photo Directory", "wordpress.org"),
+)
+_OPENVERSE_SOURCES_CACHE: str | None = None
+_OPENVERSE_SOURCES_EXPIRES_AT = 0.0
 TIMEOUT = 12
 MAX_VISUAL_ITEMS = 8
 USER_AGENT = "DigitalTechRadar/1.3 (https://digitaltech.digital/contato; digitaltech.digital@zohomail.com)"
@@ -25,7 +50,7 @@ _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 _OPENVERSE_COOLDOWN_UNTIL = 0.0
 _OPENVERSE_COOLDOWN_REASON = ""
-LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
+LICENCAS_PERMITIDAS = {"cc0", "pdm", "by"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
     "celular", "smartphone", "produto", "foto", "imagem", "oficial",
@@ -349,7 +374,51 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
 
 
 
-def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
+def _fontes_openverse_adicionais(http_get=requests.get) -> str:
+    """Resolve dinamicamente os 20 provedores adicionais pelo catálogo oficial."""
+    global _OPENVERSE_SOURCES_CACHE, _OPENVERSE_SOURCES_EXPIRES_AT
+    if _OPENVERSE_SOURCES_CACHE and time.time() < _OPENVERSE_SOURCES_EXPIRES_AT:
+        return _OPENVERSE_SOURCES_CACHE
+    try:
+        response = http_get(
+            OPENVERSE_STATS_API,
+            headers=_openverse_headers(),
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, list):
+            raise ValueError("openverse_stats_formato_invalido")
+        fontes = []
+        for nome, dominio_alvo in FONTES_IMAGEM_ADICIONAIS:
+            for item in payload:
+                if not isinstance(item, dict):
+                    continue
+                url_fonte = str(item.get("source_url") or "").lower()
+                source_name = str(item.get("source_name") or "").strip()
+                if source_name and dominio_alvo in url_fonte:
+                    fontes.append(source_name)
+                    break
+        fontes = list(dict.fromkeys(fontes))
+        if not fontes:
+            raise RuntimeError("catalogo_openverse_sem_fontes_adicionais")
+        _OPENVERSE_SOURCES_CACHE = ",".join(fontes)
+        _OPENVERSE_SOURCES_EXPIRES_AT = time.time() + 24 * 60 * 60
+        print(
+            f"[Imagem] Catálogo Openverse habilitado: {len(fontes)}/20 fontes adicionais disponíveis.",
+            flush=True,
+        )
+        return _OPENVERSE_SOURCES_CACHE
+    except Exception as erro:
+        print(
+            f"[Imagem] Catálogo de fontes adicionais indisponível; "
+            f"busca geral mantida | tipo={type(erro).__name__}",
+            flush=True,
+        )
+        return ""
+
+
+def _consultar_openverse(termo: str, http_get, fontes: str = "") -> dict[str, Any]:
     """Consulta Openverse; renova uma vez token 401 e aplica retry limitado a falhas transitórias."""
     global _OPENVERSE_TOKEN, _OPENVERSE_TOKEN_EXPIRES_AT
     global _OPENVERSE_COOLDOWN_UNTIL, _OPENVERSE_COOLDOWN_REASON
@@ -362,7 +431,7 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             response = http_get(
                 OPENVERSE_API,
                 # 20 é compatível com a paginação anônima documentada pelo Openverse.
-                params={"q": termo, "page_size": 20, "mature": "false"},
+                params={**{"q": termo, "page_size": 20, "mature": "false"}, **({"source": fontes} if fontes else {})},
                 headers=headers,
                 timeout=TIMEOUT,
             )
@@ -370,6 +439,37 @@ def _consultar_openverse(termo: str, http_get) -> dict[str, Any]:
             payload = response.json()
             if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
                 raise ValueError("resposta_openverse_formato_invalido")
+            if fontes:
+                # A busca filtrada amplia as 20 fontes novas, mas a consulta
+                # geral também é mantida para não excluir provedores anteriores.
+                try:
+                    geral = http_get(
+                        OPENVERSE_API,
+                        params={"q": termo, "page_size": 20, "mature": "false"},
+                        headers=headers,
+                        timeout=TIMEOUT,
+                    )
+                    geral.raise_for_status()
+                    geral_payload = geral.json()
+                    resultados_gerais = (
+                        geral_payload.get("results", [])
+                        if isinstance(geral_payload, dict) else []
+                    )
+                    vistos = {
+                        str(item.get("id") or item.get("url") or "")
+                        for item in payload["results"] if isinstance(item, dict)
+                    }
+                    payload["results"].extend(
+                        item for item in resultados_gerais
+                        if isinstance(item, dict)
+                        and str(item.get("id") or item.get("url") or "") not in vistos
+                    )
+                except Exception as erro_geral:
+                    print(
+                        f"[Radar Images] Busca Openverse geral indisponível; "
+                        f"mantendo fontes adicionais | tipo={type(erro_geral).__name__}",
+                        flush=True,
+                    )
             return payload
         except Exception as exc:
             resposta = getattr(exc, "response", None)
@@ -463,10 +563,11 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))
     melhor: tuple[tuple[int, int], dict[str, str]] | None = None
     erro_servico: Exception | None = None
+    fontes_adicionais = _fontes_openverse_adicionais(http_get)
 
     for termo in consultas:
         try:
-            payload = _consultar_openverse(termo, http_get)
+            payload = _consultar_openverse(termo, http_get, fontes=fontes_adicionais)
         except Exception as exc:
             erro_servico = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -551,6 +652,57 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
 
 
+def _gerar_imagem_radar(nome: str, consulta: str) -> dict[str, str]:
+    """Gera e armazena uma ilustração quando os bancos não têm imagem adequada."""
+    from services.image_generation import gerar_imagem_ia
+    from services.github_service import publicar_imagem_capa, url_imagem_capa_github
+    from services.capa_original_service import (
+        _gerar_capa_local,
+        _normalizar_gerada,
+        _verificar_capa_publicada,
+    )
+
+    contexto = " ".join((consulta or nome).split())
+    prompt = (
+        "Create an editorial technology illustration, landscape 16:9, "
+        f"visual subject: {nome}. Context: {contexto}. "
+        "No text, no letters, no logos, no watermark, no fake product branding. "
+        "Professional, realistic, technically plausible, suitable for a technology news card."
+    )
+    gerado_por_ia = True
+    try:
+        dados, provedor = gerar_imagem_ia(prompt)
+        fonte = f"Imagem gerada por IA — {provedor}"
+    except Exception:
+        gerado_por_ia = False
+        dados = _gerar_capa_local(nome, contexto, "Radar Tech")
+        fonte = "DigitalTech — arte editorial local emergencial"
+
+    bytes_validos = _normalizar_gerada(dados)
+    slug_base = re.sub(r"[^a-z0-9]+", "-", _normalizar_texto(nome)).strip("-")[:42] or "item"
+    sufixo = hashlib.sha256(f"{nome}|{contexto}".encode("utf-8")).hexdigest()[:10]
+    slug = f"radar-{slug_base}-{sufixo}"
+    url = publicar_imagem_capa(slug, bytes_validos, "jpg")
+    fallback = url_imagem_capa_github(slug, "jpg")
+    url = _verificar_capa_publicada(url, fallback_url=fallback)
+    return {
+        "produto": nome,
+        "nome": nome,
+        "consulta": consulta,
+        "imagem_url": url,
+        "imagem_alt": f"Ilustração editorial sobre {nome}"[:300],
+        "imagem_fonte": fonte,
+        "imagem_autor": "DigitalTech / IA" if gerado_por_ia else "DigitalTech",
+        "imagem_credito_url": "https://digitaltech.digital/",
+        "imagem_licenca": "AI-generated" if gerado_por_ia else "DigitalTech original artwork",
+        "imagem_licenca_url": "",
+        "imagem_largura": "1200",
+        "imagem_altura": "630",
+        "imagem_validacao_status": "aprovada",
+        "imagem_validacao_motivo": "busca_em_bancos_sem_correspondencia; imagem_gerada; imagem_validada; armazenamento_publico",
+    }
+
+
 def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, validar_url: bool | None = None) -> list[dict[str, str]]:
     """Exige uma imagem correspondente para cada item visual declarado."""
     if not isinstance(itens, list) or not itens or len(itens) > MAX_VISUAL_ITEMS:
@@ -584,9 +736,17 @@ def buscar_imagens_radar(itens: list[dict[str, Any]], http_get=requests.get, val
                 if tentativa < 2:
                     time.sleep(2 ** tentativa)
         if imagem is None:
-            raise RadarImageError(
-                f"imagem_nao_aprovada_apos_2_tentativas:{nome}:{erro_final}"
-            )
+            try:
+                imagem = _gerar_imagem_radar(nome, consulta)
+                print(
+                    f"[Radar Images] Imagem gerada após busca sem correspondência | item={nome[:100]}",
+                    flush=True,
+                )
+            except Exception as erro_geracao:
+                raise RadarImageError(
+                    f"imagem_nao_encontrada_nem_gerada:{nome}:"
+                    f"busca={erro_final}:geracao={str(erro_geracao)[:300]}"
+                ) from erro_geracao
         imagens.append(imagem)
     if len(imagens) != len(itens):
         raise RadarImageError("quantidade_de_imagens_incompleta")
