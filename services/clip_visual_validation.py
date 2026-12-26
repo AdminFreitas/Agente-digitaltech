@@ -23,11 +23,11 @@ MODEL_REPO = "Xenova/clip-vit-base-patch32"
 MODEL_REVISION = "6ef1ebc"
 MODEL_FILES = {
     "vision": {
-        "name": "vision_model_quantized.onnx",
+        "name": "onnx/vision_model_quantized.onnx",
         "sha256": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
     },
     "text": {
-        "name": "text_model_quantized.onnx",
+        "name": "onnx/text_model_quantized.onnx",
         "sha256": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
     },
     "tokenizer": {"name": "tokenizer.json", "sha256": None},
@@ -71,6 +71,7 @@ class ClipUnavailable(RuntimeError):
 def _download_file(filename: str, expected_sha256: str | None) -> Path:
     MODEL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     target = MODEL_CACHE_DIR / filename
+    target.parent.mkdir(parents=True, exist_ok=True)
     if target.is_file() and target.stat().st_size:
         if expected_sha256 is None or _sha256(target) == expected_sha256:
             return target
