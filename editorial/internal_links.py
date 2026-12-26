@@ -26,8 +26,15 @@ def inserir_links_internos(markdown: str, catalogo: list[dict], slug_atual: str 
         limpo = bloco.lstrip()
         if not bloco.strip() or limpo.startswith('#') or limpo.startswith('## Fontes consultadas'):
             continue
-        if limpo.startswith(chr(96) * 3) or limpo.startswith('~~~'):
-            dentro_codigo = not dentro_codigo
+        # Um bloco separado por linhas em branco pode conter as duas cercas
+        # (abertura e fechamento). Contar as cercas evita manter o estado ativo.
+        cercas = [
+            linha for linha in bloco.splitlines()
+            if re.match(r"^\s*(?:`{3,}|~{3,})", linha)
+        ]
+        if cercas:
+            if len(cercas) % 2:
+                dentro_codigo = not dentro_codigo
             continue
         if dentro_codigo:
             continue
