@@ -31,6 +31,7 @@ DOMINIOS_SECUNDARIOS = {
     "krebsonsecurity.com", "therecord.media", "infosecurity-magazine.com",
     "helpnetsecurity.com", "scmagazine.com", "thehackernews.com",
     "zdnet.com", "infoq.com", "techradar.com", "csoonline.com",
+    "spamhaus.com", "paloaltonetworks.com", "ren-isac.net",
     "bellingcat.com", "osintcurio.us", "inteltechniques.com",
     "privacyguides.org", "sector035.nl",
     "theregister.com",
