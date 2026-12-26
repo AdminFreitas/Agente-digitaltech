@@ -61,16 +61,21 @@ class RadarSocialTests(unittest.TestCase):
 
     @patch("social.linkedin.config.LINKEDIN_ACCESS_TOKEN", "token")
     @patch("social.linkedin.config.LINKEDIN_PERSON_URN", "urn:li:person:1")
-    def test_linkedin_retorna_external_url(self):
+    @patch("social.linkedin.publisher._fazer_upload_imagem", return_value="urn:li:image:123")
+    def test_linkedin_retorna_external_url(self, upload):
         from social.radar_publishers import publicar_linkedin
         fake = Mock()
         fake.post.return_value = Mock(status_code=201, headers={"x-restli-id": "urn:li:share:42"})
         resultado = publicar_linkedin(self.update, requests_module=fake)
         self.assertEqual(resultado["external_url"], "https://www.linkedin.com/feed/update/urn:li:share:42")
+        self.assertEqual(resultado["image_urn"], "urn:li:image:123")
+        upload.assert_called_once_with(self.update["imagem_url"])
+        self.assertEqual(fake.post.call_args.kwargs["json"]["content"]["media"]["id"], "urn:li:image:123")
 
     @patch("social.linkedin.config.LINKEDIN_ACCESS_TOKEN", "token")
     @patch("social.linkedin.config.LINKEDIN_PERSON_URN", "urn:li:person:1")
-    def test_timeout_de_publicacao_e_indeterminado(self):
+    @patch("social.linkedin.publisher._fazer_upload_imagem", return_value="urn:li:image:123")
+    def test_timeout_de_publicacao_e_indeterminado(self, upload):
         import requests
         from social.radar_publishers import publicar_linkedin
         fake = Mock()
