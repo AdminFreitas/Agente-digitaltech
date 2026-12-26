@@ -1016,6 +1016,24 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
             "MITRE ATT&CK",
         )
 
+    termos_s3 = ("s3", "amazon s3", "simple storage service")
+    if any(_contem_termo_exato(texto, termo) for termo in termos_s3):
+        adicionar(
+            "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+            "AWS — Amazon S3 User Guide",
+            "Amazon Web Services",
+        )
+        adicionar(
+            "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
+            "AWS — Amazon S3 Storage Classes",
+            "Amazon Web Services",
+        )
+        adicionar(
+            "https://aws.amazon.com/s3/pricing/",
+            "AWS — Amazon S3 Pricing",
+            "Amazon Web Services",
+        )
+
     termos_osint = (
         "superfície de ataque", "superficie de ataque",
         "attack surface", "information gathering",
@@ -1386,6 +1404,32 @@ def _montar_consulta_contextual(tema: str, contexto_pesquisa: str) -> str:
     return f'("{tema_limpo}") OR ({contexto_or})'
 
 
+def _fontes_secundarias_diretas_por_tema(tema: str) -> list[dict]:
+    """Adiciona fontes independentes conhecidas para pautas evergreen específicas."""
+    texto = _normalizar_texto_relevancia(tema)
+    fontes = []
+    if _contem_termo_exato(texto, "s3") or "amazon s3" in texto:
+        fontes.extend([
+            {
+                "url": "https://www.cloudzero.com/blog/s3-cost-optimization/",
+                "titulo": "Amazon S3 Cost Optimization — CloudZero",
+                "resumo": "Análise independente de custos, classes de armazenamento e otimização de S3.",
+                "fonte": "CloudZero",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+            {
+                "url": "https://www.finops.org/wg/aws-s3-cost-optimization/",
+                "titulo": "AWS S3 Cost Optimization — FinOps Foundation",
+                "resumo": "Playbook independente para avaliar uso, classes e custos de Amazon S3.",
+                "fonte": "FinOps Foundation",
+                "source_type": "curated_secondary",
+                "source_role": "secondary",
+            },
+        ])
+    return fontes
+
+
 def _descobrir_e_extrair_fontes(
     tema: str,
     max_fontes: int = 5,
@@ -1400,6 +1444,8 @@ def _descobrir_e_extrair_fontes(
     termos = _termos_busca_artigo(tema)
     candidatos = _fontes_primarias_tematicas(tema)
     fontes_primarias_tematicas = len(candidatos)
+    # Fontes independentes diretas evitam depender de Google News para pautas evergreen.
+    candidatos.extend(_fontes_secundarias_diretas_por_tema(tema))
     erros = []
 
     from urllib.parse import quote_plus
