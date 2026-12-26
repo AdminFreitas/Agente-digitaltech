@@ -41,12 +41,6 @@ on:
       - "tests/test_automatic_publication.py"
       - ".github/workflows/test-automatic-publication-recovery.yml"
       - ".github/workflows/gerar-radar.yml"
-      - ".github/workflows/test-radar.yml"
-      - "radar/**"
-      - "scripts/reprocessar_rascunhos_radar.py"
-      - "social/facebook/config.py"
-      - "social/instagram/config.py"
-      - "tests/test_radar*.py"
 
 permissions:
   contents: read
@@ -122,25 +116,3 @@ jobs:
             tests/test_revisor_evidence.py \
             tests/test_capa_original_service.py \
             tests/test_editorial_quality_gate.py
-  testes-radar:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      PYTHONPATH: ${{ github.workspace }}
-      PYTHON_DOTENV_DISABLED: "1"
-      SKIP_DOTENV: "1"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Configurar Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Instalar dependências
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest
-      - name: Executar testes de Radar e distribuição social
-        run: pytest -q tests/test_radar*.py tests/test_source_image_license.py
