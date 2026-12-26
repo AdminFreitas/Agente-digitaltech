@@ -27,7 +27,6 @@ from services.automatic_publication import (
 )
 
 
-@contextmanager
 def _validar_idioma_com_aviso(texto: str, campo: str) -> None:
     """Registra problemas de idioma para correção editorial sem vetar a publicação."""
     try:
@@ -36,6 +35,8 @@ def _validar_idioma_com_aviso(texto: str, campo: str) -> None:
         print(f"[Idioma] Aviso em {campo}: {erro}", flush=True)
 
 
+
+@contextmanager
 def _sessao_curta():
     """
     Abre uma sessão do banco só pelo tempo de UMA operação rápida, e
