@@ -529,9 +529,10 @@ def _validar_url_imagem(url: str) -> bool:
 
 
 def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = True, consulta_contexto: str = "", validador=None) -> dict[str, str] | None:
-    """Fallback Pexels gratuito e opcional, ativado somente com chave configurada."""
+    """Fallback Pexels: tenta variantes de URL e registra o motivo dos descartes."""
     api_key = os.getenv("PEXELS_API_KEY", "").strip()
     if not api_key:
+        print("[Radar Images] Pexels ignorado: PEXELS_API_KEY não configurada.", flush=True)
         return None
     tokens = _tokens(nome)
     for termo in consultas:
@@ -545,35 +546,55 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             response.raise_for_status()
             payload = response.json()
         except Exception as exc:
-            print(f"[Radar Images] Pexels indisponível | tipo={type(exc).__name__}", flush=True)
+            print(f"[Radar Images] Pexels indisponível | consulta={termo[:100]} | tipo={type(exc).__name__}", flush=True)
             continue
-        for photo in (payload.get("photos") or []) if isinstance(payload, dict) else []:
+        fotos = payload.get("photos") or [] if isinstance(payload, dict) else []
+        if not fotos:
+            print(f"[Radar Images] Pexels sem resultados | consulta={termo[:100]}", flush=True)
+            continue
+        sem_relevancia = 0
+        sem_url_valida = 0
+        for photo in fotos:
             if not isinstance(photo, dict):
                 continue
             alt = str(photo.get("alt") or "").strip()
             corresponde, _ = _corresponde_ao_item(tokens, _tokens(alt), consulta_contexto)
+            if not corresponde:
+                sem_relevancia += 1
+                continue
             src = photo.get("src") or {}
-            url = _https_publica(src.get("large2x") or src.get("large") or src.get("original"))
-            width, height = int(photo.get("width") or 0), int(photo.get("height") or 0)
-            if not corresponde or not url or min(width, height) < 320:
+            largura, altura = int(photo.get("width") or 0), int(photo.get("height") or 0)
+            if min(largura, altura) < 320:
+                sem_url_valida += 1
                 continue
-            if validar_url and not _validar_url_imagem(url):
-                continue
-            candidato = {
-                "produto": nome, "nome": nome, "consulta": consulta_contexto, "imagem_url": url, "imagem_alt": (alt or nome)[:300],
-                "imagem_fonte": "Pexels",
-                "imagem_autor": str(photo.get("photographer") or "Autor não informado")[:180],
-                "imagem_credito_url": _https_publica(photo.get("url")) or "https://www.pexels.com/",
-                "imagem_licenca": "Pexels License",
-                "imagem_licenca_url": "https://www.pexels.com/license/",
-                "imagem_largura": str(width), "imagem_altura": str(height),
-                "imagem_validacao_status": "aprovada",
-                "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
-            }
-            if validador is None or validador(candidato):
-                return candidato
+            urls = list(dict.fromkeys(
+                _https_publica(src.get(chave))
+                for chave in ("large2x", "large", "original")
+                if _https_publica(src.get(chave))
+            ))
+            for url in urls:
+                if validar_url and not _validar_url_imagem(url):
+                    sem_url_valida += 1
+                    continue
+                candidato = {
+                    "produto": nome, "nome": nome, "consulta": consulta_contexto, "imagem_url": url,
+                    "imagem_alt": (alt or nome)[:300], "imagem_fonte": "Pexels",
+                    "imagem_autor": str(photo.get("photographer") or "Autor não informado")[:180],
+                    "imagem_credito_url": _https_publica(photo.get("url")) or "https://www.pexels.com/",
+                    "imagem_licenca": "Pexels License",
+                    "imagem_licenca_url": "https://www.pexels.com/license/",
+                    "imagem_largura": str(largura), "imagem_altura": str(altura),
+                    "imagem_validacao_status": "aprovada",
+                    "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
+                }
+                if validador is None or validador(candidato):
+                    return candidato
+        print(
+            f"[Radar Images] Pexels sem candidato aprovado | consulta={termo[:100]} | "
+            f"resultados={len(fotos)} | sem_relevancia={sem_relevancia} | sem_url_ou_integridade={sem_url_valida}",
+            flush=True,
+        )
     return None
-
 
 
 def _fontes_openverse_adicionais(http_get=requests.get) -> str:
