@@ -442,6 +442,8 @@ def _buscar_imagem_commons(
             # Confirma a URL antes de baixar a imagem completa no validador.
             if validar_url and not _validar_url_imagem(image_url):
                 continue
+            if validador is not None:
+                avaliados_visualmente += 1
             if validador is None or validador(candidato):
                 return candidato
     return None
