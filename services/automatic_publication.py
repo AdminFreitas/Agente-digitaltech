@@ -32,11 +32,47 @@ def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
     texto = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", texto)
     return re.sub(r"\s+", " ", texto).strip()[:limite]
 
-def iniciar_execucao(db, content_type: str, slug: str) -> int:
+def _journal_disponivel(db) -> bool:
+    """O journal da migration 008 é complementar e não pode impedir a publicação."""
+    return bool(db.execute(text("""
+        SELECT CASE
+            WHEN to_regclass('public.automatic_publication_runs') IS NULL
+              OR to_regclass('public.automatic_publication_runs_id_seq') IS NULL
+            THEN false
+            ELSE
+                has_table_privilege(
+                    current_user, 'public.automatic_publication_runs', 'SELECT'
+                )
+                AND has_table_privilege(
+                    current_user, 'public.automatic_publication_runs', 'INSERT'
+                )
+                AND has_table_privilege(
+                    current_user, 'public.automatic_publication_runs', 'UPDATE'
+                )
+                AND (
+                    has_sequence_privilege(
+                        current_user, 'public.automatic_publication_runs_id_seq', 'USAGE'
+                    )
+                    OR has_sequence_privilege(
+                        current_user, 'public.automatic_publication_runs_id_seq', 'UPDATE'
+                    )
+                )
+        END
+    """)).scalar_one())
+
+
+def iniciar_execucao(db, content_type: str, slug: str) -> int | None:
     if content_type not in TIPOS_VALIDOS:
         raise ValueError(f"Tipo de publicação automática inválido: {content_type}")
     if not isinstance(slug, str) or not slug.strip():
         raise ValueError("Slug obrigatório para registrar publicação automática.")
+    if not _journal_disponivel(db):
+        print(
+            "[Journal] Migration 008 ausente ou sem permissões; "
+            "publicação segue sem journal de recuperação.",
+            flush=True,
+        )
+        return None
 
     row = db.execute(
         text("""
@@ -62,8 +98,10 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int:
     return int(row[0])
 
 
-def vincular_conteudo(db, run_id: int, content_id: int) -> None:
-    """Vincula o conteúdo na mesma transação que persiste o registro principal."""
+def vincular_conteudo(db, run_id: int | None, content_id: int) -> None:
+    """Vincula o conteúdo quando o journal opcional está disponível."""
+    if run_id is None:
+        return
     resultado = db.execute(
         text("""
             UPDATE automatic_publication_runs
@@ -80,7 +118,9 @@ def vincular_conteudo(db, run_id: int, content_id: int) -> None:
         raise RuntimeError("journal_publicacao_nao_reservado; persistência cancelada.")
 
 
-def marcar_publicada(db, run_id: int) -> None:
+def marcar_publicada(db, run_id: int | None) -> None:
+    if run_id is None:
+        return
     db.execute(
         text("""
             UPDATE automatic_publication_runs
@@ -93,7 +133,9 @@ def marcar_publicada(db, run_id: int) -> None:
     db.commit()
 
 
-def marcar_pendente(db, run_id: int, erro: object) -> None:
+def marcar_pendente(db, run_id: int | None, erro: object) -> None:
+    if run_id is None:
+        return
     detalhe = _sanitizar_erro(erro)
     db.execute(
         text("""
@@ -107,8 +149,10 @@ def marcar_pendente(db, run_id: int, erro: object) -> None:
     db.commit()
 
 
-def marcar_falha_sem_conteudo(db, run_id: int, erro: object) -> None:
+def marcar_falha_sem_conteudo(db, run_id: int | None, erro: object) -> None:
     """Libera com segurança uma execução cujo conteúdo não chegou a ser persistido."""
+    if run_id is None:
+        return
     detalhe = _sanitizar_erro(erro)
     db.execute(
         text("""
@@ -125,6 +169,13 @@ def marcar_falha_sem_conteudo(db, run_id: int, erro: object) -> None:
 def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
     db = SessionLocal()
     try:
+        if not _journal_disponivel(db):
+            print(
+                "[Journal] Migration 008 ausente ou sem permissões; "
+                "recuperação automática complementar ignorada.",
+                flush=True,
+            )
+            return []
         db.execute(
             text("""
                 UPDATE automatic_publication_runs
