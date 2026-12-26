@@ -343,6 +343,7 @@ def _buscar_imagem_commons(
 ) -> dict[str, str] | None:
     """Fallback gratuito do Wikimedia Commons, com licença e crédito explícitos."""
     tokens = _tokens(nome)
+    avaliados_visualmente = 0
     for termo in consultas:
         try:
             response = http_get(
@@ -379,6 +380,8 @@ def _buscar_imagem_commons(
                 flush=True,
             )
         for page in pages.values() if isinstance(pages, dict) else []:
+            if validador is not None and avaliados_visualmente >= 8:
+                return None
             if not isinstance(page, dict):
                 continue
             info_list = page.get("imageinfo") or []
@@ -570,7 +573,10 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
             continue
         sem_relevancia = 0
         sem_url_valida = 0
+        avaliados_visualmente = 0
         for photo in fotos:
+            if validador is not None and avaliados_visualmente >= 8:
+                break
             if not isinstance(photo, dict):
                 continue
             alt = str(photo.get("alt") or "").strip()
@@ -602,11 +608,18 @@ def _buscar_imagem_pexels(nome: str, consultas: list[str], validar_url: bool = T
                     "imagem_licenca": "Pexels License",
                     "imagem_licenca_url": "https://www.pexels.com/license/",
                     "imagem_largura": str(largura), "imagem_altura": str(altura),
-                    "imagem_validacao_status": "aprovada",
-                    "imagem_validacao_motivo": "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels",
+                    "imagem_validacao_status": (
+                        "pendente_validacao_visual" if validador is not None and not corresponde else "aprovada"
+                    ),
+                    "imagem_validacao_motivo": (
+                        "metadados_sem_correspondencia; exige_validacao_visual_CLIP"
+                        if validador is not None and not corresponde
+                        else "correspondencia_semantica; HTTPS; formato_raster; dimensoes_minimas; licenca_pexels"
+                    ),
                 }
                 if validador is None:
                     return candidato
+                avaliados_visualmente += 1
                 if validador(candidato):
                     return candidato
                 sem_url_valida += 1
