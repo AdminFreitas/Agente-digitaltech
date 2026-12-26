@@ -47,6 +47,36 @@ class StockImageOnlyTests(unittest.TestCase):
         arte_local.assert_not_called()
         geracao_ia.assert_not_called()
 
+    def test_openverse_result_records_the_actual_source_bank(self):
+        payload = {
+            "results": [{
+                "url": "https://images.example/cybersecurity-agent.jpg",
+                "thumbnail": "https://images.example/cybersecurity-agent-thumb.jpg",
+                "title": "Cybersecurity agent shield",
+                "alt": "Cybersecurity agent shield",
+                "description": "Cybersecurity agent shield",
+                "creator": "Photo Author",
+                "license": "cc0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "foreign_landing_url": "https://stocksnap.io/photo/example",
+                "width": 1200,
+                "height": 800,
+                "source": "stocksnap",
+                "provider": "flickr",
+            }]
+        }
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value="stocksnap"),
+            patch.object(images, "_consultar_openverse", return_value=payload),
+        ):
+            imagem = images.buscar_imagem_item(
+                nome="cybersecurity agent",
+                consulta="cybersecurity agent shield",
+                http_get=MagicMock(),
+                validar_url=False,
+            )
+        self.assertEqual(imagem["imagem_fonte"], "Openverse — acervo stocksnap (provedor flickr)")
+
     def test_prompt_injection_accepts_relevant_ai_security_visual(self):
         ok, score = images._corresponde_ao_item(
             images._tokens("Prompt injection agents IA"),
