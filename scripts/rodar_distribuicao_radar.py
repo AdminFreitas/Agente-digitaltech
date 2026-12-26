@@ -56,9 +56,9 @@ def main() -> None:
 
     falhas = _coletar_falhas_distribuicao(resultado)
     if falhas:
-        detalhes = "\\n".join(f"- {falha}" for falha in falhas)
+        detalhes = "\n".join(f"- {falha}" for falha in falhas)
         raise SystemExit(
-            "Distribuição do Radar incompleta; o workflow será marcado como falha:\\n"
+            "Distribuição do Radar incompleta; o workflow será marcado como falha:\n"
             + detalhes
         )
 
