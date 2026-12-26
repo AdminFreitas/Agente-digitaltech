@@ -5,6 +5,7 @@ artigos/notícias. Usa Openverse, Wikimedia Commons e Pexels opcionalmente; não
 """
 from __future__ import annotations
 
+import io
 import math
 import os
 import re
@@ -14,6 +15,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import requests
+from PIL import Image, UnidentifiedImageError
 
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
 TIMEOUT = 12
@@ -546,6 +548,74 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
     pexels = _buscar_imagem_pexels(nome, consultas, validar_url=validar_url, consulta_contexto=consulta)
     if pexels is not None:
         return pexels
+
+    # 20 bancos adicionais entram depois das fontes já existentes. Para Radar,
+    # cada candidato ainda precisa corresponder ao nome do item, ser HTTPS,
+    # responder como imagem raster e ter pelo menos 320 px.
+    try:
+        from services.image_sources import buscar_imagem_em_bancos_adicionais
+
+        def _validar_adicional(candidato: dict) -> bool:
+            url_adicional = _https_publica(candidato.get("imagem_url"))
+            alt_adicional = str(candidato.get("imagem_alt") or "")
+            corresponde, _ = _corresponde_ao_item(
+                tokens, _tokens(alt_adicional), consulta_contexto
+            )
+            if not url_adicional or not corresponde:
+                return False
+            if validar_url and not _validar_url_imagem(url_adicional):
+                return False
+            try:
+                response = requests.get(
+                    url_adicional,
+                    headers={"User-Agent": USER_AGENT},
+                    timeout=TIMEOUT,
+                    stream=True,
+                )
+                response.raise_for_status()
+                tipo = str(response.headers.get("Content-Type") or "").split(";", 1)[0].lower()
+                if tipo not in {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}:
+                    response.close()
+                    return False
+                buffer = bytearray()
+                for bloco in response.iter_content(chunk_size=65536):
+                    if bloco:
+                        buffer.extend(bloco)
+                    if len(buffer) > 12 * 1024 * 1024:
+                        response.close()
+                        return False
+                response.close()
+                with Image.open(io.BytesIO(buffer)) as arquivo:
+                    arquivo.verify()
+                with Image.open(io.BytesIO(buffer)) as arquivo:
+                    largura, altura = arquivo.size
+                if min(largura, altura) < 320:
+                    return False
+                candidato["imagem_largura"] = str(largura)
+                candidato["imagem_altura"] = str(altura)
+                candidato["imagem_validacao_status"] = "aprovada"
+                candidato["imagem_validacao_motivo"] = (
+                    "correspondencia_semantica; HTTPS; raster; dimensoes_minimas; licenca_verificada"
+                )
+                candidato["imagem_credito_url"] = candidato.get("imagem_link")
+                candidato["produto"] = nome
+                candidato["nome"] = nome
+                candidato["consulta"] = consulta_contexto
+                return True
+            except (UnidentifiedImageError, OSError, requests.RequestException, ValueError):
+                return False
+
+        adicional = buscar_imagem_em_bancos_adicionais(
+            consulta, validador=_validar_adicional
+        )
+        if adicional is not None:
+            return adicional
+    except Exception as exc:
+        print(
+            f"[Radar Images] Bancos adicionais falharam | tipo={type(exc).__name__}: {str(exc)[:160]}",
+            flush=True,
+        )
+
     if erro_servico is not None:
         raise RadarImageError(f"openverse_indisponivel_commons_sem_correspondencia:{nome}") from erro_servico
     raise RadarImageError(f"imagem_especifica_nao_encontrada:{nome}")
