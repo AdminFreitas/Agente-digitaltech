@@ -100,7 +100,19 @@ def gerar_e_processar_artigo(
             raise ValueError(f"Já existe um artigo com o slug '{artigo['slug']}'")
 
     # 3. Verificação factual automática e revisão editorial — fontes seguem no artigo.
-    artigo = revisor.revisar_artigo(artigo, briefing=briefing)
+    try:
+        artigo = revisor.revisar_artigo(artigo, briefing=briefing)
+    except Exception as erro_revisor:
+        artigo["verificacao_factual"] = {
+            "estado": "aviso",
+            "aprovada": False,
+            "erro": "revisor_indisponivel",
+            "detalhe": str(erro_revisor)[:300],
+        }
+        print(
+            "[Revisor] Serviço indisponível; conteúdo original segue com aviso registrado.",
+            flush=True,
+        )
     verificacao = artigo.get("verificacao_factual", {})
     if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
         print(
@@ -117,7 +129,10 @@ def gerar_e_processar_artigo(
         artigo.get("evidencias") or briefing.get("evidencias", []),
     )
     artigo["validacao_editorial"] = qualidade
-    print(f"[Editorial] Artigo aprovado: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    if qualidade.get("aprovada"):
+        print(f"[Editorial] Artigo dentro dos critérios: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
+    else:
+        print(f"[Editorial] Artigo segue com avisos de qualidade: {', '.join(qualidade.get('problemas', []))}", flush=True)
     artigo["conteudo_markdown"] = anexar_fontes_consultadas(
         artigo.get("conteudo_markdown", ""),
         artigo.get("evidencias") or briefing.get("evidencias", []),
