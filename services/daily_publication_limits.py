@@ -1,8 +1,9 @@
-"""Reservas transacionais das cotas diárias de publicação do DigitalTech.
+"""Reservas transacionais das cotas diárias de publicação do site DigitalTech.
 
 As datas de corte seguem America/Sao_Paulo. Reservas confirmadas ou
 indeterminadas continuam consumindo a cota; somente falhas comprovadamente
-anteriores à publicação podem ser liberadas.
+anteriores à publicação podem ser liberadas. O limite do LinkedIn é tratado
+separadamente pela fila social, que precisa contar as duas tabelas de origem.
 """
 from __future__ import annotations
 
@@ -19,12 +20,11 @@ LIMITES_SITE = {
     "investigacao": 1,
     "radar": 1,
 }
-LIMITE_LINKEDIN = 2
 STATUS_CONSUMIDORES = ("reserved", "published", "uncertain")
 
 
 class LimiteDiarioAtingido(RuntimeError):
-    """A cota diária da categoria/canal já foi reservada ou consumida."""
+    """A cota diária da categoria já foi reservada ou consumida."""
 
 
 def data_local_referencia(agora: datetime | None = None):
@@ -34,47 +34,58 @@ def data_local_referencia(agora: datetime | None = None):
     return instante.astimezone(FUSO_HORARIO).date()
 
 
-def reservar_cota_diaria(
-    db,
-    categoria: str,
-    reservation_key: str,
-    *,
-    channel: str = "site",
-    agora: datetime | None = None,
-) -> int:
-    """Reserva atomicamente uma cota. O chamador controla commit/rollback."""
-    if not isinstance(reservation_key, str) or not reservation_key.strip():
-        raise ValueError("reservation_key_obrigatoria")
-    if channel == "site":
-        if categoria not in LIMITES_SITE:
-            raise ValueError(f"categoria_de_cota_invalida:{categoria}")
-        limite = LIMITES_SITE[categoria]
-    elif channel == "linkedin":
-        if categoria not in {"noticia", "artigo", "investigacao", "radar", "social"}:
-            raise ValueError(f"categoria_de_cota_invalida:{categoria}")
-        limite = LIMITE_LINKEDIN
-    else:
-        raise ValueError(f"canal_de_cota_invalido:{channel}")
-
-    dia = data_local_referencia(agora)
-    chave_lock = f"digitaltech:{channel}:{dia.isoformat()}"
+def _bloquear_categoria(db, categoria: str, dia) -> None:
+    if categoria not in LIMITES_SITE:
+        raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+    chave_lock = f"digitaltech:site:{dia.isoformat()}"
     db.execute(
         text("SELECT pg_advisory_xact_lock(20261225, hashtext(:chave))"),
         {"chave": chave_lock},
     )
 
+
+def _contar_reservas(db, categoria: str, dia) -> int:
+    total = db.execute(
+        text("""
+            SELECT COUNT(*)
+            FROM public.daily_publication_reservations
+            WHERE channel = 'site'
+              AND category = :categoria
+              AND local_date = :dia
+              AND status IN ('reserved', 'published', 'uncertain')
+        """),
+        {"categoria": categoria, "dia": dia},
+    ).scalar_one()
+    return int(total)
+
+
+def reservar_cota_diaria(
+    db,
+    categoria: str,
+    reservation_key: str,
+    *,
+    agora: datetime | None = None,
+) -> int:
+    """Reserva atomicamente uma cota. O chamador controla commit/rollback."""
+    if not isinstance(reservation_key, str) or not reservation_key.strip():
+        raise ValueError("reservation_key_obrigatoria")
+    if categoria not in LIMITES_SITE:
+        raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+
+    dia = data_local_referencia(agora)
+    _bloquear_categoria(db, categoria, dia)
+
     existente = db.execute(
         text("""
             SELECT id, status
             FROM public.daily_publication_reservations
-            WHERE channel = :channel
+            WHERE channel = 'site'
               AND category = :categoria
               AND local_date = :dia
               AND reservation_key = :reservation_key
             LIMIT 1
         """),
         {
-            "channel": channel,
             "categoria": categoria,
             "dia": dia,
             "reservation_key": reservation_key.strip(),
@@ -83,25 +94,10 @@ def reservar_cota_diaria(
     if existente and existente.status in STATUS_CONSUMIDORES:
         return int(existente.id)
 
-    total = db.execute(
-        text("""
-            SELECT COUNT(*)
-            FROM public.daily_publication_reservations
-            WHERE channel = :channel
-              AND local_date = :dia
-              AND status IN ('reserved', 'published', 'uncertain')
-              AND (:filtrar_categoria IS FALSE OR category = :categoria)
-        """),
-        {
-            "channel": channel,
-            "dia": dia,
-            "categoria": categoria,
-            "filtrar_categoria": channel == "site",
-        },
-    ).scalar_one()
-    if int(total) >= limite:
+    total = _contar_reservas(db, categoria, dia)
+    if total >= LIMITES_SITE[categoria]:
         raise LimiteDiarioAtingido(
-            f"limite_diario_atingido:{channel}:{categoria}:{dia.isoformat()}:{limite}"
+            f"limite_diario_atingido:site:{categoria}:{dia.isoformat()}:{LIMITES_SITE[categoria]}"
         )
 
     if existente:
@@ -119,11 +115,10 @@ def reservar_cota_diaria(
         text("""
             INSERT INTO public.daily_publication_reservations
                 (channel, category, local_date, reservation_key, status)
-            VALUES (:channel, :categoria, :dia, :reservation_key, 'reserved')
+            VALUES ('site', :categoria, :dia, :reservation_key, 'reserved')
             RETURNING id
         """),
         {
-            "channel": channel,
             "categoria": categoria,
             "dia": dia,
             "reservation_key": reservation_key.strip(),
@@ -147,6 +142,25 @@ def atualizar_reserva_cota(db, reservation_id: int, status: str) -> None:
         """),
         {"id": reservation_id, "status": status},
     )
+
+
+def verificar_cota_diaria(
+    db,
+    categoria: str,
+    *,
+    agora: datetime | None = None,
+) -> int:
+    """Consulta a disponibilidade antes de gerar conteúdo; não substitui a reserva."""
+    if categoria not in LIMITES_SITE:
+        raise ValueError(f"categoria_de_cota_invalida:{categoria}")
+    dia = data_local_referencia(agora)
+    _bloquear_categoria(db, categoria, dia)
+    disponivel = LIMITES_SITE[categoria] - _contar_reservas(db, categoria, dia)
+    if disponivel <= 0:
+        raise LimiteDiarioAtingido(
+            f"limite_diario_atingido:site:{categoria}:{dia.isoformat()}:{LIMITES_SITE[categoria]}"
+        )
+    return disponivel
 
 
 def categoria_cota_conteudo(db, tipo: str, content_id: int) -> str:
@@ -195,52 +209,3 @@ def categoria_cota_por_categoria_id(db, categoria_id: int) -> str:
     if row not in {"artigo", "investigacao"}:
         raise ValueError(f"categoria_de_cota_nao_identificada:{categoria_id}")
     return row
-
-
-def verificar_cota_diaria(
-    db,
-    categoria: str,
-    *,
-    channel: str = "site",
-    agora: datetime | None = None,
-) -> int:
-    """Consulta a disponibilidade antes de gerar conteúdo; não substitui a reserva."""
-    if channel == "site":
-        if categoria not in LIMITES_SITE:
-            raise ValueError(f"categoria_de_cota_invalida:{categoria}")
-        limite = LIMITES_SITE[categoria]
-    elif channel == "linkedin":
-        if categoria not in {"noticia", "artigo", "investigacao", "radar", "social"}:
-            raise ValueError(f"categoria_de_cota_invalida:{categoria}")
-        limite = LIMITE_LINKEDIN
-    else:
-        raise ValueError(f"canal_de_cota_invalido:{channel}")
-
-    dia = data_local_referencia(agora)
-    chave_lock = f"digitaltech:{channel}:{dia.isoformat()}"
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(20261225, hashtext(:chave))"),
-        {"chave": chave_lock},
-    )
-    total = db.execute(
-        text("""
-            SELECT COUNT(*)
-            FROM public.daily_publication_reservations
-            WHERE channel = :channel
-              AND local_date = :dia
-              AND status IN ('reserved', 'published', 'uncertain')
-              AND (:filtrar_categoria IS FALSE OR category = :categoria)
-        """),
-        {
-            "channel": channel,
-            "dia": dia,
-            "categoria": categoria,
-            "filtrar_categoria": channel == "site",
-        },
-    ).scalar_one()
-    disponivel = limite - int(total)
-    if disponivel <= 0:
-        raise LimiteDiarioAtingido(
-            f"limite_diario_atingido:{channel}:{categoria}:{dia.isoformat()}:{limite}"
-        )
-    return disponivel
