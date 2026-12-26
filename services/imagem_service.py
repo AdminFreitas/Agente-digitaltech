@@ -10,6 +10,7 @@ Sem imagem aprovada, a publicação é bloqueada; não há fallback artificial.
 import os
 import re
 import random
+import unicodedata
 from urllib.parse import urlparse
 
 import httpx
@@ -42,8 +43,65 @@ CATEGORIA_PARA_QUERY = {
 }
 
 
+def _normalizar_termo_busca(texto: str) -> str:
+    return unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode("ascii").casefold()
+
+
 def _query_para_categoria(categoria: str) -> str:
-    return CATEGORIA_PARA_QUERY.get(categoria.strip().lower(), "technology")
+    categoria_normalizada = _normalizar_termo_busca(categoria).replace("&", " ").strip()
+    for nome, consulta in CATEGORIA_PARA_QUERY.items():
+        if _normalizar_termo_busca(nome).replace("&", " ").strip() == categoria_normalizada:
+            return consulta
+    return "technology"
+
+
+_TRADUCOES_IMAGEM_PT_EN = {
+    "analisar": "analyze", "analise": "analysis",
+    "investigar": "investigate", "investigacao": "investigation",
+    "registro": "record", "registros": "records",
+    "passivo": "passive", "passiva": "passive", "passivos": "passive", "passivas": "passive",
+    "dominio": "domain", "dominios": "domains",
+    "suspeito": "suspicious", "suspeitos": "suspicious",
+    "seguranca": "security", "ciberseguranca": "cybersecurity",
+    "dado": "data", "dados": "data", "banco": "database", "bancos": "databases",
+    "nuvem": "cloud", "servidor": "server", "servidores": "servers",
+    "rede": "network", "redes": "networks",
+    "aprendizado": "learning", "maquina": "machine",
+    "inteligencia": "intelligence", "artificial": "artificial",
+    "autenticacao": "authentication", "senha": "password", "senhas": "passwords",
+    "criptografia": "encryption", "vulnerabilidade": "vulnerability",
+    "vulnerabilidades": "vulnerabilities", "monitoramento": "monitoring",
+    "dispositivo": "device", "dispositivos": "devices",
+    "computador": "computer", "computadores": "computers",
+    "celular": "smartphone", "celulares": "smartphones",
+    "ferramenta": "tool", "ferramentas": "tools",
+    "tecnologia": "technology", "tecnologias": "technologies",
+    "plataforma": "platform", "plataformas": "platforms",
+    "ataque": "attack", "ataques": "attacks", "defesa": "defense",
+    "protecao": "protection", "privacidade": "privacy", "acesso": "access",
+    "conta": "account", "contas": "accounts", "usuario": "user", "usuarios": "users",
+    "identidade": "identity", "identidades": "identities",
+    "sistema": "system", "sistemas": "systems",
+    "aplicativo": "application", "aplicativos": "applications",
+    "programacao": "programming", "desenvolvimento": "development",
+    "engenharia": "engineering", "forense": "forensic",
+}
+_FRASES_IMAGEM_PT_EN = {
+    "registros dns passivos": "passive DNS records",
+    "registro dns passivo": "passive DNS record",
+    "dominios suspeitos": "suspicious domains",
+    "ameacas ciberneticas": "cyber threats",
+    "seguranca cibernetica": "cybersecurity",
+}
+
+
+def _traduzir_consulta_imagem(texto: str) -> str:
+    """Traduz termos técnicos frequentes para ampliar resultados em bancos globais."""
+    normalizado = _normalizar_termo_busca(texto)
+    for frase_pt, frase_en in sorted(_FRASES_IMAGEM_PT_EN.items(), key=lambda item: len(item[0]), reverse=True):
+        normalizado = re.sub(r"\\b" + re.escape(frase_pt) + r"\\b", frase_en.casefold(), normalizado)
+    tokens = re.findall(r"[a-z0-9]+(?:[./+-][a-z0-9]+)*", normalizado)
+    return " ".join(_TRADUCOES_IMAGEM_PT_EN.get(token, token) for token in tokens)
 
 
 # ---------------------------------------------------------------------------
@@ -384,17 +442,23 @@ def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None)
     candidatos = []
     kw_titulo = _extrair_palavras_chave(titulo)
     kw_tema = _extrair_palavras_chave(tema or "")
-    kw_categoria = _extrair_palavras_chave(categoria or "")
-    if kw_titulo and kw_tema:
-        candidatos.append(f"{kw_titulo} {kw_tema}"[:240])
-    if kw_titulo and kw_categoria:
-        candidatos.append(f"{kw_titulo} {kw_categoria}"[:240])
+    kw_titulo_en = _traduzir_consulta_imagem(kw_titulo)
+    kw_tema_en = _traduzir_consulta_imagem(kw_tema)
+    kw_categoria_en = _query_para_categoria(categoria or "")
+    # Fontes globais como Openverse e Pexels retornam resultados melhores em
+    # inglês. As consultas originais em português permanecem como fallback.
+    if kw_tema_en and kw_categoria_en:
+        candidatos.append(f"{kw_tema_en} {kw_categoria_en}"[:240])
+    if kw_titulo_en and kw_categoria_en:
+        candidatos.append(f"{kw_titulo_en} {kw_categoria_en}"[:240])
+    if kw_tema_en:
+        candidatos.append(kw_tema_en)
     if kw_tema:
         candidatos.append(kw_tema)
     if kw_titulo:
         candidatos.append(kw_titulo)
-    if kw_tema and kw_categoria:
-        candidatos.append(f"{kw_tema} {kw_categoria}"[:240])
+    if kw_titulo_en:
+        candidatos.append(kw_titulo_en)
     vistos, queries = set(), []
     for consulta in candidatos:
         chave = consulta.casefold()
