@@ -883,7 +883,7 @@ def _grupos_busca_por_tema(tema: str) -> tuple[list[tuple[str, ...]], list[tuple
     """Prioriza termos técnicos específicos e descarta palavras genéricas da consulta."""
     tokens = [
         termo.strip(".+#-")
-        for termo in re.findall(r"[\\wÀ-ÿ][\\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
+        for termo in re.findall(r"[\wÀ-ÿ][\wÀ-ÿ.+#-]{2,}", str(tema or "").lower())
     ]
     grupos = []
     for termo in tokens:
