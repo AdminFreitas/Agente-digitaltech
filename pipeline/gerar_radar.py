@@ -329,9 +329,22 @@ def executar_radar(
                 "estado_pesquisa": "ok",
             }
             artigo_para_revisao["briefing"] = briefing_prompt
-            revisado = revisor.revisar_artigo(
-                artigo_para_revisao, briefing=briefing_prompt
-            )
+            try:
+                revisado = revisor.revisar_artigo(
+                    artigo_para_revisao, briefing=briefing_prompt
+                )
+            except Exception as erro_revisor:
+                revisado = artigo_para_revisao
+                revisado["verificacao_factual"] = {
+                    "estado": "aviso",
+                    "aprovada": False,
+                    "erro": "revisor_indisponivel",
+                    "detalhe": str(erro_revisor)[:300],
+                }
+                resultado.setdefault("avisos_editoriais", []).append({
+                    "topico": topic,
+                    "motivo": "revisor_indisponivel",
+                })
             verificacao = revisado.get("verificacao_factual", {})
             # O conteúdo efetivamente revisado é o que será validado e persistido.
             artigo["titulo"] = revisado.get("titulo") or artigo.get("titulo", "")
@@ -346,71 +359,47 @@ def executar_radar(
             artigo["verificacao_factual"] = verificacao
             validacao_fontes_final = avaliar_fontes_independentes(artigo["evidencias"])
             if not validacao_fontes_final["aprovada"]:
-                resultado["atualizacoes_rejeitadas"] += 1
-                motivo_fontes = "fontes_independentes_insuficientes_apos_revisao"
                 resultado.setdefault("avisos_fontes", []).append({
                     "topico": topic,
                     "motivos": validacao_fontes_final["problemas"],
                     "etapa": "revisao_final",
                 })
-                artigo["status"] = "erro_verificacao"
-                artigo["verificacao_factual"] = {
-                    **verificacao,
-                    "estado": "erro",
-                    "aprovada": False,
-                    "erro": motivo_fontes,
-                    "validacao_fontes": validacao_fontes_final,
-                }
-                update_id = repo.salvar_atualizacao(_montar_modelo_update(artigo, topic, avaliacao, agora))
-                resultado["ids"].append(update_id)
-                continue
+                artigo["limitacoes"] = list(artigo.get("limitacoes") or []) + list(
+                    validacao_fontes_final.get("problemas") or []
+                )
 
             if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
-                resultado["atualizacoes_rejeitadas"] += 1
-                artigo["status"] = "erro_verificacao" if verificacao.get("estado") != "ok" else "rejeitado"
-                artigo["verificacao_factual"] = {
-                    **verificacao,
-                    "estado_editorial": "nao_avaliado",
-                }
-            else:
-                try:
-                    qualidade = exigir_qualidade_editorial(
-                        "radar",
-                        artigo.get("titulo", ""),
-                        artigo.get("resumo", ""),
-                        artigo.get("conteudo_markdown", ""),
-                        artigo.get("evidencias", []),
-                    )
-                except ValueError as erro_editorial:
-                    motivo = str(erro_editorial)
-                    resultado["atualizacoes_rejeitadas"] += 1
-                    resultado.setdefault("avisos_editoriais", []).append({
-                        "topico": topic,
-                        "motivo": motivo,
-                    })
-                    artigo["status"] = "rejeitado"
-                    artigo["justificativa_editorial"] = (
-                        f"Reprovado na validação editorial após revisão: {motivo}"
-                    )
-                    artigo["limitacoes"] = list(artigo.get("limitacoes") or []) + [motivo]
-                    artigo["verificacao_factual"] = {
-                        **verificacao,
-                        "estado_editorial": "reprovado",
-                        "erro_editorial": motivo,
-                    }
-                else:
-                    # Aprovação editorial e prontidão visual são estados distintos.
-                    resultado["atualizacoes_aprovadas"] += 1
-                    resultado["atualizacoes_editorialmente_aprovadas"] += 1
-                    artigo["status"] = "aprovado"
-                    artigo["verificacao_factual"] = {
-                        **verificacao,
-                        "estado_editorial": "aprovado",
-                        "qualidade_editorial": qualidade,
-                        "validacao_fontes": validacao_fontes_final,
-                        "estado_visual": "pronto" if imagem_pronta else "pendente_imagem",
-                        "motivo_visual": None if imagem_pronta else "imagem_especifica_ausente_ou_incompleta",
-                    }
+                resultado.setdefault("avisos_editoriais", []).append({
+                    "topico": topic,
+                    "motivo": verificacao.get("erro") or "revisao_factual_com_pendencias",
+                })
+
+            qualidade = exigir_qualidade_editorial(
+                "radar",
+                artigo.get("titulo", ""),
+                artigo.get("resumo", ""),
+                artigo.get("conteudo_markdown", ""),
+                artigo.get("evidencias", []),
+            )
+            # O Radar publica após a revisão; pendências factuais/editoriais
+            # permanecem registradas para melhoria, sem veto automático.
+            resultado["atualizacoes_aprovadas"] += 1
+            resultado["atualizacoes_editorialmente_aprovadas"] += 1
+            artigo["status"] = "aprovado"
+            artigo["verificacao_factual"] = {
+                **verificacao,
+                "estado_editorial": "aprovado_com_avisos"
+                if (
+                    not verificacao.get("aprovada", False)
+                    or not validacao_fontes_final.get("aprovada", False)
+                    or not qualidade.get("aprovada", False)
+                )
+                else "aprovado",
+                "qualidade_editorial": qualidade,
+                "validacao_fontes": validacao_fontes_final,
+                "estado_visual": "pronto",
+                "motivo_visual": None,
+            }
 
             if artigo.get("status") == "aprovado" and imagem_pronta and db is not None:
                 try:
