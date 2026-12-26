@@ -117,6 +117,62 @@ class StockImageOnlyTests(unittest.TestCase):
             )
         self.assertEqual(imagem["imagem_fonte"], "Openverse — acervo stocksnap (provedor flickr)")
 
+    def test_starlink_topic_matches_satellite_internet_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("SpaceX Starlink Ukraine drones"),
+            images._tokens("satellite dish internet terminal"),
+            "Starlink satellite internet dish",
+        )
+        self.assertTrue(ok)
+
+    def test_rivian_topic_matches_electric_delivery_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Rivian logistics products"),
+            images._tokens("electric delivery truck"),
+            "Rivian electric delivery truck",
+        )
+        self.assertTrue(ok)
+
+    def test_twitterwebviewer_topic_matches_social_platform_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Twitterwebviewer.com"),
+            images._tokens("Twitter social media platform logo"),
+            "Twitter X social media logo",
+        )
+        self.assertTrue(ok)
+
+    def test_password_generator_topic_matches_privacy_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("Gerador de Senhas Local Privacidade"),
+            images._tokens("password security lock browser"),
+            "password security privacy lock browser",
+        )
+        self.assertTrue(ok)
+
+    def test_agi64_topic_matches_commodore_retro_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("AGI-64 Sierra C64"),
+            images._tokens("Commodore 64 retro computer games"),
+            "Commodore 64 retro computer",
+        )
+        self.assertTrue(ok)
+
+    def test_ai_poster_topic_matches_event_design_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("IA design de cartazes"),
+            images._tokens("AI event poster design"),
+            "AI event poster design",
+        )
+        self.assertTrue(ok)
+
+    def test_gpt5_topic_matches_multimodal_ai_visual(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("OpenAI GPT-5 capacidades multimodais"),
+            images._tokens("artificial intelligence chatbot computer"),
+            "OpenAI GPT artificial intelligence",
+        )
+        self.assertTrue(ok)
+
     def test_prompt_injection_accepts_relevant_ai_security_visual(self):
         ok, score = images._corresponde_ao_item(
             images._tokens("Prompt injection agents IA"),
