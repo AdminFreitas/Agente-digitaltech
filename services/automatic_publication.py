@@ -72,6 +72,9 @@ def iniciar_execucao(db, content_type: str, slug: str) -> int | None:
             "publicação segue sem journal de recuperação.",
             flush=True,
         )
+        # A reserva diária pode ter sido criada na mesma sessão antes desta
+        # chamada. Confirma-a para que o fechamento da sessão não libere a cota.
+        db.commit()
         return None
 
     row = db.execute(
