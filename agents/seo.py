@@ -380,7 +380,11 @@ def normalizar_titulo_seo(titulo_editorial: str, categoria: str = "") -> str:
         base = rotulo or "Investigação Digital"
 
     if len(base) > TITULO_SEO_MAX:
-        base = _truncar(base, TITULO_SEO_MAX)
+        trecho = base[:TITULO_SEO_MAX - 3]
+        ultimo_espaco = trecho.rfind(" ")
+        if ultimo_espaco >= TITULO_SEO_MIN:
+            trecho = trecho[:ultimo_espaco]
+        base = trecho.rstrip(" .,;:") + "..."
 
     if len(base) < TITULO_SEO_MIN:
         complemento = rotulo or "Investigação Digital"
