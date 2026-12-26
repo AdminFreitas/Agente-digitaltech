@@ -602,7 +602,7 @@ _SINONIMOS_RELEVANCIA = {
     "violar": ("violar", "violacao", "violate", "violating", "legal compliance"),
     "metadados": ("metadado", "metadados", "metadata", "resource record", "resource records", "dns record", "dns records"),
     "dns": ("dns", "domain name system"),
-    "cabeçalhos": ("cabecalho", "cabecalhos", "header", "headers"),
+    "cabecalhos": ("cabecalho", "cabecalhos", "header", "headers"),
     "http": ("http", "hypertext transfer protocol"),
     "varredura": ("varredura", "scanning", "scan"),
     "ativa": ("ativa", "active"),
