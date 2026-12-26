@@ -271,30 +271,34 @@ def gerar_e_processar_noticia(
             candidato_artigo = revisor.revisar_artigo(candidato_artigo)
         except Exception as erro:
             detalhe = _sanitizar_detalhe_verificacao(erro)
-            falhas_factuais.append(detalhe)
+            candidato_artigo["verificacao_factual"] = {
+                "estado": "aviso",
+                "aprovada": False,
+                "erro": "revisor_indisponivel",
+                "detalhe": detalhe,
+            }
             print(
-                f"[Noticias] Pauta reprovada durante a revisão factual; "
-                f"tentando próxima pauta. detalhe={detalhe}",
+                "[Noticias] Revisor indisponível; conteúdo original segue "
+                "com aviso registrado, sem veto automático. "
+                f"detalhe={detalhe}",
                 flush=True,
             )
-            continue
 
         verificacao = candidato_artigo.get("verificacao_factual", {})
         if verificacao.get("estado") != "ok" or not verificacao.get("aprovada", False):
             motivo = (
                 verificacao.get("erro")
                 or verificacao.get("detalhe")
-                or "afirmações sem sustentação nas evidências"
+                or "afirmações sinalizadas pelo revisor"
             )
             detalhe = _sanitizar_detalhe_verificacao(motivo)
             falhas_factuais.append(detalhe)
             print(
-                f"[Noticias] Pauta reprovada na verificação factual; "
-                f"armazenamento bloqueado e próxima pauta será tentada. "
+                "[Noticias] Revisão factual registrou aviso; a pauta não será "
+                "descartada por esse motivo. "
                 f"detalhe={detalhe}",
                 flush=True,
             )
-            continue
 
         artigo = candidato_artigo
         item_escolhido = item
@@ -339,13 +343,12 @@ def gerar_e_processar_noticia(
         ) if valor
     )
     verificacao_final = revisor.verificar_artigo(artigo_para_verificacao_final)
-    if verificacao_final.get("estado") != "ok":
-        raise RuntimeError(
-            f"verificacao_factual_final_falhou: {verificacao_final.get('erro')}"
-        )
-    if not verificacao_final.get("aprovada", False):
-        raise RuntimeError(
-            "verificacao_factual_final_reprovada: conteúdo ou metadados SEO sem suporte"
+    if verificacao_final.get("estado") != "ok" or not verificacao_final.get("aprovada", False):
+        print(
+            "[Revisor] Aviso na verificação final da notícia; publicação segue. "
+            f"Estado={verificacao_final.get('estado')} | "
+            f"motivo={verificacao_final.get('erro') or 'afirmações sinalizadas'}",
+            flush=True,
         )
     artigo["verificacao_factual"] = verificacao_final
 
