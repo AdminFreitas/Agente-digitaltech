@@ -124,7 +124,11 @@ class RadarDistributionTests(unittest.TestCase):
         result = distribuir_radar(db=db, publishers=publishers)
 
         self.assertFalse(result["linkedin"][0]["ok"])
-        self.assertTrue(any("SET status=:status" in query and params.get("status") == "permanent_error" for query, params in db.calls))
+        self.assertTrue(result["linkedin"][0]["indeterminado"])
+        self.assertTrue(any(
+            "SET status=:status" in query and params.get("status") == "reserved"
+            for query, params in db.calls
+        ))
 
     def test_distribuicao_controlada_publica_apenas_plataforma_e_atualizacao_solicitadas(self):
         db = FakeDB()
