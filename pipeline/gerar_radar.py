@@ -104,6 +104,10 @@ def executar_radar(
         if candidatos and db is not None:
             try:
                 verificar_cota_diaria(db, "radar")
+                # O preflight só consulta disponibilidade. Libera o advisory
+                # lock antes da pesquisa/redação lenta; a reserva final volta
+                # a serializar concorrentes antes de persistir a atualização.
+                repo.commit()
             except LimiteDiarioAtingido as exc:
                 resultado["limite_diario_atingido"] = str(exc)
                 resultado.setdefault("avisos_limite", []).append({
@@ -322,7 +326,7 @@ def executar_radar(
                 try:
                     if daily_reservation_id is None:
                         daily_reservation_id = reservar_cota_diaria(
-                            db, "radar", topic
+                            db, "radar", f"{topic}:{agora.isoformat()}"
                         )
                 except LimiteDiarioAtingido as exc:
                     resultado["limite_diario_atingido"] = str(exc)
