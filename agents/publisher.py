@@ -312,7 +312,7 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
     # title usa o fallback de SEO (titulo_seo), igual ao publicar_no_github
     # e ao salvar_artigo — mantém consistência entre o título usado no
     # commit do GitHub e o título exibido no front matter do blog.
-    titulo_final = artigo.get("titulo_seo") or artigo["titulo"]
+    titulo_final = artigo["titulo"]
     linhas.append(f'title: "{_escapar_yaml(titulo_final)}"')
     linhas.append(f'slug: "{_escapar_yaml(artigo["slug"])}"')
     linhas.append(f'category: "{_escapar_yaml(artigo["categoria"])}"')
@@ -373,5 +373,5 @@ def _montar_markdown_para_github(artigo: dict, imagem: dict | None) -> str:
 
     linhas.append("---")
 
-    corpo = artigo["conteudo_markdown"].strip()
-    return "\n".join(linhas) + "\n\n" + corpo + "\n"
+    corpo = artigo["conteudo_markdown"]
+    return "\\n".join(linhas) + "\\n\\n" + corpo + ("" if corpo.endswith("\\n") else "\\n")
