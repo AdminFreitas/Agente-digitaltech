@@ -480,6 +480,7 @@ class RadarTests(unittest.TestCase):
             "evidencias": [
                 {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
                 {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+                {"url": "https://security-review.example.net/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Segunda análise independente com apuração própria, contexto técnico detalhado e confirmação adicional dos fatos observados no projeto."},
             ],
             "verificacao_factual": {"estado": "ok", "aprovada": False, "afirmacoes": [{"suportada": False}]},
         }
