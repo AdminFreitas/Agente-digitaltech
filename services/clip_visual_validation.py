@@ -246,7 +246,7 @@ def decidir_por_scores(
 ) -> dict[str, Any]:
     """Classifica scores já calculados; função pura para testes reproduzíveis."""
     if not scores_negativos or not all(
-        np.isfinite(float(score)) for score in [score_alvo, *scores_negativos]
+        math.isfinite(float(score)) for score in [score_alvo, *scores_negativos]
     ):
         return {
             "status": "inconclusiva",
