@@ -169,7 +169,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_type": "rss",
                 "source_role": "independent",
                 "fonte_extraida": True,
-                "conteudo_fonte": "Segunda confirmação editorial independente com contexto técnico próprio.",
+                "conteudo_fonte": "Segunda confirmação editorial independente com contexto técnico próprio, descrição verificável dos impactos e detalhes adicionais obtidos por apuração separada.",
             },
         ]
         generated = {
@@ -293,7 +293,7 @@ class RadarPublicationWithoutImageTests(unittest.TestCase):
                 "source_type": "rss",
                 "source_role": "independent",
                 "fonte_extraida": True,
-                "conteudo_fonte": "Segunda análise técnica independente com contexto próprio sobre o projeto.",
+                "conteudo_fonte": "Segunda análise técnica independente com contexto próprio sobre o projeto, detalhes verificáveis de implementação e confirmação separada dos impactos técnicos observados.",
             },
         ]
         pauta_inconsistente = {
