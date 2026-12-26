@@ -534,5 +534,39 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertTrue(any("analisar" in consulta.casefold() for consulta in consultas))
 
 
+    def test_pexels_tries_alternate_image_urls_when_large2x_is_blocked(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "photos": [{
+                "alt": "Cybersecurity agent monitoring network logs",
+                "photographer": "Photo Author",
+                "url": "https://www.pexels.com/photo/example",
+                "width": 1200,
+                "height": 800,
+                "src": {
+                    "large2x": "https://images.pexels.com/large2x.jpg",
+                    "large": "https://images.pexels.com/large.jpg",
+                    "original": "https://images.pexels.com/original.jpg",
+                },
+            }]
+        }
+        with (
+            patch.dict("os.environ", {"PEXELS_API_KEY": "test-key"}),
+            patch("radar.images.requests.get", return_value=response),
+            patch.object(
+                images, "_validar_url_imagem",
+                side_effect=lambda url: url.endswith("/large.jpg"),
+            ),
+        ):
+            imagem = images._buscar_imagem_pexels(
+                "cybersecurity agent",
+                ["cybersecurity agent"],
+                validar_url=True,
+                consulta_contexto="cybersecurity agent",
+            )
+        self.assertIsNotNone(imagem)
+        self.assertEqual(imagem["imagem_url"], "https://images.pexels.com/large.jpg")
+
+
 if __name__ == "__main__":
     unittest.main()
