@@ -71,6 +71,7 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
         nome_fonte = str(item.get("site_fonte") or _dominio(url)).strip()[:160]
         conteudo = str(item.get("conteudo_fonte") or "")
         data_fonte = str(item.get("data_fonte") or "").strip()[:80] or None
+        hash_conteudo = hashlib.sha256(conteudo.encode("utf-8")).hexdigest()
         tipo = (
             "fonte_primaria" if confiabilidade["nivel"] == "alta"
             else "fonte_secundaria" if confiabilidade["nivel"] == "media"
@@ -83,6 +84,7 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
             "data": data_fonte,
             "tipo": tipo,
             "confiabilidade": confiabilidade,
+            "hash_conteudo": hash_conteudo,
         })
         registros.append({
             "titulo": titulo or nome_fonte,
@@ -90,7 +92,7 @@ def normalizar_evidencias(evidencias: list[dict]) -> tuple[list[dict], list[dict
             "tipo": tipo,
             "descricao": f"Conteúdo extraído de {nome_fonte}.",
             "trecho": re.sub(r"\s+", " ", conteudo).strip()[:400],
-            "hash": hashlib.sha256(conteudo.encode("utf-8")).hexdigest(),
+            "hash": hash_conteudo,
             "coletada_em": agora,
             "extrator": str(item.get("extrator") or "trafilatura"),
             "confiabilidade": confiabilidade,
@@ -137,25 +139,62 @@ def validar_metadados_seo(artigo: dict) -> list[str]:
     return problemas
 
 
+def _normalizar_titulo_fonte(titulo: str) -> str:
+    """Normaliza títulos para detectar republicações evidentes."""
+    return re.sub(r"[^\\w]+", " ", str(titulo or "").casefold()).strip()
+
+
 def validar_corroboracao(fontes: list[dict]) -> dict:
-    """Exige fontes independentes e combinação de fonte primária + secundária."""
-    dominios = {_dominio_registravel(item.get("url", "")) for item in fontes if item.get("url")}
-    niveis = [item.get("confiabilidade", {}).get("nivel") for item in fontes]
-    primarias = niveis.count("alta")
-    secundarias = niveis.count("media")
+    """Exige fonte primária + secundária em domínios distintos e evidências não duplicadas."""
+    avaliadas = []
+    for item in fontes:
+        if not isinstance(item, dict) or not item.get("url"):
+            continue
+        dominio = _dominio_registravel(item.get("url", ""))
+        nivel = item.get("confiabilidade", {}).get("nivel")
+        if dominio and nivel in {"alta", "media"}:
+            avaliadas.append({
+                "dominio": dominio,
+                "nivel": nivel,
+                "titulo": _normalizar_titulo_fonte(item.get("titulo", "")),
+                "hash": str(item.get("hash_conteudo") or item.get("hash") or "").strip(),
+            })
+
+    dominios = {item["dominio"] for item in avaliadas}
+    primarias = [item for item in avaliadas if item["nivel"] == "alta"]
+    secundarias = [item for item in avaliadas if item["nivel"] == "media"]
+    pares_independentes = [
+        (primaria, secundaria)
+        for primaria in primarias
+        for secundaria in secundarias
+        if primaria["dominio"] != secundaria["dominio"]
+        and not (
+            primaria["hash"]
+            and secundaria["hash"]
+            and primaria["hash"] == secundaria["hash"]
+        )
+        and not (
+            primaria["titulo"]
+            and secundaria["titulo"]
+            and primaria["titulo"] == secundaria["titulo"]
+        )
+    ]
+
     problemas = []
     if len(dominios) < 2:
         problemas.append("menos_de_duas_fontes_independentes")
-    if primarias < 1:
+    if not primarias:
         problemas.append("sem_fonte_primaria_classificada")
-    if secundarias < 1:
+    if not pares_independentes:
         problemas.append("sem_corroboração_secundaria_independente")
+
     return {
         "aprovada": not problemas,
-        "fontes": len(fontes),
+        "fontes": len(avaliadas),
         "dominios_independentes": len(dominios),
-        "fontes_primarias": primarias,
-        "fontes_secundarias": secundarias,
+        "fontes_primarias": len(primarias),
+        "fontes_secundarias": len(secundarias),
+        "pares_independentes": len(pares_independentes),
         "problemas": problemas,
     }
 
