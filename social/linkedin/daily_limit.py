@@ -23,7 +23,7 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
         FROM social_publicacoes sp
         JOIN social_redes sr ON sr.id = sp.rede_id
         WHERE sr.codigo = 'linkedin'
-          AND (sp.enviado_em AT TIME ZONE :fuso)::date =
+          AND (COALESCE(sp.enviado_em, sp.publicado_em, sp.criado_em) AT TIME ZONE :fuso)::date =
               (NOW() AT TIME ZONE :fuso)::date
           AND sp.estado IN ('enviando', 'publicado', 'requer_conferencia')
     """), {"fuso": FUSO_HORARIO}).scalar_one())
@@ -32,7 +32,7 @@ def reservar_cota_diaria(db, categoria: str) -> dict:
         SELECT COUNT(*)
         FROM radar_social_publications
         WHERE platform = 'linkedin'
-          AND (COALESCE(published_at, updated_at, created_at) AT TIME ZONE :fuso)::date =
+          AND (created_at AT TIME ZONE :fuso)::date =
               (NOW() AT TIME ZONE :fuso)::date
           AND status IN ('reserved', 'published')
     """), {"fuso": FUSO_HORARIO}).scalar_one())
