@@ -394,7 +394,7 @@ def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None)
     if kw_titulo:
         candidatos.append(kw_titulo)
     if kw_tema and kw_categoria:
-        candidatos.append(f"{kw_tema} {kw_categoria}"[:240)
+        candidatos.append(f"{kw_tema} {kw_categoria}"[:240])
     vistos, queries = set(), []
     for consulta in candidatos:
         chave = consulta.casefold()
