@@ -18,7 +18,7 @@ Openverse, Wikimedia Commons, Pexels, Unsplash e Pixabay permanecem no projeto. 
 
 | # | Banco/coleção | Acesso |
 |---:|---|---|
-| 1 | Flickr (licenças CC BY/CC BY-SA, CC0 e domínio público) | FLICKR_API_KEY |
+| 1 | Flickr (licenças CC BY/CC BY-SA, CC0 e domínio público; exige autorização prévia de uso comercial da API) | FLICKR_API_KEY + variável FLICKR_COMMERCIAL_PERMISSION=true |
 | 2 | NASA Images | Público, sem chave |
 | 3 | Smithsonian Open Access | SMITHSONIAN_API_KEY |
 | 4 | The Metropolitan Museum of Art | Público, sem chave |
@@ -32,14 +32,14 @@ Openverse, Wikimedia Commons, Pexels, Unsplash e Pixabay permanecem no projeto. 
 | 12 | Internet Archive | Público, sem chave |
 | 13 | Biodiversity Heritage Library | BHL_API_KEY |
 | 14 | Rijksmuseum | RIJKSMUSEUM_API_KEY |
-| 15 | Harvard Art Museums | HARVARD_API_KEY |
+| 15 | Nationaal Archief Open Data (coleção CC0 espelhada no Commons) | Público, sem chave |
 | 16 | Museum of New Zealand Te Papa | TEPAPA_API_KEY |
 | 17 | Science Museum Group | Público, sem chave; somente imagens com licença comercialmente compatível |
 | 18 | Victoria and Albert Museum | Público, sem chave |
 | 19 | Getty Open Content | Público, sem chave |
 | 20 | Museum Data Service | MDS_API_TOKEN |
 
-As credenciais são opcionais e devem ser adicionadas como GitHub Actions Secrets com os nomes acima. Não coloque chaves no código, nos arquivos versionados ou nos logs. Fontes sem credencial continuam funcionando normalmente.
+As credenciais são opcionais e devem ser adicionadas como GitHub Actions Secrets com os nomes acima. Flickr permanece desativado por padrão até haver autorização comercial expressa da plataforma; não basta criar uma chave. Não coloque chaves no código, nos arquivos versionados ou nos logs. Fontes sem credencial continuam funcionando normalmente.
 
 Nem todo registro de cada coleção permite reutilização comercial. O adaptador filtra direitos por item; resultados sem licença aberta identificável, com restrição comercial ou sem atribuição suficiente são descartados. O número de fontes aumenta a chance de encontrar uma imagem, mas não autoriza uso de material protegido.
 
