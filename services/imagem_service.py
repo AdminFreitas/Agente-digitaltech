@@ -85,6 +85,16 @@ _TRADUCOES_IMAGEM_PT_EN = {
     "aplicativo": "application", "aplicativos": "applications",
     "programacao": "programming", "desenvolvimento": "development",
     "engenharia": "engineering", "forense": "forensic",
+    "bicicleta": "bicycle", "bicicletas": "bicycles",
+    "eletrico": "electric", "eletrica": "electric", "eletricos": "electric", "eletricas": "electric",
+    "entrega": "delivery", "entregas": "deliveries",
+    "projeto": "project", "projetos": "projects",
+    "proximo": "upcoming", "proximos": "upcoming",
+    "proxima": "upcoming", "proximas": "upcoming",
+    "descubra": "discover", "conheca": "explore",
+    "lancamento": "launch", "lancamentos": "launches",
+    "anuncia": "announces", "anunciou": "announced",
+    "revela": "reveals", "revelou": "revealed",
 }
 _FRASES_IMAGEM_PT_EN = {
     "registros dns passivos": "passive DNS records",
@@ -114,6 +124,12 @@ STOPWORDS_PT = {
     "suas", "seus", "ao", "aos", "à", "às", "como", "mais", "menos", "muito",
     "porque", "por que", "quando", "onde", "qual", "quais", "isso", "isto",
     "este", "esta", "esse", "essa", "num", "numa", "nenhum", "nenhuma",
+    "descubra", "descobrir", "saiba", "entenda", "veja", "conheca", "conheça",
+    "novo", "nova", "novos", "novas", "anuncia", "anunciam", "anunciou",
+    "revela", "revelou", "lanca", "lança", "lancamento", "lançamento",
+    "lancou", "lançou", "apresenta", "apresentou",
+    "proximo", "proximos", "proxima", "proximas",
+    "próximo", "próximos", "próxima", "próximas",
 }
 
 
