@@ -198,10 +198,13 @@ def gerar_e_processar_noticia(
         # Quando o EditorChefe agrupou cobertura independente da mesma história,
         # extrai essas URLs antes da redação para permitir confirmação cruzada.
         falhas_fontes_relacionadas = 0
-        for url_relacionada in getattr(item, "links_relacionados", [])[:3]:
-            url_relacionada = str(url_relacionada or "").strip()
-            if not url_relacionada or url_relacionada == item.link:
-                continue
+        urls_relacionadas = list(dict.fromkeys(
+            str(url or "").strip()
+            for url in getattr(item, "links_relacionados", [])
+            if str(url or "").strip().startswith(("https://", "http://"))
+            and str(url or "").strip() != item.link
+        ))
+        for url_relacionada in urls_relacionadas[:3]:
             extra = extrair_conteudo_fonte(url_relacionada)
             if extra.get("fonte_extraida") and extra.get("conteudo_fonte"):
                 evidencias.append({
