@@ -425,5 +425,82 @@ class StockImageOnlyTests(unittest.TestCase):
         )
 
 
+    def test_commons_allows_share_alike_and_no_derivatives_licenses(self):
+        for license_name in ("CC BY-SA 4.0", "CC BY-ND 4.0"):
+            normalized = images._licenca_commons(license_name)
+            self.assertIn(normalized, {"by-sa", "by-nd"})
+            self.assertIn(normalized, images.LICENCAS_PERMITIDAS)
+
+    def test_openverse_search_includes_commercial_no_derivatives_and_webp(self):
+        class Response:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"results": []}
+
+        request = MagicMock(return_value=Response())
+        with (
+            patch.object(images, "_OPENVERSE_COOLDOWN_UNTIL", 0.0),
+            patch.object(images, "_openverse_headers", return_value={}),
+        ):
+            images._consultar_openverse("technology security", request, incluir_geral=False)
+        params = request.call_args.kwargs["params"]
+        self.assertEqual(params["license_type"], "commercial")
+        self.assertIn("webp", params["extension"])
+
+    def test_webp_is_accepted_without_modifying_original_bytes(self):
+        from PIL import Image
+        import io
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (800, 450), "navy").save(buffer, format="WEBP")
+        original = buffer.getvalue()
+        self.assertIn("WEBP", capa_original_service.SUPPORTED_FORMATS)
+        self.assertEqual(
+            capa_original_service._validar_original_licenciada(original, "image/webp"),
+            original,
+        )
+
+    def test_semantic_match_uses_moderate_token_coverage_for_long_topics(self):
+        ok, coverage = images._corresponde_ao_item(
+            images._tokens("Zero Trust Network Access Security Architecture"),
+            images._tokens("network security architecture"),
+            "Zero Trust network access security architecture",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(coverage, 3)
+
+    def test_openverse_cooldown_skips_redundant_synonym_requests(self):
+        with (
+            patch.object(images, "_OPENVERSE_COOLDOWN_UNTIL", images.time.monotonic() + 60),
+            patch.object(images, "_OPENVERSE_COOLDOWN_REASON", "http_429"),
+            patch.object(images, "_fontes_openverse_adicionais", return_value=""),
+            patch.object(
+                images, "_consultar_openverse",
+                side_effect=RuntimeError("openverse_em_cooldown:http_429"),
+            ) as consultar,
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            with self.assertRaises(images.RadarImageError):
+                images.buscar_imagem_item(
+                    "prompt injection",
+                    "prompt injection AI agent cybersecurity",
+                    validar_url=False,
+                )
+        self.assertEqual(consultar.call_count, 1)
+
+    def test_license_column_preserves_share_alike_and_no_derivatives_labels(self):
+        self.assertEqual(
+            imagem_service._fonte_imagem_para_coluna("Wikimedia Commons", "by-sa"),
+            "Wikimedia Commons — CC BY-SA",
+        )
+        self.assertEqual(
+            imagem_service._fonte_imagem_para_coluna("Openverse — acervo flickr", "by-nd"),
+            "Openverse: flickr — CC BY-ND",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
