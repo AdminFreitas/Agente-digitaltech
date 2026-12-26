@@ -175,6 +175,7 @@ def gerar_e_processar_noticia(
     item_escolhido = None
     falhas_factuais = []
     falhas_geracao = []
+    falhas_editoriais = []
 
     for item in pauta[:max_tentativas]:
         rss_guid = getattr(item, "rss_guid", None)
@@ -309,6 +310,27 @@ def gerar_e_processar_noticia(
             )
             continue
 
+        try:
+            qualidade_candidata = exigir_qualidade_editorial(
+                "noticia",
+                candidato_artigo.get("titulo", ""),
+                candidato_artigo.get("excerpt", ""),
+                candidato_artigo.get("conteudo_markdown", ""),
+                candidato_artigo.get("evidencias", []),
+            )
+        except Exception as erro:
+            detalhe = _sanitizar_detalhe_verificacao(
+                f"{type(erro).__name__}: {erro}"
+            )
+            falhas_editoriais.append(f"{item.titulo[:120]}: {detalhe}")
+            print(
+                "[Noticias] Pauta reprovada na qualidade editorial; "
+                f"tentando a próxima. detalhe={detalhe}",
+                flush=True,
+            )
+            continue
+
+        candidato_artigo["validacao_editorial"] = qualidade_candidata
         artigo = candidato_artigo
         item_escolhido = item
         break
@@ -326,15 +348,14 @@ def gerar_e_processar_noticia(
                 "nenhum conteúdo foi persistido. Última falha: "
                 + falhas_geracao[-1]
             )
+        if falhas_editoriais:
+            raise RuntimeError(
+                "Nenhuma das pautas tentadas passou na qualidade editorial; "
+                "nenhum conteúdo foi persistido. Última falha: "
+                + falhas_editoriais[-1]
+            )
         raise SemNoticiaNova("Todos os itens tentados da pauta já foram publicados antes")
-    qualidade = exigir_qualidade_editorial(
-        "noticia",
-        artigo.get("titulo", ""),
-        artigo.get("excerpt", ""),
-        artigo.get("conteudo_markdown", ""),
-        artigo.get("evidencias", []),
-    )
-    artigo["validacao_editorial"] = qualidade
+    qualidade = artigo.get("validacao_editorial", {})
     print(f"[Editorial] Notícia aprovada: {qualidade['palavras']} palavras, {qualidade['fontes']} fonte(s).")
     artigo["conteudo_markdown"] = anexar_fontes_consultadas(
         artigo.get("conteudo_markdown", ""),

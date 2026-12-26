@@ -619,6 +619,9 @@ _SINONIMOS_RELEVANCIA = {
     "registros": ("registro", "registros", "record", "records"),
     "ransomware": ("ransomware",),
     "phishing": ("phishing",),
+    "botnet": ("botnet", "botnets", "botnet network", "botnet infrastructure", "malware"),
+    "botnets": ("botnet", "botnets", "botnet network", "botnet infrastructure", "malware"),
+    "c2": ("c2", "command and control", "c2 server", "c2 infrastructure"),
     "iot": ("iot", "internet of things"),
     "dispositivos": ("dispositivo", "dispositivos", "device", "devices"),
     "vulnerabilidades": ("vulnerabilidade", "vulnerabilidades", "vulnerability", "vulnerabilities"),
@@ -651,6 +654,18 @@ def _normalizar_texto_relevancia(valor: str) -> str:
     texto = unicodedata.normalize("NFKD", str(valor or ""))
     texto = texto.encode("ascii", "ignore").decode("ascii").lower()
     return re.sub(r"\s+", " ", texto).strip()
+
+
+def _contem_termo_exato(texto: str, termo: str) -> bool:
+    """Evita falsos positivos por substrings como 'tor' dentro de 'monitorar'."""
+    texto_normalizado = _normalizar_texto_relevancia(texto)
+    termo_normalizado = _normalizar_texto_relevancia(termo)
+    if not texto_normalizado or not termo_normalizado:
+        return False
+    return re.search(
+        rf"(?<![a-z0-9]){re.escape(termo_normalizado)}(?![a-z0-9])",
+        texto_normalizado,
+    ) is not None
 
 
 def _termos_especificos_relevancia(tema: str) -> list[str]:
@@ -699,6 +714,22 @@ def _evidencia_tem_ancora_tematica(tema: str, evidencia: dict) -> bool:
         str(evidencia.get("resumo") or ""),
         str(evidencia.get("conteudo_fonte") or "")[:16000],
     )))
+
+    if any(
+        _contem_termo_exato(texto_tema, termo)
+        for termo in ("botnet", "botnets", "c2", "command and control")
+    ):
+        return (
+            _contem_termo_exato(texto_fonte, "botnet")
+            or _contem_termo_exato(texto_fonte, "botnets")
+            or _contem_termo_exato(texto_fonte, "malware")
+        ) and any(
+            _contem_termo_exato(texto_fonte, termo)
+            for termo in (
+                "command and control", "c2 server", "c2 infrastructure",
+                "botnet command and control", "botnet c2",
+            )
+        )
 
     if any(
         termo in texto_tema
@@ -898,8 +929,24 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
                 "source_role": "primary",
             })
 
-    termos_osint = ("osint", "superfície de ataque", "superficie de ataque", "attack surface")
-    if any(termo in texto for termo in termos_osint):
+    termos_c2 = ("botnet", "botnets", "command and control", "c2")
+    if any(_contem_termo_exato(texto, termo) for termo in termos_c2):
+        adicionar(
+            "https://attack.mitre.org/tactics/TA0011/",
+            "MITRE ATT&CK — Command and Control",
+            "MITRE ATT&CK",
+        )
+        adicionar(
+            "https://attack.mitre.org/techniques/T1071/",
+            "MITRE ATT&CK — Application Layer Protocol",
+            "MITRE ATT&CK",
+        )
+
+    termos_osint = (
+        "superfície de ataque", "superficie de ataque",
+        "attack surface", "information gathering",
+    )
+    if any(_contem_termo_exato(texto, termo) for termo in termos_osint):
         adicionar(
             "https://owasp.github.io/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/04-Attack_Surface_Identification",
             "OWASP Web Security Testing Guide — Attack Surface Identification",
@@ -907,7 +954,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_zero_day = ("zero-day", "zero day", "zero_day", "zero-day vulnerability", "vulnerabilidade zero-day")
-    if any(termo in texto for termo in termos_zero_day):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_zero_day):
         adicionar(
             "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
             "CISA — Known Exploited Vulnerabilities Catalog",
@@ -920,7 +967,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_mobile = ("celular", "celulares", "smartphone", "smartphones", "dispositivo móvel", "dispositivos móveis", "mobile device")
-    if any(termo in texto for termo in termos_mobile):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_mobile):
         adicionar(
             "https://source.android.com/docs/security/bulletin",
             "Android — Security Bulletins",
@@ -936,7 +983,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         "certificado", "certificados", "certificate", "certificates",
         "certificate transparency", "tls", "ssl", "x.509",
     )
-    if any(termo in texto for termo in termos_certificados):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_certificados):
         adicionar(
             "https://letsencrypt.org/docs/ct-logs/",
             "Let's Encrypt — Certificate Transparency Logs",
@@ -964,7 +1011,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_iot = ("iot", "internet of things", "dispositivo iot", "dispositivos iot")
-    if any(termo in texto for termo in termos_iot):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_iot):
         adicionar(
             "https://owasp.org/www-project-internet-of-things/",
             "OWASP — Internet of Things Project",
@@ -977,7 +1024,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_anonimato = ("anonimato", "anonymity", "rede de anonimato", "tor")
-    if any(termo in texto for termo in termos_anonimato):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_anonimato):
         adicionar(
             "https://support.torproject.org/",
             "Tor Project — Support Documentation",
@@ -990,7 +1037,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_dns = ("dns", "metadados dns", "registros dns")
-    if any(termo in texto for termo in termos_dns):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_dns):
         adicionar(
             "https://www.rfc-editor.org/rfc/rfc1035",
             "RFC 1035 — Domain Names and DNS Resource Records",
@@ -1028,7 +1075,7 @@ def _fontes_primarias_tematicas(tema: str) -> list[dict]:
         )
 
     termos_http = ("http", "cabeçalho", "cabecalho", "headers")
-    if any(termo in texto for termo in termos_http):
+    if any(_contem_termo_exato(texto, termo) for termo in termos_http):
         adicionar(
             "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers",
             "MDN — HTTP Headers Reference",
@@ -1136,7 +1183,7 @@ _STOPWORDS_BUSCA_TEMA = frozenset({
 })
 
 _SIGLAS_TECNICAS_BUSCA = frozenset({
-    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor",
+    "dns", "http", "https", "tls", "ssl", "api", "ssh", "tcp", "udp", "iot", "tor", "c2",
     "ip", "url", "osint", "sql", "iam",
 })
 
@@ -1285,6 +1332,27 @@ def _descobrir_e_extrair_fontes(tema: str, max_fontes: int = 5) -> tuple[list[di
         consultas_google.append(consulta_fallback)
 
     texto_tema_normalizado = _normalizar_texto_relevancia(tema)
+    if any(
+        _contem_termo_exato(texto_tema_normalizado, termo)
+        for termo in ("botnet", "botnets", "c2", "command and control")
+    ):
+        consulta_c2_secundaria = (
+            '("botnet command and control" OR "botnet C2 servers" '
+            'OR "botnet C2 infrastructure") '
+            '(site:bleepingcomputer.com OR site:therecord.media '
+            'OR site:securityweek.com OR site:darkreading.com '
+            'OR site:thehackernews.com OR site:arstechnica.com)'
+        )
+        consulta_c2_primaria = (
+            '("command and control" botnet OR "C2 infrastructure" malware) '
+            '(site:attack.mitre.org OR site:cisa.gov OR site:fbi.gov '
+            'OR site:europol.europa.eu OR site:cloudflare.com)'
+        )
+        if consulta_c2_secundaria not in consultas_google:
+            consultas_google.insert(0, consulta_c2_secundaria)
+        if consulta_c2_primaria not in consultas_google:
+            consultas_google.append(consulta_c2_primaria)
+
     if any(
         termo in texto_tema_normalizado
         for termo in ("criptomoeda", "criptomoedas", "cryptocurrency", "crypto", "bitcoin", "blockchain")
