@@ -440,6 +440,128 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertGreaterEqual(score, 1)
 
+    def test_clip_can_approve_openverse_candidate_without_literal_metadata_match(self):
+        payload = {
+            "results": [{
+                "url": "https://images.example/abstract-building.jpg",
+                "thumbnail": "https://images.example/abstract-building-thumb.jpg",
+                "title": "Modern architecture and glass building",
+                "alt": "Abstract glass building",
+                "description": "Urban architecture",
+                "creator": "Photo Author",
+                "license": "cc0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "foreign_landing_url": "https://commons.wikimedia.org/wiki/File:building.jpg",
+                "width": 1200,
+                "height": 800,
+                "source": "commons",
+                "provider": "wikimedia",
+            }]
+        }
+        validador = MagicMock(return_value=True)
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value=""),
+            patch.object(images, "_consultar_openverse", return_value=payload),
+            patch.object(images, "_validar_url_imagem", return_value=True),
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            imagem = images.buscar_imagem_item(
+                nome="passkeys authentication",
+                consulta="phishing resistant authentication",
+                http_get=MagicMock(),
+                validar_url=True,
+                validador=validador,
+            )
+        self.assertEqual(imagem["imagem_url"], "https://images.example/abstract-building.jpg")
+        validador.assert_called_once()
+        self.assertEqual(
+            imagem["imagem_validacao_status"], "pendente_validacao_visual"
+        )
+
+    def test_visual_validation_does_not_override_explicit_version_conflict(self):
+        payload = {
+            "results": [{
+                "url": "https://images.example/gpt4.jpg",
+                "thumbnail": "https://images.example/gpt4-thumb.jpg",
+                "title": "GPT 4 language model",
+                "alt": "GPT 4 chatbot",
+                "description": "GPT 4 AI model",
+                "creator": "Photo Author",
+                "license": "cc0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "foreign_landing_url": "https://commons.wikimedia.org/wiki/File:gpt4.jpg",
+                "width": 1200,
+                "height": 800,
+                "source": "commons",
+                "provider": "wikimedia",
+            }]
+        }
+        validador = MagicMock(return_value=True)
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value=""),
+            patch.object(images, "_consultar_openverse", return_value=payload),
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            with self.assertRaises(images.RadarImageError):
+                images.buscar_imagem_item(
+                    nome="GPT 5",
+                    consulta="GPT 5 language model",
+                    http_get=MagicMock(),
+                    validar_url=False,
+                    validador=validador,
+                )
+        validador.assert_not_called()
+
+    def test_clip_can_assess_pexels_candidate_without_matching_alt_text(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "photos": [{
+                "alt": "Modern abstract glass building",
+                "width": 1200,
+                "height": 800,
+                "src": {"large2x": "https://images.example/pexels-building.jpg"},
+                "photographer": "Photo Author",
+                "url": "https://www.pexels.com/photo/example/",
+            }]
+        }
+        validador = MagicMock(return_value=True)
+        with (
+            patch.dict(images.os.environ, {"PEXELS_API_KEY": "test-key"}),
+            patch("radar.images.requests.get", return_value=response),
+        ):
+            imagem = images._buscar_imagem_pexels(
+                nome="passkeys authentication",
+                consultas=["phishing resistant authentication"],
+                validar_url=False,
+                consulta_contexto="phishing resistant authentication",
+                validador=validador,
+            )
+        self.assertEqual(imagem["imagem_fonte"], "Pexels")
+        validador.assert_called_once()
+
+    def test_clip_can_assess_pixabay_candidate_without_matching_tags(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "hits": [{
+                "tags": "modern abstract glass building",
+                "largeImageURL": "https://images.example/pixabay-building.jpg",
+                "user": "Photo Author",
+                "pageURL": "https://pixabay.com/photos/example/",
+            }]
+        }
+        validador = MagicMock(return_value=True)
+        with (
+            patch.object(imagem_service, "PIXABAY_API_KEY", "test-key"),
+            patch.object(imagem_service.httpx, "get", return_value=response),
+        ):
+            imagem = imagem_service._buscar_no_pixabay(
+                "passkeys authentication", validador=validador
+            )
+        self.assertEqual(imagem["fonte"], "Pixabay")
+        validador.assert_called_once()
+
     def test_semantic_relevance_rejects_conflicting_explicit_versions(self):
         ok, _ = images._corresponde_ao_item(
             images._tokens("GPT 5 modelo de linguagem"),
