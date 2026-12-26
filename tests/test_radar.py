@@ -315,6 +315,7 @@ class RadarTests(unittest.TestCase):
             "evidencias": [
                 {"url": "https://github.com/acme/tool", "source_type": "github", "fonte_extraida": True, "conteudo_fonte": "Fato técnico extraído do repositório oficial com contexto suficiente para verificação."},
                 {"url": "https://independent.example.org/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Confirmação independente extraída de publicação técnica externa com contexto suficiente."},
+                {"url": "https://security-review.example.net/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Segunda análise independente com apuração própria, contexto técnico detalhado e confirmação adicional dos fatos observados no projeto."},
                 {"url": "https://security-review.example.net/acme-tool", "source_type": "rss", "source_role": "independent", "fonte_extraida": True, "conteudo_fonte": "Segunda confirmação independente com análise técnica e contexto editorial próprios."},
             ],
             "verificacao_factual": {"estado": "ok", "aprovada": True, "afirmacoes": [{"texto": "Descrição factual", "suportada": True, "fonte": "https://github.com/acme/tool"}]},
@@ -412,7 +413,7 @@ class RadarTests(unittest.TestCase):
                 "source_type": "rss",
                 "source_role": "independent",
                 "fonte_extraida": True,
-                "conteudo_fonte": "Segunda publicação técnica independente com análise própria do projeto.",
+                "conteudo_fonte": "Segunda publicação técnica independente com análise própria do projeto, contexto adicional verificável e descrição dos impactos observados em documentação e uso real.",
 
             },
         ]
