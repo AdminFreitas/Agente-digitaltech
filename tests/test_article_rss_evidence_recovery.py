@@ -60,6 +60,15 @@ class ArticleRssEvidenceRecoveryTests(unittest.TestCase):
         self.assertIn("PostgreSQL", consultas[0][0])
         self.assertNotIn("site:", consultas[0][0])
 
+    def test_passive_dns_topic_uses_security_research_domains(self):
+        dominios = pesquisador._dominios_secundarios_por_tema(
+            "Como analisar registros DNS passivos para investigar domínios suspeitos"
+        )
+
+        self.assertIn("unit42.paloaltonetworks.com", dominios)
+        self.assertIn("cloudflare.com", dominios)
+        self.assertIn("spamhaus.com", dominios)
+
 
 if __name__ == "__main__":
     unittest.main()
