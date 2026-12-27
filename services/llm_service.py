@@ -197,7 +197,7 @@ def _tentar_claude(prompt: str) -> str:
     return resp.content[0].text
 
 
-def _tentar_gemini(prompt: str) -> str:
+def _tentar_gemini(prompt: str, temperature: float = 0.7) -> str:
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_API_KEY nao configurada")
     from google import genai
@@ -209,7 +209,7 @@ def _tentar_gemini(prompt: str) -> str:
             contents=prompt,
             config={
                 "max_output_tokens": GEMINI_MAX_OUTPUT_TOKENS,
-                "temperature": 0.7,
+                "temperature": temperature,
             },
         )
     if not resp.text:
@@ -266,7 +266,7 @@ def _tentar_huggingface(prompt: str) -> str:
         raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:200]}")
 
 
-def _tentar_groq(prompt: str) -> str:
+def _tentar_groq(prompt: str, temperature: float = 0.7) -> str:
     if not GROQ_KEY:
         raise RuntimeError("GROQ_API_KEY nao configurada")
     import httpx
@@ -280,7 +280,7 @@ def _tentar_groq(prompt: str) -> str:
             json={
                 "model": GROQ_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.7,
+                "temperature": temperature,
                 # 2.048 tokens bastam para os formatos de conteúdo do agente
                 # e reduzem o pico de reserva contra o limite TPM da conta.
                 "max_completion_tokens": max(512, min(int(os.getenv("GROQ_MAX_COMPLETION_TOKENS", "3000")), 3500)),
@@ -652,7 +652,8 @@ def _erro_transitorio(erro: Exception) -> bool:
     # Cotas diárias/mensais não são liberadas por novas tentativas no mesmo workflow.
     if any(token in mensagem for token in (
         "resource_exhausted", "quota exceeded", "quota_exceeded",
-        "daily quota", "per day", "per-day", "limit: 0",
+        "daily quota", "per day", "per-day", "tokens per day",
+        "tokens-per-day", "tpd", "limit: 0",
         "billing not enabled", "insufficient_quota",
     )):
         return False
@@ -736,10 +737,13 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         cota_diaria = any(token in mensagem for token in (
             "resource_exhausted", "quota exceeded", "quota_exceeded",
             "daily quota", "free-models-per-day", "per day", "per-day",
+            "tokens per day", "tokens-per-day", "tpd",
             "insufficient_quota", "limit: 0",
         ))
         segundos = retry or (24 * 60 * 60 if cota_diaria and (
-            "gemini" in nome_normalizado or "openrouter" in nome_normalizado
+            "groq" in nome_normalizado
+            or "gemini" in nome_normalizado
+            or "openrouter" in nome_normalizado
         ) else 60)
     elif any(token in mensagem for token in (
         "http 401", "http 403", "unauthorized", "invalid api key", "permission denied",
@@ -757,7 +761,8 @@ def _erro_limite_provedor(erro: Exception) -> bool:
     mensagem = f"{mensagem} {str(corpo).lower()}"
     return "429" in mensagem or any(token in mensagem for token in (
         "resource_exhausted", "quota exceeded", "quota_exceeded",
-        "daily quota", "free-models-per-day", "insufficient_quota",
+        "daily quota", "free-models-per-day", "tokens per day",
+        "tokens-per-day", "tpd", "insufficient_quota",
     ))
 
 
@@ -955,6 +960,10 @@ Solicitação:
             try:
                 if nome_normalizado == "ollama local":
                     texto = _tentar_ollama_json(prompt_atual, schema)
+                elif nome_normalizado.startswith("groq") and funcao is _tentar_groq:
+                    texto = _tentar_groq(prompt_atual, temperature=0.1)
+                elif nome_normalizado.startswith("gemini") and funcao is _tentar_gemini:
+                    texto = _tentar_gemini(prompt_atual, temperature=0.1)
                 else:
                     texto = funcao(prompt_atual)
                 dados = _extrair_json_objeto(texto)
