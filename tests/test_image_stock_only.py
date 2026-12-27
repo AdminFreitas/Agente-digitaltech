@@ -1,7 +1,10 @@
 """Regressões da política de imagens editoriais: somente bancos licenciados."""
 import hashlib
+import io
 import unittest
 from unittest.mock import MagicMock, patch
+
+from PIL import Image
 
 from radar import images
 from services import capa_original_service
@@ -190,7 +193,10 @@ class StockImageOnlyTests(unittest.TestCase):
             "Rivian anuncia novos produtos logísticos",
             "Descubra os próximos projetos de Rivian em bicicletas elétricas e entregas com a Amazon.",
         )
-        self.assertIn("bicicletas", consultas[0].casefold())
+        self.assertTrue(
+            "bicycles" in consultas[0].casefold()
+            or "bicicletas" in consultas[0].casefold()
+        )
         self.assertIn("rivian", consultas[0].casefold())
 
     def test_twitterwebviewer_topic_matches_social_platform_visual(self):
@@ -423,6 +429,146 @@ class StockImageOnlyTests(unittest.TestCase):
         self.assertTrue(
             all(call.kwargs.get("fontes") == sources for call in consulta.call_args_list)
         )
+
+
+    def test_semantic_relevance_accepts_pt_en_synonyms_and_omitted_version(self):
+        ok, score = images._corresponde_ao_item(
+            images._tokens("PostgreSQL 17 segurança de banco de dados"),
+            images._tokens("Database server cybersecurity protection"),
+            "PostgreSQL database security server",
+        )
+        self.assertTrue(ok)
+        self.assertGreaterEqual(score, 1)
+
+    def test_semantic_relevance_rejects_conflicting_explicit_versions(self):
+        ok, _ = images._corresponde_ao_item(
+            images._tokens("GPT 5 modelo de linguagem"),
+            images._tokens("GPT 4 language model chatbot"),
+            "GPT 5 capabilities",
+        )
+        self.assertFalse(ok)
+
+    def test_openverse_thumbnail_is_tried_when_original_url_is_blocked(self):
+        payload = {
+            "results": [{
+                "url": "https://origin.example/blocked.jpg",
+                "thumbnail": "https://cdn.example/thumbnail.jpg",
+                "title": "Cybersecurity agent protection",
+                "alt": "Cybersecurity agent protection",
+                "description": "Cybersecurity agent protection",
+                "creator": "Photo Author",
+                "license": "cc0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "foreign_landing_url": "https://commons.wikimedia.org/wiki/File:example.jpg",
+                "width": 1200,
+                "height": 800,
+                "source": "commons",
+                "provider": "wikimedia",
+            }]
+        }
+        with (
+            patch.object(images, "_fontes_openverse_adicionais", return_value=""),
+            patch.object(images, "_consultar_openverse", return_value=payload),
+            patch.object(
+                images, "_validar_url_imagem",
+                side_effect=lambda url: url == "https://cdn.example/thumbnail.jpg",
+            ),
+            patch.object(images, "_buscar_imagem_commons", return_value=None),
+            patch.object(images, "_buscar_imagem_pexels", return_value=None),
+        ):
+            imagem = images.buscar_imagem_item(
+                "cybersecurity agent",
+                "cybersecurity agent protection",
+                http_get=MagicMock(),
+                validar_url=True,
+            )
+        self.assertEqual(imagem["imagem_url"], "https://cdn.example/thumbnail.jpg")
+
+    def test_url_validation_uses_get_and_accepts_valid_bytes_without_image_mime(self):
+        response = MagicMock()
+        response.status_code = 200
+        response.headers = {"Content-Type": "application/octet-stream"}
+        response.iter_content.return_value = [b"\xff\xd8\xff" + b"0" * 32]
+        with (
+            patch("services.source_extractor._validar_url_publica"),
+            patch("radar.images.requests.get", return_value=response) as get,
+        ):
+            self.assertTrue(images._validar_url_imagem("https://cdn.example/photo"))
+        get.assert_called_once()
+        self.assertEqual(get.call_args.kwargs["stream"], True)
+
+    def test_licensed_image_accepts_valid_bytes_when_content_type_is_generic(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (400, 400), (20, 80, 120)).save(buffer, format="JPEG")
+        conteudo = buffer.getvalue()
+        resultado = capa_original_service._validar_original_licenciada(
+            conteudo, "application/octet-stream"
+        )
+        self.assertEqual(resultado, conteudo)
+
+    def test_licensed_image_rejects_html_even_if_server_claims_jpeg(self):
+        with self.assertRaisesRegex(ValueError, "Bytes não formam uma imagem íntegra"):
+            capa_original_service._validar_original_licenciada(
+                b"<html>not an image</html>", "image/jpeg"
+            )
+
+
+    def test_image_queries_include_editorial_category(self):
+        consultas = imagem_service._montar_queries(
+            "O novo PostgreSQL 17",
+            "Banco de dados com melhorias de desempenho",
+            "Banco de Dados",
+        )
+        self.assertTrue(
+            any("banco" in consulta.casefold() or "dados" in consulta.casefold()
+                for consulta in consultas)
+        )
+
+
+    def test_image_search_translates_portuguese_technical_queries_for_global_providers(self):
+        consultas = imagem_service._montar_queries(
+            "Como analisar registros DNS passivos para investigar domínios suspeitos",
+            "Analisar registros DNS passivos e investigar domínios suspeitos",
+            "Cibersegurança",
+        )
+        self.assertTrue(consultas)
+        self.assertIn("passive dns records", consultas[0].casefold())
+        self.assertIn("cybersecurity technology", consultas[0].casefold())
+        self.assertTrue(any("analisar" in consulta.casefold() for consulta in consultas))
+
+
+    def test_pexels_tries_alternate_image_urls_when_large2x_is_blocked(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "photos": [{
+                "alt": "Cybersecurity agent monitoring network logs",
+                "photographer": "Photo Author",
+                "url": "https://www.pexels.com/photo/example",
+                "width": 1200,
+                "height": 800,
+                "src": {
+                    "large2x": "https://images.pexels.com/large2x.jpg",
+                    "large": "https://images.pexels.com/large.jpg",
+                    "original": "https://images.pexels.com/original.jpg",
+                },
+            }]
+        }
+        with (
+            patch.dict("os.environ", {"PEXELS_API_KEY": "test-key"}),
+            patch("radar.images.requests.get", return_value=response),
+            patch.object(
+                images, "_validar_url_imagem",
+                side_effect=lambda url: url.endswith("/large.jpg"),
+            ),
+        ):
+            imagem = images._buscar_imagem_pexels(
+                "cybersecurity agent",
+                ["cybersecurity agent"],
+                validar_url=True,
+                consulta_contexto="cybersecurity agent",
+            )
+        self.assertIsNotNone(imagem)
+        self.assertEqual(imagem["imagem_url"], "https://images.pexels.com/large.jpg")
 
 
 if __name__ == "__main__":

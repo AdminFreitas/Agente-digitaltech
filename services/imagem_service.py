@@ -10,6 +10,7 @@ Sem imagem aprovada, a publicação é bloqueada; não há fallback artificial.
 import os
 import re
 import random
+import unicodedata
 from urllib.parse import urlparse
 
 import httpx
@@ -42,8 +43,75 @@ CATEGORIA_PARA_QUERY = {
 }
 
 
+def _normalizar_termo_busca(texto: str) -> str:
+    return unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode("ascii").casefold()
+
+
 def _query_para_categoria(categoria: str) -> str:
-    return CATEGORIA_PARA_QUERY.get(categoria.strip().lower(), "technology")
+    categoria_normalizada = _normalizar_termo_busca(categoria).replace("&", " ").strip()
+    for nome, consulta in CATEGORIA_PARA_QUERY.items():
+        if _normalizar_termo_busca(nome).replace("&", " ").strip() == categoria_normalizada:
+            return consulta
+    return "technology"
+
+
+_TRADUCOES_IMAGEM_PT_EN = {
+    "analisar": "analyze", "analise": "analysis",
+    "investigar": "investigate", "investigacao": "investigation",
+    "registro": "record", "registros": "records",
+    "passivo": "passive", "passiva": "passive", "passivos": "passive", "passivas": "passive",
+    "dominio": "domain", "dominios": "domains",
+    "suspeito": "suspicious", "suspeitos": "suspicious",
+    "seguranca": "security", "ciberseguranca": "cybersecurity",
+    "dado": "data", "dados": "data", "banco": "database", "bancos": "databases",
+    "nuvem": "cloud", "servidor": "server", "servidores": "servers",
+    "rede": "network", "redes": "networks",
+    "aprendizado": "learning", "maquina": "machine",
+    "inteligencia": "intelligence", "artificial": "artificial",
+    "autenticacao": "authentication", "senha": "password", "senhas": "passwords",
+    "criptografia": "encryption", "vulnerabilidade": "vulnerability",
+    "vulnerabilidades": "vulnerabilities", "monitoramento": "monitoring",
+    "dispositivo": "device", "dispositivos": "devices",
+    "computador": "computer", "computadores": "computers",
+    "celular": "smartphone", "celulares": "smartphones",
+    "ferramenta": "tool", "ferramentas": "tools",
+    "tecnologia": "technology", "tecnologias": "technologies",
+    "plataforma": "platform", "plataformas": "platforms",
+    "ataque": "attack", "ataques": "attacks", "defesa": "defense",
+    "protecao": "protection", "privacidade": "privacy", "acesso": "access",
+    "conta": "account", "contas": "accounts", "usuario": "user", "usuarios": "users",
+    "identidade": "identity", "identidades": "identities",
+    "sistema": "system", "sistemas": "systems",
+    "aplicativo": "application", "aplicativos": "applications",
+    "programacao": "programming", "desenvolvimento": "development",
+    "engenharia": "engineering", "forense": "forensic",
+    "bicicleta": "bicycle", "bicicletas": "bicycles",
+    "eletrico": "electric", "eletrica": "electric", "eletricos": "electric", "eletricas": "electric",
+    "entrega": "delivery", "entregas": "deliveries",
+    "projeto": "project", "projetos": "projects",
+    "proximo": "upcoming", "proximos": "upcoming",
+    "proxima": "upcoming", "proximas": "upcoming",
+    "descubra": "discover", "conheca": "explore",
+    "lancamento": "launch", "lancamentos": "launches",
+    "anuncia": "announces", "anunciou": "announced",
+    "revela": "reveals", "revelou": "revealed",
+}
+_FRASES_IMAGEM_PT_EN = {
+    "registros dns passivos": "passive DNS records",
+    "registro dns passivo": "passive DNS record",
+    "dominios suspeitos": "suspicious domains",
+    "ameacas ciberneticas": "cyber threats",
+    "seguranca cibernetica": "cybersecurity",
+}
+
+
+def _traduzir_consulta_imagem(texto: str) -> str:
+    """Traduz termos técnicos frequentes para ampliar resultados em bancos globais."""
+    normalizado = _normalizar_termo_busca(texto)
+    for frase_pt, frase_en in sorted(_FRASES_IMAGEM_PT_EN.items(), key=lambda item: len(item[0]), reverse=True):
+        normalizado = re.sub(r"\b" + re.escape(frase_pt) + r"\b", frase_en.casefold(), normalizado)
+    tokens = re.findall(r"[a-z0-9]+(?:[./+-][a-z0-9]+)*", normalizado)
+    return " ".join(_TRADUCOES_IMAGEM_PT_EN.get(token, token) for token in tokens)
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +124,12 @@ STOPWORDS_PT = {
     "suas", "seus", "ao", "aos", "à", "às", "como", "mais", "menos", "muito",
     "porque", "por que", "quando", "onde", "qual", "quais", "isso", "isto",
     "este", "esta", "esse", "essa", "num", "numa", "nenhum", "nenhuma",
+    "descubra", "descobrir", "saiba", "entenda", "veja", "conheca", "conheça",
+    "novo", "nova", "novos", "novas", "anuncia", "anunciam", "anunciou",
+    "revela", "revelou", "lanca", "lança", "lancamento", "lançamento",
+    "lancou", "lançou", "apresenta", "apresentou",
+    "proximo", "proximos", "proxima", "proximas",
+    "próximo", "próximos", "próxima", "próximas",
 }
 
 
@@ -261,20 +335,17 @@ def _buscar_no_pixabay(query: str, validador=None) -> dict | None:
         )
         resp.raise_for_status()
         fotos = resp.json().get("hits", [])
-        termos = {
-            token.lower() for token in re.findall(r"[a-zA-Z0-9À-ÿ]{3,}", query)
-        }
+        from radar.images import _corresponde_ao_item, _tokens
+        termos = _tokens(query)
         candidatos = []
         for foto in fotos:
             if not isinstance(foto, dict):
                 continue
-            tags = {
-                token.lower() for token in re.findall(
-                    r"[a-zA-Z0-9À-ÿ]{3,}", str(foto.get("tags") or "")
-                )
-            }
-            pontuacao = len(termos & tags)
-            if pontuacao > 0 and foto.get("largeImageURL"):
+            tags_texto = str(foto.get("tags") or "")
+            corresponde, pontuacao = _corresponde_ao_item(
+                termos, _tokens(tags_texto), query
+            )
+            if corresponde and foto.get("largeImageURL"):
                 candidatos.append((pontuacao, foto))
         for _, melhor in sorted(candidatos, key=lambda item: item[0], reverse=True):
             candidato = {
@@ -382,14 +453,25 @@ def _padronizar(resultado: dict) -> dict:
 def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None) -> list[str]:
     """Prioriza a combinação do assunto com os termos concretos do resumo."""
     candidatos = []
-    kw_titulo = _extrair_palavras_chave(titulo)
-    kw_tema = _extrair_palavras_chave(tema or "")
-    if kw_titulo and kw_tema:
-        candidatos.append(f"{kw_titulo} {kw_tema}"[:240])
+    kw_titulo = _extrair_palavras_chave(titulo, max_palavras=8)
+    kw_tema = _extrair_palavras_chave(tema or "", max_palavras=8)
+    kw_titulo_en = _traduzir_consulta_imagem(kw_titulo)
+    kw_tema_en = _traduzir_consulta_imagem(kw_tema)
+    kw_categoria_en = _query_para_categoria(categoria or "")
+    # Fontes globais como Openverse e Pexels retornam resultados melhores em
+    # inglês. As consultas originais em português permanecem como fallback.
+    if kw_tema_en and kw_categoria_en:
+        candidatos.append(f"{kw_tema_en} {kw_categoria_en}"[:240])
+    if kw_titulo_en and kw_categoria_en:
+        candidatos.append(f"{kw_titulo_en} {kw_categoria_en}"[:240])
+    if kw_tema_en:
+        candidatos.append(kw_tema_en)
     if kw_tema:
         candidatos.append(kw_tema)
     if kw_titulo:
         candidatos.append(kw_titulo)
+    if kw_titulo_en:
+        candidatos.append(kw_titulo_en)
     vistos, queries = set(), []
     for consulta in candidatos:
         chave = consulta.casefold()
@@ -439,13 +521,15 @@ def buscar_imagem_capa(
     imagem, autor, licença nem usa fundo genérico gerado por IA.
     """
     titulo = " ".join(str(titulo or "").split())
-    nome = _extrair_palavras_chave(titulo) or titulo
+    # Combina título e tema: o assunto visual pode estar explicado no resumo,
+    # mesmo quando o título editorial usa uma formulação abstrata.
+    nome = _extrair_palavras_chave(f"{titulo} {tema or ''}", max_palavras=8) or titulo
     if not nome:
         return None
 
     from radar.images import RadarImageError, buscar_imagem_item
 
-    for consulta in _montar_queries(titulo, tema, categoria):
+    for consulta in _montar_queries(titulo, tema, categoria)[:4]:
         try:
             imagem = buscar_imagem_item(nome=nome, consulta=consulta, validador=validador)
         except RadarImageError as erro:
@@ -513,7 +597,11 @@ def buscar_imagem_capa(
         }
     # Pixabay é uma fonte adicional já configurada; baixa e armazena a imagem
     # no repositório porque a URL temporária do provedor não deve ser hotlink permanente.
-    pixabay = _buscar_no_pixabay(nome, validador=validador)
+    pixabay = None
+    for consulta_pixabay in _montar_queries(titulo, tema, categoria)[:4]:
+        pixabay = _buscar_no_pixabay(consulta_pixabay, validador=validador)
+        if pixabay and pixabay.get("url"):
+            break
     if pixabay and pixabay.get("url"):
         return {
             "imagem_url": pixabay["url"],
