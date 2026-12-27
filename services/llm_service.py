@@ -197,7 +197,7 @@ def _tentar_claude(prompt: str) -> str:
     return resp.content[0].text
 
 
-def _tentar_gemini(prompt: str) -> str:
+def _tentar_gemini(prompt: str, temperature: float = 0.7) -> str:
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_API_KEY nao configurada")
     from google import genai
@@ -209,7 +209,7 @@ def _tentar_gemini(prompt: str) -> str:
             contents=prompt,
             config={
                 "max_output_tokens": GEMINI_MAX_OUTPUT_TOKENS,
-                "temperature": 0.7,
+                "temperature": temperature,
             },
         )
     if not resp.text:
@@ -266,7 +266,7 @@ def _tentar_huggingface(prompt: str) -> str:
         raise RuntimeError(f"HTTP {e.response.status_code}: {e.response.text[:200]}")
 
 
-def _tentar_groq(prompt: str) -> str:
+def _tentar_groq(prompt: str, temperature: float = 0.7) -> str:
     if not GROQ_KEY:
         raise RuntimeError("GROQ_API_KEY nao configurada")
     import httpx
@@ -280,7 +280,7 @@ def _tentar_groq(prompt: str) -> str:
             json={
                 "model": GROQ_MODEL,
                 "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.7,
+                "temperature": temperature,
                 # 2.048 tokens bastam para os formatos de conteúdo do agente
                 # e reduzem o pico de reserva contra o limite TPM da conta.
                 "max_completion_tokens": max(512, min(int(os.getenv("GROQ_MAX_COMPLETION_TOKENS", "3000")), 3500)),
@@ -960,6 +960,10 @@ Solicitação:
             try:
                 if nome_normalizado == "ollama local":
                     texto = _tentar_ollama_json(prompt_atual, schema)
+                elif nome_normalizado.startswith("groq") and funcao is _tentar_groq:
+                    texto = _tentar_groq(prompt_atual, temperature=0.1)
+                elif nome_normalizado.startswith("gemini") and funcao is _tentar_gemini:
+                    texto = _tentar_gemini(prompt_atual, temperature=0.1)
                 else:
                     texto = funcao(prompt_atual)
                 dados = _extrair_json_objeto(texto)
