@@ -67,5 +67,44 @@ class StructuredLlmFallbackTests(unittest.TestCase):
         self.assertTrue(resultado["dados"]["afirmacoes"][0]["suportada"])
 
 
+class ProviderQuotaCooldownTests(unittest.TestCase):
+    def tearDown(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+    def test_groq_tpd_limit_uses_daily_cooldown(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+        with patch.object(llm_service.time, "monotonic", return_value=1000.0):
+            erro = RuntimeError(
+                "HTTP 429: Rate limit reached for model on tokens per day (TPD)"
+            )
+
+            llm_service._registrar_falha_provedor("Groq", erro)
+
+            self.assertEqual(
+                llm_service._PROVEDOR_COOLDOWNS["groq"],
+                1000.0 + 24 * 60 * 60,
+            )
+            self.assertTrue(llm_service._erro_limite_provedor(erro))
+            self.assertFalse(llm_service._erro_transitorio(erro))
+
+    def test_groq_retry_after_overrides_default_daily_cooldown(self):
+        llm_service._PROVEDOR_COOLDOWNS.clear()
+
+        class Response:
+            headers = {"Retry-After": "180"}
+            text = "tokens per day (TPD)"
+
+        class QuotaError(Exception):
+            response = Response()
+
+        with patch.object(llm_service.time, "monotonic", return_value=2000.0):
+            llm_service._registrar_falha_provedor("Groq", QuotaError("HTTP 429"))
+
+            self.assertEqual(
+                llm_service._PROVEDOR_COOLDOWNS["groq"],
+                2180.0,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
