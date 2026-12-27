@@ -481,11 +481,26 @@ def _montar_queries(titulo: str, tema: str | None, categoria: str | None = None)
     return queries
 
 
+def _licenca_curta_para_credito(licenca: str) -> str:
+    """Preserva a variante exata da licença Creative Commons no crédito exibido."""
+    texto = str(licenca or "").strip().casefold()
+    if "by-sa" in texto or "attribution share alike" in texto:
+        return "CC BY-SA"
+    if "by-nd" in texto or "attribution no derivatives" in texto:
+        return "CC BY-ND"
+    if "cc0" in texto or texto == "pdm":
+        return "CC0"
+    if texto == "by" or texto.startswith("cc by"):
+        return "CC BY"
+    return str(licenca or "").strip()[:16]
+
+
 def _fonte_imagem_para_coluna(fonte: str, licenca: str) -> str:
     """Resume a origem/licença para caber em artigos.imagem_fonte VARCHAR(50)."""
     fonte_texto = str(fonte or "").strip()
     licenca_texto = str(licenca or "").strip()
     normalizada = fonte_texto.casefold()
+    licenca_curta = _licenca_curta_para_credito(licenca_texto)
 
     if "pexels" in normalizada:
         base = "Pexels"
@@ -495,18 +510,14 @@ def _fonte_imagem_para_coluna(fonte: str, licenca: str) -> str:
         licenca_curta = "Content License"
     elif "wikimedia commons" in normalizada:
         base = "Wikimedia Commons"
-        licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
     elif "openverse" in normalizada:
         match = re.search(r"acervo\s+([^\s)]+)", fonte_texto, flags=re.IGNORECASE)
         base = f"Openverse: {match.group(1)}" if match else "Openverse"
-        licenca_curta = "CC0" if "cc0" in licenca_texto.casefold() else "CC BY" if "by" in licenca_texto.casefold() else licenca_texto
     else:
         base = fonte_texto[:30] or "Banco de imagens"
-        licenca_curta = licenca_texto[:16]
 
     resultado = f"{base} — {licenca_curta}".strip(" —")
     return resultado[:50]
-
 
 def buscar_imagem_capa(
     titulo: str = "",
