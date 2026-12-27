@@ -15,10 +15,13 @@ on:
       - "tests/test_llm_service_fallback.py"
       - "services/llm_service.py"
       - ".github/workflows/gerar-noticias.yml"
-  # O push marcado permite comprovar a recuperação sem aguardar o próximo cron.
+  # GitHub Actions usa UTC; BRT é UTC-3 durante todo o ano.
+  # 07:00 BRT (10:00 UTC): horário principal da notícia diária.
+  # 08:00 BRT (11:00 UTC): segunda tentativa se a primeira não concluir.
+  # A cota diária transacional torna a segunda execução um no-op após publicação.
   schedule:
-    # 07:27 BRT (10:27 UTC): uma notícia nova por dia.
-    - cron: "27 10 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 11 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -123,6 +126,9 @@ jobs:
 
       - name: Testar fallback estruturado Gemini Flash
         run: python -m unittest discover -s tests -p "test_llm_service_fallback.py" -v
+
+      - name: Testar confiabilidade do agendamento e proteção contra duplicidade
+        run: python -m unittest discover -s tests -p "test_news_schedule_reliability.py" -v
 
   gerar:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[news-production-publish]')) }}
