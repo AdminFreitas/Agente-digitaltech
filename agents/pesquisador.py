@@ -411,7 +411,12 @@ def _briefing_deterministico_de_evidencias(
             continue
         url = str(item.get("url") or item.get("url_canonica_fonte") or "").strip()
         dominio = dominio_registravel(url)
-        nivel = (item.get("confiabilidade") or {}).get("nivel")
+        confiabilidade = item.get("confiabilidade")
+        nivel = (
+            confiabilidade.get("nivel")
+            if isinstance(confiabilidade, dict) and confiabilidade.get("nivel")
+            else classificar_confiabilidade(url).get("nivel")
+        )
         if not dominio or dominio in dominios_vistos or nivel not in {"alta", "media"}:
             continue
         dominios_vistos.add(dominio)
@@ -514,13 +519,9 @@ def pesquisar_tema(tema: str, categoria: str) -> dict:
                 categoria=categoria,
             )
         except Exception as exc:
-            if tentativa < 2:
-                prompt += (
-                    "\n\nA chamada anterior falhou. Use obrigatoriamente a ferramenta "
-                    "registrar_briefing_investigativo e preencha todos os campos do schema. "
-                    "Não produza texto livre e não invente fatos."
-                )
-                continue
+            # gerar_json_com_metadados já percorre a cadeia de provedores e modelos.
+            # Repetir a mesma chamada após erro de disponibilidade só consome mais
+            # quota; as evidências extraídas alimentam o fallback determinístico.
             erros.append(f"servico_llm_indisponivel:{type(exc).__name__}")
             break
 

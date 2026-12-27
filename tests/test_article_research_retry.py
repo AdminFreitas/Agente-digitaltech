@@ -68,6 +68,62 @@ class ArticleResearchRecoveryTests(unittest.TestCase):
         self.assertFalse(rodar_agente.rodar_artigo(publicar=True))
         gerar.assert_called_once()
 
+    @staticmethod
+    def _evidencias_sem_metadado_de_confiabilidade():
+        trecho = (
+            "O documento descreve o funcionamento do DNS, os registros e os "
+            "limites técnicos da resolução de nomes. A evidência apresenta "
+            "definições, contexto operacional e informações verificáveis. "
+        ) * 4
+        return [
+            {
+                "url": "https://www.rfc-editor.org/info/rfc1035/",
+                "titulo_fonte": "RFC 1035: Domain names",
+                "conteudo_fonte": trecho,
+            },
+            {
+                "url": "https://unit42.paloaltonetworks.com/connecting-the-dots-in-cyber-threat-campaigns-part-2-passive-dns/",
+                "titulo_fonte": "Connecting the Dots: Passive DNS",
+                "conteudo_fonte": trecho,
+            },
+        ]
+
+    def test_deterministic_briefing_classifies_sources_from_their_urls(self):
+        evidencias = self._evidencias_sem_metadado_de_confiabilidade()
+
+        briefing = pesquisador._briefing_deterministico_de_evidencias(
+            "Como analisar registros DNS passivos",
+            "Segurança",
+            evidencias,
+        )
+
+        self.assertIsNotNone(briefing)
+        self.assertEqual(briefing.estado_pesquisa, "ok")
+        self.assertTrue(briefing.pergunta_principal)
+        self.assertTrue(briefing.angulo)
+        self.assertGreaterEqual(len(briefing.pontos_chave), 3)
+
+    @patch.object(pesquisador, "gerar_json_com_metadados", side_effect=RuntimeError("quota HTTP 429"))
+    @patch.object(pesquisador, "compactar_evidencias_para_prompt", side_effect=lambda evidencias, _tema: evidencias)
+    @patch.object(
+        pesquisador,
+        "_descobrir_e_extrair_fontes",
+        side_effect=lambda _tema: (ArticleResearchRecoveryTests._evidencias_sem_metadado_de_confiabilidade(), []),
+    )
+    def test_llm_quota_uses_deterministic_briefing_without_repeating_provider_chain(
+        self, _descobrir, _compactar, gerar_json
+    ):
+        resultado = pesquisador.pesquisar_tema(
+            "Como analisar registros DNS passivos",
+            "Segurança",
+        )
+
+        self.assertEqual(resultado["estado_pesquisa"], "ok")
+        self.assertEqual(gerar_json.call_count, 1)
+        self.assertGreaterEqual(len(resultado["pontos_chave"]), 3)
+        self.assertTrue(resultado["pergunta_principal"])
+        self.assertTrue(resultado["angulo"])
+
 
 if __name__ == "__main__":
     unittest.main()
