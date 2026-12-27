@@ -11,7 +11,10 @@ on:
       - "agents/pesquisador.py"
       - "agents/revisor.py"
       - "pipeline/gerar_noticias.py"
+      - "radar/evidence.py"
       - "tests/test_news_editorial_guards.py"
+      - "tests/test_factual_verifier_regressions.py"
+      - "tests/test_evidence_prompt_compaction.py"
       - "tests/test_llm_service_fallback.py"
       - "services/llm_service.py"
       - ".github/workflows/gerar-noticias.yml"
@@ -124,7 +127,13 @@ jobs:
       - name: Executar testes de regressão do fluxo de Notícias (seleção integral e evidências)
         run: python -m unittest discover -s tests -p "test_news_editorial_guards.py" -v
 
-      - name: Testar fallback estruturado Gemini Flash
+      - name: Testar regressões do verificador factual
+        run: python -m unittest discover -s tests -p "test_factual_verifier_regressions.py" -v
+
+      - name: Testar compactação e preservação de contexto das evidências
+        run: python -m unittest discover -s tests -p "test_evidence_prompt_compaction.py" -v
+
+      - name: Testar fallback estruturado Gemini Flash e cotas Groq
         run: python -m unittest discover -s tests -p "test_llm_service_fallback.py" -v
 
       - name: Testar confiabilidade do agendamento e proteção contra duplicidade
