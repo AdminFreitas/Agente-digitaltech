@@ -106,5 +106,42 @@ class ProviderQuotaCooldownTests(unittest.TestCase):
             )
 
 
+    def test_structured_groq_fallback_uses_low_temperature(self):
+        schema = {
+            "type": "object",
+            "properties": {"resultado": {"type": "string"}},
+            "required": ["resultado"],
+            "additionalProperties": False,
+        }
+        resposta = {
+            "choices": [{
+                "message": {
+                    "content": '{"resultado":"validado"}'
+                }
+            }]
+        }
+
+        with (
+            patch.object(llm_service, "PROVEDORES", [("Groq", llm_service._tentar_groq)]),
+            patch.object(llm_service, "GROQ_KEY", "test-key"),
+            patch.object(llm_service, "_provedor_em_cooldown", return_value=False),
+            patch("httpx.post") as post,
+        ):
+            post.return_value.raise_for_status.return_value = None
+            post.return_value.json.return_value = resposta
+
+            resultado = llm_service._gerar_json_com_provedores_gratuitos(
+                prompt="Verifique a afirmação.",
+                nome_funcao="verificar",
+                descricao_funcao="Validação factual.",
+                schema=schema,
+                tentativas_por_modelo=1,
+                erros_anteriores=[],
+            )
+
+        self.assertEqual(resultado["dados"], {"resultado": "validado"})
+        self.assertEqual(post.call_args.kwargs["json"]["temperature"], 0.1)
+
+
 if __name__ == "__main__":
     unittest.main()
