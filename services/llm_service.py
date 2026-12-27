@@ -652,7 +652,8 @@ def _erro_transitorio(erro: Exception) -> bool:
     # Cotas diárias/mensais não são liberadas por novas tentativas no mesmo workflow.
     if any(token in mensagem for token in (
         "resource_exhausted", "quota exceeded", "quota_exceeded",
-        "daily quota", "per day", "per-day", "limit: 0",
+        "daily quota", "per day", "per-day", "tokens per day",
+        "tokens-per-day", "tpd", "limit: 0",
         "billing not enabled", "insufficient_quota",
     )):
         return False
@@ -736,10 +737,13 @@ def _registrar_falha_provedor(nome: str, erro: Exception) -> None:
         cota_diaria = any(token in mensagem for token in (
             "resource_exhausted", "quota exceeded", "quota_exceeded",
             "daily quota", "free-models-per-day", "per day", "per-day",
+            "tokens per day", "tokens-per-day", "tpd",
             "insufficient_quota", "limit: 0",
         ))
         segundos = retry or (24 * 60 * 60 if cota_diaria and (
-            "gemini" in nome_normalizado or "openrouter" in nome_normalizado
+            "groq" in nome_normalizado
+            or "gemini" in nome_normalizado
+            or "openrouter" in nome_normalizado
         ) else 60)
     elif any(token in mensagem for token in (
         "http 401", "http 403", "unauthorized", "invalid api key", "permission denied",
@@ -757,7 +761,8 @@ def _erro_limite_provedor(erro: Exception) -> bool:
     mensagem = f"{mensagem} {str(corpo).lower()}"
     return "429" in mensagem or any(token in mensagem for token in (
         "resource_exhausted", "quota exceeded", "quota_exceeded",
-        "daily quota", "free-models-per-day", "insufficient_quota",
+        "daily quota", "free-models-per-day", "tokens per day",
+        "tokens-per-day", "tpd", "insufficient_quota",
     ))
 
 
