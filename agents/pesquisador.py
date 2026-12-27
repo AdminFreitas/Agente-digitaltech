@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from html.parser import HTMLParser
 from collections import defaultdict
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -1383,6 +1384,8 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
         "phishing", "ransomware", "malware", "credential", "osint",
         "cybersecurity", "ciberseguranca", "darknet", "dark web",
         "vulnerabilidade", "vulnerability", "ameaca", "threat",
+        "dns", "passive dns", "registros dns", "domain", "dominio",
+        "dominios", "suspeito", "suspicious",
     )):
         return (
             "bleepingcomputer.com", "therecord.media", "securityweek.com",
@@ -1390,6 +1393,7 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
             "helpnetsecurity.com", "infosecurity-magazine.com",
             "scmagazine.com", "csoonline.com", "arstechnica.com",
             "wired.com", "bellingcat.com", "osintcurio.us",
+            "unit42.paloaltonetworks.com", "cloudflare.com", "spamhaus.com",
         )
 
     if any(termo in texto for termo in (
@@ -1748,6 +1752,111 @@ def _fontes_secundarias_diretas_por_tema(tema: str) -> list[dict]:
 
     return fontes
 
+
+
+class _ParserTextoRSS(HTMLParser):
+    """Extrai texto de conteúdo integral RSS sem executar ou preservar scripts."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.partes = []
+        self._ignorar = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() in {"script", "style", "noscript", "svg"}:
+            self._ignorar += 1
+
+    def handle_endtag(self, tag):
+        if tag.lower() in {"script", "style", "noscript", "svg"} and self._ignorar:
+            self._ignorar -= 1
+
+    def handle_data(self, data):
+        if not self._ignorar and data and data.strip():
+            self.partes.append(data.strip())
+
+
+def _extrair_conteudo_integral_rss(entrada: Any, limite: int = 12000) -> str:
+    """Usa somente content:encoded/content integral; nunca transforma summary em evidência."""
+    blocos = getattr(entrada, "content", None) or []
+    if not isinstance(blocos, (list, tuple)):
+        return ""
+    melhor = ""
+    for bloco in blocos:
+        valor = bloco.get("value", "") if isinstance(bloco, dict) else getattr(bloco, "value", "")
+        if not isinstance(valor, str) or len(valor.strip()) < 300:
+            continue
+        parser = _ParserTextoRSS()
+        try:
+            parser.feed(valor)
+            parser.close()
+        except Exception:
+            continue
+        texto = re.sub(r"\s+", " ", " ".join(parser.partes)).strip()
+        if len(texto) > len(melhor):
+            melhor = texto
+    return melhor[:max(300, int(limite))] if len(melhor) >= 300 else ""
+
+
+def _consultas_recuperacao_por_tema(
+    tema: str,
+    grupos_prioritarios: list[list[str]],
+    grupos_secundarios: list[list[str]],
+    dominios_secundarios: list[str],
+) -> list[tuple[str, str]]:
+    """Cria uma segunda pesquisa PT/EN para qualquer tema sem afrouxar a validação."""
+    if _tema_eh_darkweb(tema):
+        return [
+            (
+                '("mercado clandestino" OR "credenciais vazadas" '
+                'OR "dados roubados" OR "fórum de vazamentos" '
+                'OR "apreensão darknet" OR "operação dark web") '
+                '(site:bleepingcomputer.com OR site:therecord.media '
+                'OR site:404media.co OR site:cyberscoop.com '
+                'OR site:bellingcat.com OR site:occrp.org '
+                'OR site:europol.europa.eu OR site:fbi.gov)',
+                "&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+            ),
+            (
+                '("cybercrime marketplace" OR "darknet forum" '
+                'OR "credential leak forum" OR "stolen database marketplace" '
+                'OR "infostealer logs" OR "dark web takedown" '
+                'OR "marketplace seizure") '
+                '(site:bleepingcomputer.com OR site:therecord.media '
+                'OR site:404media.co OR site:cyberscoop.com '
+                'OR site:krebsonsecurity.com OR site:bellingcat.com '
+                'OR site:occrp.org OR site:europol.europa.eu '
+                'OR site:fbi.gov OR site:justice.gov OR site:interpol.int)',
+                "&hl=en-US&gl=US&ceid=US:en",
+            ),
+        ]
+
+    variantes = []
+    for grupo in (grupos_prioritarios + grupos_secundarios):
+        for variante in grupo:
+            termo = str(variante or "").strip()
+            if termo and termo.casefold() not in {v.casefold() for v in variantes}:
+                variantes.append(termo)
+    if not variantes:
+        variantes = _termos_busca_artigo(tema)
+    termos = variantes[:10]
+    if not termos:
+        return []
+
+    consulta_base = " OR ".join(f'"{termo}"' for termo in termos)
+    dominios_validos = [
+        str(dominio).strip().lower()
+        for dominio in dominios_secundarios[:8]
+        if re.fullmatch(r"[a-z0-9.-]+", str(dominio or "").strip().lower())
+    ]
+    filtro_dominios = (
+        " (" + " OR ".join(f"site:{dominio}" for dominio in dominios_validos) + ")"
+        if dominios_validos else ""
+    )
+    consulta = f"({consulta_base}){filtro_dominios}"
+    return [
+        (consulta, "&hl=pt-BR&gl=BR&ceid=BR:pt-419"),
+        (consulta, "&hl=en-US&gl=US&ceid=US:en"),
+    ]
 
 def _descobrir_e_extrair_fontes(
     tema: str,
@@ -2163,6 +2272,7 @@ def _descobrir_e_extrair_fontes(
                     "fonte": fonte or url_feed,
                     "source_type": "rss",
                     "source_role": _papel_fonte_por_url(url),
+                    "conteudo_rss": _extrair_conteudo_integral_rss(entrada),
                 })
                 adicionados_feed += 1
 
@@ -2183,8 +2293,25 @@ def _descobrir_e_extrair_fontes(
             continue
         urls_tentadas.add(url)
         extraido = extrair_conteudo_fonte(url)
+        candidato_evidencia = {
+            chave: valor for chave, valor in candidato.items()
+            if chave != "conteudo_rss"
+        }
         if extraido.get("fonte_extraida") and extraido.get("conteudo_fonte"):
-            evidencias_brutas.append({**candidato, **extraido})
+            evidencias_brutas.append({**candidato_evidencia, **extraido})
+        elif candidato.get("conteudo_rss"):
+            # Alguns feeds oficiais entregam o corpo integral mesmo quando a
+            # página bloqueia crawlers. O URL original e sua confiabilidade
+            # continuam obrigatórios; summary/snippet nunca é usado aqui.
+            evidencias_brutas.append({
+                **candidato_evidencia,
+                "fonte_extraida": True,
+                "metodo_extracao": "rss_content_integral",
+                "conteudo_fonte": candidato["conteudo_rss"],
+                "titulo_fonte": candidato.get("titulo"),
+                "url_canonica_fonte": url,
+                "erro_extracao": None,
+            })
         else:
             erro = extraido.get("erro_extracao", "desconhecida")
             erros.append(f"falha_extracao_fonte:{erro}")
@@ -2210,33 +2337,16 @@ def _descobrir_e_extrair_fontes(
         or "media" not in niveis_iniciais
     )
 
-    # Segunda tentativa condicional: amplia termos PT/EN e veículos reconhecidos,
-    # sem relaxar o filtro temático, a classificação ou a corroboração.
-    if _tema_eh_darkweb(tema) and precisa_segunda_tentativa:
-        consultas_recuperacao = [
-            (
-                '("mercado clandestino" OR "credenciais vazadas" '
-                'OR "dados roubados" OR "fórum de vazamentos" '
-                'OR "apreensão darknet" OR "operação dark web") '
-                '(site:bleepingcomputer.com OR site:therecord.media '
-                'OR site:404media.co OR site:cyberscoop.com '
-                'OR site:bellingcat.com OR site:occrp.org '
-                'OR site:europol.europa.eu OR site:fbi.gov)',
-                "&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-            ),
-            (
-                '("cybercrime marketplace" OR "darknet forum" '
-                'OR "credential leak forum" OR "stolen database marketplace" '
-                'OR "infostealer logs" OR "dark web takedown" '
-                'OR "marketplace seizure") '
-                '(site:bleepingcomputer.com OR site:therecord.media '
-                'OR site:404media.co OR site:cyberscoop.com '
-                'OR site:krebsonsecurity.com OR site:bellingcat.com '
-                'OR site:occrp.org OR site:europol.europa.eu '
-                'OR site:fbi.gov OR site:justice.gov OR site:interpol.int)',
-                "&hl=en-US&gl=US&ceid=US:en",
-            ),
-        ]
+    # Segunda tentativa para qualquer pauta com evidências insuficientes.
+    # Temas sensíveis mantêm consultas especializadas; os demais recebem
+    # recuperação PT/EN restrita a domínios secundários reconhecidos.
+    if precisa_segunda_tentativa:
+        consultas_recuperacao = _consultas_recuperacao_por_tema(
+            tema,
+            grupos_prioritarios,
+            grupos_secundarios,
+            dominios_secundarios_alvo,
+        )
         recuperadas = 0
         print(
             "[Investigação] Corroboração insuficiente; iniciando segunda pesquisa "
