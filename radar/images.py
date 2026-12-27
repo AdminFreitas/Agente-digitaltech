@@ -50,7 +50,7 @@ _OPENVERSE_TOKEN = None
 _OPENVERSE_TOKEN_EXPIRES_AT = 0.0
 _OPENVERSE_COOLDOWN_UNTIL = 0.0
 _OPENVERSE_COOLDOWN_REASON = ""
-LICENCAS_PERMITIDAS = {"cc0", "pdm", "by"}
+LICENCAS_PERMITIDAS = {"cc0", "pdm", "by", "by-sa", "by-nd"}
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "e", "com", "para", "modelo",
     "celular", "smartphone", "produto", "foto", "imagem", "oficial",
@@ -657,7 +657,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: 
             response = http_get(
                 OPENVERSE_API,
                 # 20 é compatível com a paginação anônima documentada pelo Openverse.
-                params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial,modification", "extension": "jpg,jpeg,png,gif", **({"source": fontes} if fontes else {})},
+                params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial", "extension": "jpg,jpeg,png,gif,webp", **({"source": fontes} if fontes else {})},
                 headers=headers,
                 timeout=TIMEOUT,
             )
@@ -672,7 +672,7 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: 
                 try:
                     geral = http_get(
                         OPENVERSE_API,
-                        params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial,modification", "extension": "jpg,jpeg,png,gif"},
+                        params={"q": termo, "page_size": 20, "mature": "false", "license_type": "commercial", "extension": "jpg,jpeg,png,gif,webp"},
                         headers=headers,
                         timeout=TIMEOUT,
                     )
