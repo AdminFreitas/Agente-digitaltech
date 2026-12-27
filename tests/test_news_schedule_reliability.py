@@ -54,10 +54,10 @@ class NewsScheduleReliabilityTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        self.assertIn('cron: "0 10 * * *"', workflow)
-        self.assertIn('cron: "0 11 * * *"', workflow)
-        self.assertIn("07:00 BRT (10:00 UTC)", workflow)
-        self.assertIn("08:00 BRT (11:00 UTC)", workflow)
+        self.assertIn('cron: "5 10 * * *"', workflow)
+        self.assertIn('cron: "5 11 * * *"', workflow)
+        self.assertIn("07:05 BRT (10:05 UTC)", workflow)
+        self.assertIn("08:05 BRT (11:05 UTC)", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("test_news_schedule_reliability.py", workflow)
 
