@@ -34,6 +34,29 @@ class EvidencePromptCompactionTests(unittest.TestCase):
         )
         self.assertEqual(original["conteudo_fonte"], conteudo)
 
+    def test_relevant_sentence_is_kept_when_neighbor_group_exceeds_limit(self):
+        frase_relevante = "A empresa anunciou o Projeto Aurora durante o evento anual."
+        conteudo = (
+            "Introdução geral ao comunicado. "
+            + ("Contexto extenso anterior sem relação direta com a pauta " * 5)
+            + ". "
+            + frase_relevante
+            + " "
+            + ("Contexto extenso posterior sem relação direta com a pauta " * 5)
+            + "."
+        )
+        compactada = compactar_evidencias_para_prompt(
+            [{
+                "url": "https://empresa.example/noticia",
+                "fonte_extraida": True,
+                "conteudo_fonte": conteudo,
+            }],
+            "empresa anunciou Projeto Aurora evento",
+            limite_por_fonte=300,
+        )[0]
+
+        self.assertIn(frase_relevante, compactada["conteudo_fonte"])
+
     def test_compaction_is_deterministic_for_identical_inputs(self):
         evidencias = [{
             "url": "https://empresa.example/noticia",
