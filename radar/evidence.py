@@ -75,6 +75,25 @@ def compactar_evidencias_para_prompt(
             candidato = "\n".join(sentencas[i] for i in sorted(selecionadas | grupo))
             if len(candidato) <= limite:
                 selecionadas.update(grupo)
+                continue
+
+            # Não descarte a sentença mais relevante apenas porque suas
+            # vizinhas não cabem juntas. Priorize o núcleo e acrescente
+            # contexto adjacente individualmente enquanto houver orçamento.
+            candidato_nucleo = "\n".join(
+                sentencas[i] for i in sorted(selecionadas | {indice})
+            )
+            if len(candidato_nucleo) > limite:
+                continue
+            selecionadas.add(indice)
+            for vizinha in (indice - 1, indice + 1):
+                if vizinha < 0 or vizinha >= len(sentencas) or vizinha in selecionadas:
+                    continue
+                candidato_vizinho = "\n".join(
+                    sentencas[i] for i in sorted(selecionadas | {vizinha})
+                )
+                if len(candidato_vizinho) <= limite:
+                    selecionadas.add(vizinha)
 
         trecho = "\n".join(sentencas[i] for i in sorted(selecionadas))
         if not trecho:
