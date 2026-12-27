@@ -3,7 +3,9 @@
 Não altera status nem conteúdo do Neon. Só recria o Markdown ausente para
 registros que já estão publicados e possuem os campos editoriais obrigatórios.
 """
-from datetime import date
+from datetime import date, datetime
+
+from sqlalchemy import text
 
 from config.database import SessionLocal
 from repositories.artigo_repository import ArtigoRepository
@@ -42,6 +44,14 @@ def garantir_artigo_publicado_no_site(artigo_id: int) -> dict:
             )
 
         categoria = repo.buscar_categoria_nome(artigo_db.categoria_id) or "Tecnologia"
+        data_publicacao = getattr(artigo_db, "data_publicacao", None)
+        if isinstance(data_publicacao, datetime):
+            data_publicacao = data_publicacao.date()
+        data_publicacao = (
+            data_publicacao.isoformat()
+            if isinstance(data_publicacao, date)
+            else str(data_publicacao)[:10] if data_publicacao else date.today().isoformat()
+        )
         artigo = {
             "titulo": titulo,
             "slug": slug,
@@ -49,11 +59,7 @@ def garantir_artigo_publicado_no_site(artigo_id: int) -> dict:
             "excerpt": getattr(artigo_db, "resumo", "") or "",
             "conteudo_markdown": conteudo_md,
             "readTime": getattr(artigo_db, "tempo_leitura", None),
-            "data": (
-                str(artigo_db.data_publicacao)
-                if getattr(artigo_db, "data_publicacao", None)
-                else date.today().isoformat()
-            ),
+            "data": data_publicacao,
         }
 
         for campo in (
@@ -94,3 +100,46 @@ def garantir_artigo_publicado_no_site(artigo_id: int) -> dict:
         "github_url": resultado["github_url"],
         "blog_url": resultado["blog_url"],
     }
+
+
+def sincronizar_artigos_publicados_recentes(limite: int = 20, dias: int = 14) -> list[dict]:
+    """Reconcilia artigos publicados no Neon com o blog, sem depender das redes sociais.
+
+    A função é somente leitura no Neon. A única escrita possível é recriar no
+    repositório do site um Markdown ausente para um artigo já publicado.
+    """
+    if SessionLocal is None:
+        raise RuntimeError("DATABASE_URL não configurado.")
+    if not github_service.DIGITALTECH_GITHUB_TOKEN:
+        raise RuntimeError("DIGITALTECH_GITHUB_TOKEN não configurado.")
+    try:
+        limite = max(1, min(int(limite), 50))
+        dias = max(1, min(int(dias), 30))
+    except (TypeError, ValueError) as erro:
+        raise ValueError("limite e dias devem ser inteiros positivos.") from erro
+
+    db = SessionLocal()
+    try:
+        artigos = db.execute(text("""
+            SELECT id
+            FROM public.artigos
+            WHERE status = 'publicado'
+              AND criado_em >= NOW() - (:dias * INTERVAL '1 day')
+            ORDER BY COALESCE(data_publicacao, criado_em) DESC, id DESC
+            LIMIT :limite
+        """), {"dias": dias, "limite": limite}).mappings().all()
+        ids = [int(item["id"]) for item in artigos]
+    finally:
+        db.close()
+
+    resultados = []
+    for artigo_id in ids:
+        try:
+            resultados.append(garantir_artigo_publicado_no_site(artigo_id))
+        except Exception as erro:
+            resultados.append({
+                "artigo_id": artigo_id,
+                "status": "falha",
+                "erro": str(erro)[:500],
+            })
+    return resultados
