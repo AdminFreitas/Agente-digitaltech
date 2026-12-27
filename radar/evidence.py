@@ -52,7 +52,10 @@ def compactar_evidencias_para_prompt(
             for trecho in re.split(r"(?<=[.!?])\s+|\n+", conteudo)
             if trecho.strip()
         ]
-        selecionadas = set(range(min(1, len(sentencas))))
+        # Mantém a primeira sentença como contexto quando ela cabe inteira.
+        # Para cada sentença relevante, tenta preservar também as vizinhas:
+        # ressalvas, negações e explicações frequentemente aparecem logo ao lado.
+        selecionadas = {0} if sentencas and len(sentencas[0]) <= limite else set()
         pontuadas = []
         for indice, sentenca in enumerate(sentencas):
             termos = {
@@ -64,13 +67,24 @@ def compactar_evidencias_para_prompt(
                 pontuadas.append((pontuacao, indice))
 
         for _, indice in sorted(pontuadas, key=lambda par: (-par[0], par[1])):
-            candidato = "\n".join(sentencas[i] for i in sorted(selecionadas | {indice}))
+            grupo = {indice}
+            if indice > 0:
+                grupo.add(indice - 1)
+            if indice + 1 < len(sentencas):
+                grupo.add(indice + 1)
+            candidato = "\n".join(sentencas[i] for i in sorted(selecionadas | grupo))
             if len(candidato) <= limite:
-                selecionadas.add(indice)
+                selecionadas.update(grupo)
 
         trecho = "\n".join(sentencas[i] for i in sorted(selecionadas))
-        item["conteudo_fonte"] = (trecho or conteudo[:limite])[:limite]
-        item["conteudo_truncado_para_prompt"] = True
+        if not trecho:
+            trecho = conteudo[:limite]
+        trecho_prompt = trecho[:limite]
+        item["conteudo_fonte"] = trecho_prompt
+        item["conteudo_truncado_para_prompt"] = len(trecho) > limite or len(trecho_prompt) < len(conteudo)
+        item["conteudo_compactado_para_prompt"] = True
+        item["conteudo_fonte_caracteres_original"] = len(conteudo)
+        item["conteudo_fonte_caracteres_prompt"] = len(trecho_prompt)
         compactadas.append(item)
     return compactadas
 
