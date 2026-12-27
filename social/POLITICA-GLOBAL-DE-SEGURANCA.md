@@ -12,14 +12,14 @@ Vale para TODAS as redes. Se uma regra de rede específica for mais restritiva, 
 7. Proibido hashtags irrelevantes ou em excesso (máx. definido por rede nos arquivos específicos).
 8. Respeitar limites de taxa e cotas de cada API; ao receber HTTP 429, aplicar *backoff* [recuo progressivo] e não insistir.
 9. **Nunca reenviar** uma publicação se houver dúvida se a primeira concluiu (ver reconciliação).
-10. Não publicar se: artigo indisponível, sem imagem válida, texto abaixo do mínimo, URL do artigo respondendo diferente de HTTP 200.
+10. Não publicar se: artigo indisponível no Neon ou sem arquivo Markdown no GitHub, texto abaixo do mínimo ou URL do artigo respondendo diferente de HTTP 200. A exigência de imagem é por rede: LinkedIn aceita texto puro; Facebook aceita link; Instagram exige imagem pública válida.
 11. Segredos só em variáveis de ambiente/GitHub Secrets. Nunca em log, commit, mensagem de erro ou MD.
 12. Conteúdo gerado por IA deve respeitar rótulos exigidos pela rede quando existirem (ver arquivo de cada rede).
 
 ## 2. Frequência inicial `[PROJETO]` (conservadora, ajustável por métricas)
 | Rede | Máx. posts/dia | Intervalo mínimo entre posts |
 |---|---|---|
-| LinkedIn | 1 | 20 h |
+| LinkedIn | 2 | Conforme as duas janelas agendadas e a cota global |
 | Facebook | 2 | 6 h |
 | Instagram | 1 | 20 h |
 | X | 3 | 3 h |

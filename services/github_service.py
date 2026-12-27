@@ -232,7 +232,14 @@ def artigo_existe(slug: str) -> bool:
 
     with httpx.Client(timeout=10.0) as client:
         resp = client.get(_url_arquivo(slug, tipo="artigos"), headers=_headers())
-    return resp.status_code == 200
+    if resp.status_code == 200:
+        return True
+    if resp.status_code == 404:
+        return False
+    raise RuntimeError(
+        "Não foi possível confirmar a página do artigo no GitHub: "
+        f"HTTP {resp.status_code}. A distribuição social foi bloqueada."
+    )
 
 
 def noticia_existe(slug: str) -> bool:

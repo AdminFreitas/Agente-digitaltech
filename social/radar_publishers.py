@@ -38,13 +38,12 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
     if not LINKEDIN_ACCESS_TOKEN or not LINKEDIN_PERSON_URN:
         raise RuntimeError("LinkedIn não configurado para o Radar")
     image_url = str(update.get("imagem_url") or "").strip()
-    if not image_url:
-        raise ValueError("Radar Tech sem imagem: publicação no LinkedIn bloqueada.")
-
-    # Upload e validação da imagem acontecem antes de criar o post.
-    image_urn = _fazer_upload_imagem(image_url)
-    if not isinstance(image_urn, str) or not image_urn.startswith("urn:li:image:"):
-        raise RuntimeError("LinkedIn não confirmou um Image URN válido para o Radar.")
+    image_urn = None
+    if image_url:
+        # Upload e validação da imagem acontecem antes de criar o post.
+        image_urn = _fazer_upload_imagem(image_url)
+        if not isinstance(image_urn, str) or not image_urn.startswith("urn:li:image:"):
+            raise RuntimeError("LinkedIn não confirmou um Image URN válido para o Radar.")
 
     alt_text = str(update.get("imagem_alt") or update.get("title") or "Imagem do Radar Tech").strip()
     payload = {
@@ -58,8 +57,11 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
         },
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": False,
-        "content": {"media": {"id": image_urn, "altText": alt_text}},
     }
+    if image_urn:
+        payload["content"] = {
+            "media": {"id": image_urn, "altText": alt_text}
+        }
     try:
         response = requests_module.post(
             f"{LINKEDIN_API_BASE_URL}/rest/posts",
@@ -69,7 +71,7 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
         )
     except requests.RequestException as exc:
         raise ResultadoPublicacaoIndeterminado(
-            "LinkedIn: conexão interrompida após envio da publicação com imagem; "
+            "LinkedIn: conexão interrompida após envio da publicação; "
             "verificar antes de repetir."
         ) from exc
     if response.status_code not in (200, 201):
@@ -85,7 +87,7 @@ def publicar_linkedin(update: dict, *, requests_module=requests) -> dict:
     )
     if not post_id:
         raise ResultadoPublicacaoIndeterminado(
-            "LinkedIn não confirmou o identificador da publicação com imagem."
+            "LinkedIn não confirmou o identificador da publicação."
         )
     return {
         "external_id": post_id,

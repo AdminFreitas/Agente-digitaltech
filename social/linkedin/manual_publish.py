@@ -3,13 +3,16 @@ Publicação de um único artigo já publicado no LinkedIn.
 A cópia social e o link rastreável são montados a partir do artigo do Neon.
 """
 from urllib.parse import urlencode, quote
+import time
+
+import httpx
 
 from config.database import SessionLocal
 from repositories.social_publication_repository import SocialPublicationRepository
 from social.linkedin.config import LINKEDIN_PERSON_URN
 from social.linkedin.publisher import publicar_post, ResultadoPublicacaoIndeterminado
 from agents.idioma import validar_texto_pt_br
-from services.image_audit import registrar_evento_imagem
+from services.github_service import artigo_existe
 
 
 def _titulo_publicacao(artigo: dict) -> str:
@@ -28,6 +31,30 @@ def _titulo_publicacao(artigo: dict) -> str:
 def _texto_social(artigo: dict) -> str:
     """Não duplica a introdução: o resumo editorial já é enviado separadamente."""
     return ""
+
+
+def _verificar_pagina_artigo(url: str, tentativas: int = 6) -> None:
+    """Aguarda a página pública após o commit no GitHub/Vercel."""
+    diagnosticos = []
+    for tentativa in range(max(1, int(tentativas))):
+        try:
+            resposta = httpx.get(
+                url,
+                timeout=10,
+                follow_redirects=True,
+                headers={"User-Agent": "DigitalTechBot/1.0"},
+            )
+            if resposta.status_code == 200:
+                return
+            diagnosticos.append(f"HTTP {resposta.status_code}")
+        except httpx.HTTPError as erro:
+            diagnosticos.append(type(erro).__name__)
+        if tentativa < tentativas - 1:
+            time.sleep(10)
+    raise RuntimeError(
+        "A página do artigo ainda não respondeu HTTP 200; distribuição social "
+        "bloqueada para evitar link quebrado. " + ", ".join(diagnosticos[-3:])
+    )
 
 
 def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
@@ -50,24 +77,18 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             )
         if not artigo["slug"]:
             raise ValueError("O artigo precisa ter slug para publicação no LinkedIn.")
-        if not artigo["imagem_url"] or not str(artigo["imagem_url"]).strip():
-            registrar_evento_imagem(
-                "linkedin_bloqueado_sem_imagem",
-                artigo["slug"],
-                "bloqueado",
-                {},
-                artigo_id=artigo_id,
+        if not artigo_existe(artigo["slug"]):
+            raise RuntimeError(
+                "Artigo ainda não está publicado em content/artigos no repositório DigitalTech; "
+                "distribuição no LinkedIn bloqueada para evitar link quebrado."
             )
-            raise ValueError(
-                "Artigo sem capa: publicação no LinkedIn bloqueada antes da reserva."
-            )
-
         url_base = f"https://digitaltech.digital/artigos/{artigo['slug']}"
+        _verificar_pagina_artigo(url_base)
         parametros = urlencode({
             "utm_source": "linkedin",
             "utm_medium": "organic_social",
             "utm_campaign": f"artigo_{artigo_id}",
-            "utm_content": "post_imagem",
+            "utm_content": "post_imagem" if artigo["imagem_url"] else "post_texto",
         })
         url_artigo = f"{url_base}?{parametros}"
 
@@ -100,8 +121,6 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
         # O retorno de publicar_post representa confirmação da API externa.
         # Falhas locais posteriores devem manter a reserva consumida.
         publicacao_externa_confirmada = True
-        if not resultado.get("image_urn"):
-            raise RuntimeError("LinkedIn não confirmou a imagem; publicação bloqueada.")
         post_url = (
             "https://www.linkedin.com/feed/update/"
             + quote(resultado["post_id"], safe=":")
@@ -116,7 +135,8 @@ def publicar_artigo_no_linkedin(artigo_id: int) -> dict:
             "publicacao_id": publicacao_id,
             "post_id": resultado["post_id"],
             "post_url": post_url,
-            "image_urn": resultado["image_urn"],
+            "image_urn": resultado.get("image_urn"),
+            "formato": "imagem" if resultado.get("image_urn") else "texto",
             "artigo_url": url_artigo,
         }
     except ResultadoPublicacaoIndeterminado as erro:

@@ -267,9 +267,11 @@ jobs:
                         AND p.ativo = true
                         AND c.ativo = true
                         AND c.slug IN (
-                          'submundo-digital', 'arquivos-ocultos',
+                          'submundo-digital',
+                          'arquivos-ocultos',
                           'laboratorio-hacker',
-                          'fronteiras-da-tecnologia'
+                          'fronteiras-da-tecnologia',
+                          'teorias-sob-investigacao'
                         )
                   """)).scalar_one()
                   colunas = connection.execute(text("""

@@ -1,0 +1,110 @@
+name: Recuperar publicações pendentes do LinkedIn
+
+on:
+  schedule:
+    # 15:15 BRT — após as janelas principais de artigos.
+    - cron: "15 18 * * *"
+    # 19:15 BRT — segunda janela de recuperação, respeitando a cota global.
+    - cron: "15 22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: digitaltech-linkedin-pending-publications
+  cancel-in-progress: false
+
+jobs:
+  publicar-pendentes:
+    if: github.repository == 'AdminFreitas/Agente-digitaltech' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHON_DOTENV_DISABLED: "1"
+      SKIP_DOTENV: "1"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+      LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
+      LINKEDIN_API_VERSION: "202611"
+      DIGITALTECH_GITHUB_TOKEN: ${{ secrets.DIGITALTECH_PAT }}
+      GITHUB_OWNER: "AdminFreitas"
+      DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
+      GITHUB_BRANCH: "main"
+      GITHUB_CONTENT_PATH: "content"
+      SOCIAL_KILL_SWITCH: ${{ vars.SOCIAL_KILL_SWITCH || 'false' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Reconciliar artigos já publicados no blog
+        run: |
+          python - <<'PY'
+          import json
+          from services.site_content_recovery import sincronizar_artigos_publicados_recentes
+
+          resultados = sincronizar_artigos_publicados_recentes(limite=20, dias=14)
+          print(json.dumps(resultados, ensure_ascii=False, default=str))
+          falhas = [item for item in resultados if item.get("status") == "falha"]
+          for item in falhas:
+              print(
+                  "::warning::Artigo publicado no Neon não foi sincronizado "
+                  f"para o blog (id={item.get('artigo_id')}): {item.get('erro')}"
+              )
+          sincronizados = sum(item.get("status") == "sincronizado" for item in resultados)
+          existentes = sum(item.get("status") == "ja_existia" for item in resultados)
+          print(
+              f"Reconciliação concluída: {sincronizados} sincronizado(s), "
+              f"{existentes} já existente(s), {len(falhas)} pendência(s)."
+          )
+          PY
+
+      - name: Validar configuração sem expor credenciais
+        run: |
+          python - <<'PY'
+          import os
+          obrigatorias = (
+              "DATABASE_URL",
+              "LINKEDIN_ACCESS_TOKEN",
+              "LINKEDIN_PERSON_URN",
+              "DIGITALTECH_GITHUB_TOKEN",
+          )
+          ausentes = [nome for nome in obrigatorias if not os.getenv(nome)]
+          if ausentes and os.getenv("SOCIAL_KILL_SWITCH", "false").lower() not in {"1", "true", "yes"}:
+              raise SystemExit("Configuração ausente: " + ", ".join(ausentes))
+          if os.getenv("LINKEDIN_PERSON_URN") and not os.environ["LINKEDIN_PERSON_URN"].startswith("urn:li:person:"):
+              raise SystemExit("LINKEDIN_PERSON_URN inválido.")
+          print("Configuração validada; valores secretos não serão exibidos.")
+          PY
+
+      - name: Publicar até dois artigos pendentes
+        run: |
+          python - <<'PY'
+          import json
+          from social.social_service import publicar_artigos_pendentes
+
+          resultados = publicar_artigos_pendentes(limite=2)
+          print(json.dumps(resultados, ensure_ascii=False, default=str))
+          falhas = [
+              item for item in resultados
+              if not item.get("ok") and item.get("status") != "pausado_kill_switch"
+          ]
+          if falhas:
+              raise SystemExit(
+                  f"{len(falhas)} publicação(ões) do LinkedIn falharam; consulte os detalhes acima."
+              )
+          print(f"Fila concluída: {len(resultados)} resultado(s).")
+          PY

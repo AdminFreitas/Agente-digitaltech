@@ -125,13 +125,8 @@ def distribuir_radar(db=None, limite: int = 2, publishers: dict[str, Callable] |
                 if isinstance(update.get(key), str):
                     update[key] = json.loads(update[key])
 
-            if not update.get("imagem_url"):
-                resultado["ignorados_sem_imagem"].append({
-                    "update_id": row["id"],
-                    "motivo": "imagem_especifica_ausente; distribuição social bloqueada",
-                })
-                print(f"[Radar Social] Atualização {row['id']} ignorada: imagem específica ausente.")
-                continue
+            # LinkedIn e Facebook aceitam texto/link sem imagem.
+            # Instagram continua exigindo mídia e é bloqueado individualmente abaixo.
 
             for platform in plataformas:
                 if platform == "linkedin":

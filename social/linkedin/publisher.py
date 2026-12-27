@@ -164,8 +164,8 @@ def montar_payload_post(
     image_alt_text: str | None = None,
     conteudo_md: str = "",
 ) -> dict:
-    if not image_urn or not image_urn.strip():
-        raise ValueError("Imagem obrigatória: publicação do artigo sem Image URN foi bloqueada.")
+    if image_urn is not None and (not isinstance(image_urn, str) or not image_urn.strip()):
+        raise ValueError("Image URN inválido para publicação no LinkedIn.")
     if not titulo or not titulo.strip():
         raise ValueError("O título não pode estar vazio.")
     if not url or not url.strip():
@@ -200,10 +200,13 @@ def montar_payload_post(
         "isReshareDisabledByAuthor": False,
     }
 
-    media = {"id": image_urn.strip()}
-    if image_alt_text and image_alt_text.strip():
-        media["altText"] = image_alt_text.strip()
-    payload["content"] = {"media": media}
+    # A Posts API aceita publicações orgânicas somente textuais. O campo
+    # content é incluído exclusivamente quando existe uma imagem validada.
+    if image_urn:
+        media = {"id": image_urn.strip()}
+        if image_alt_text and image_alt_text.strip():
+            media["altText"] = image_alt_text.strip()
+        payload["content"] = {"media": media}
 
     return payload
 
@@ -220,29 +223,28 @@ def publicar_post(
 ) -> dict:
     if not LINKEDIN_PERSON_URN:
         raise RuntimeError("LINKEDIN_PERSON_URN não configurado.")
-    if not isinstance(imagem_url, str) or not imagem_url.strip():
-        raise ValueError("Imagem obrigatória: publicação no LinkedIn bloqueada.")
-
-    try:
-        image_urn = _fazer_upload_imagem(imagem_url)
-        if not isinstance(image_urn, str) or not image_urn.strip():
-            raise RuntimeError("Upload não retornou Image URN válido.")
-        if audit_slug:
-            from services.image_audit import registrar_evento_imagem
-            registrar_evento_imagem(
-                "linkedin_upload_confirmado", audit_slug, "sucesso",
-                {"image_urn": image_urn},
-                artigo_id=audit_article_id,
-            )
-    except Exception as erro:
-        if audit_slug:
-            from services.image_audit import registrar_evento_imagem
-            registrar_evento_imagem(
-                "linkedin_upload_falhou", audit_slug, "erro",
-                {"erro": str(erro)[:1000]},
-                artigo_id=audit_article_id,
-            )
-        raise
+    image_urn = None
+    if isinstance(imagem_url, str) and imagem_url.strip():
+        try:
+            image_urn = _fazer_upload_imagem(imagem_url)
+            if not isinstance(image_urn, str) or not image_urn.strip():
+                raise RuntimeError("Upload não retornou Image URN válido.")
+            if audit_slug:
+                from services.image_audit import registrar_evento_imagem
+                registrar_evento_imagem(
+                    "linkedin_upload_confirmado", audit_slug, "sucesso",
+                    {"image_urn": image_urn},
+                    artigo_id=audit_article_id,
+                )
+        except Exception as erro:
+            if audit_slug:
+                from services.image_audit import registrar_evento_imagem
+                registrar_evento_imagem(
+                    "linkedin_upload_falhou", audit_slug, "erro",
+                    {"erro": str(erro)[:1000]},
+                    artigo_id=audit_article_id,
+                )
+            raise
     payload = montar_payload_post(
         titulo=titulo, url=url, resumo=resumo, image_urn=image_urn,
         image_alt_text=imagem_alt_text, conteudo_md=conteudo_md,

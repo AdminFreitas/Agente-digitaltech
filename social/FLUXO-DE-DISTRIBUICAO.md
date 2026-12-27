@@ -5,7 +5,7 @@ Artigo publicado (artigos.status='publicado')
    ↓
 [1] Seleção        → artigos sem distribuição para a rede (por rede, não global)
 [2] Extração       → fatos, 3-5 pontos-chave, categoria (só do texto do artigo)
-[3] Geração        → texto + criativo (imagem) por rede
+[3] Geração        → texto por rede + imagem licenciada quando o formato exigir ou houver criativo aprovado
 [4] Quality gates  → validações automáticas (abaixo)
 [5] Reserva        → INSERT social_publicacoes (estado=reservado)
 [6] Publicação     → publisher da rede (API oficial)
@@ -37,8 +37,8 @@ O post só segue se **todos** passarem; senão fica `bloqueado_gate` com o motiv
 
 | Gate | Verificação |
 |---|---|
-| G1 Fonte | Artigo existe, `status='publicado'`, URL responde HTTP 200 |
-| G2 Imagem | Baixa OK, formato suportado, dimensões mínimas da rede, licença conhecida |
+| G1 Fonte | Artigo existe no Neon, arquivo `content/artigos/{slug}.md` existe no GitHub e URL responde HTTP 200 |
+| G2 Imagem | Condicional por rede: LinkedIn aceita texto puro; Facebook aceita link; Instagram exige imagem pública válida, formato/dimensões e licença compatíveis |
 | G3 Fidelidade | Todo número, nome e afirmação do texto gerado aparece no artigo (checagem por regex para números/nomes + checagem por LLM local, ex.: Ollama/Qwen, "este texto contém algo que não está no artigo? responda SIM/NÃO + trecho") |
 | G4 Tamanho | Respeita limites da rede |
 | G5 Originalidade | Similaridade (ex.: Jaccard de shingles) com os últimos N posts da mesma conta abaixo de limiar |
