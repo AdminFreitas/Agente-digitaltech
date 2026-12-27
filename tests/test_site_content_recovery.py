@@ -64,6 +64,7 @@ class SiteContentRecoveryTests(unittest.TestCase):
         artigo, imagem = publicar.call_args.args
         self.assertEqual(artigo["slug"], "artigo-recuperado")
         self.assertEqual(artigo["categoria"], "Investigação Digital")
+        self.assertEqual(artigo["data"], "2026-12-26")
         self.assertEqual(imagem["imagem_url"], FakeArticle.imagem_url)
 
     def test_existing_site_article_is_not_rewritten(self):
@@ -98,6 +99,75 @@ class SiteContentRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sem capa validada"):
                 site_content_recovery.garantir_artigo_publicado_no_site(163)
 
+        self.assertTrue(db.closed)
+
+
+class FakeRows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+
+class FakeRecoverySession:
+    def __init__(self, rows):
+        self.rows = rows
+        self.closed = False
+        self.sql = ""
+
+    def execute(self, statement, params=None):
+        self.sql = str(statement)
+        self.params = params
+        return FakeRows(self.rows)
+
+    def close(self):
+        self.closed = True
+
+
+class RecentSiteReconciliationTests(unittest.TestCase):
+    def test_reconciles_published_articles_without_social_credentials(self):
+        db = FakeRecoverySession([{"id": 166}, {"id": 165}])
+        with (
+            patch.object(site_content_recovery, "SessionLocal", return_value=db),
+            patch.object(site_content_recovery.github_service, "DIGITALTECH_GITHUB_TOKEN", "github-token"),
+            patch.object(
+                site_content_recovery,
+                "garantir_artigo_publicado_no_site",
+                side_effect=[
+                    {"artigo_id": 166, "status": "sincronizado"},
+                    {"artigo_id": 165, "status": "ja_existia"},
+                ],
+            ) as garantir,
+        ):
+            result = site_content_recovery.sincronizar_artigos_publicados_recentes(
+                limite=20, dias=14
+            )
+
+        self.assertEqual([item["status"] for item in result], ["sincronizado", "ja_existia"])
+        self.assertEqual([call.args[0] for call in garantir.call_args_list], [166, 165])
+        self.assertIn("status = 'publicado'", db.sql)
+        self.assertEqual(db.params, {"dias": 14, "limite": 20})
+        self.assertTrue(db.closed)
+
+    def test_one_invalid_article_does_not_stop_other_recoveries(self):
+        db = FakeRecoverySession([{"id": 166}, {"id": 165}])
+        with (
+            patch.object(site_content_recovery, "SessionLocal", return_value=db),
+            patch.object(site_content_recovery.github_service, "DIGITALTECH_GITHUB_TOKEN", "github-token"),
+            patch.object(
+                site_content_recovery,
+                "garantir_artigo_publicado_no_site",
+                side_effect=[ValueError("capa ausente"), {"artigo_id": 165, "status": "sincronizado"}],
+            ),
+        ):
+            result = site_content_recovery.sincronizar_artigos_publicados_recentes()
+
+        self.assertEqual(result[0]["status"], "falha")
+        self.assertEqual(result[1]["status"], "sincronizado")
         self.assertTrue(db.closed)
 
 
