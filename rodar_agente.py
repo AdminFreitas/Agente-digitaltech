@@ -224,12 +224,33 @@ def rodar_artigo(publicar: bool | None = None) -> bool:
 
     return False
 
+def _noticia_ja_publicada_hoje() -> bool:
+    """Confirma se a cota diária de notícias foi consumida por publicação confirmada."""
+    db = SessionLocal()
+    try:
+        return bool(db.execute(
+            text("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM public.daily_publication_reservations
+                    WHERE channel = 'site'
+                      AND category = 'noticia'
+                      AND local_date = :dia
+                      AND status = 'published'
+                )
+            """),
+            {"dia": data_local_referencia()},
+        ).scalar_one())
+    finally:
+        db.close()
+
+
 def rodar_noticia(publicar: bool | None = None) -> bool:
     """
     Gera uma notícia via RSS. Retorna True em sucesso — inclusive
-    quando não havia nada de novo pra gerar (ValueError esperado do
-    pipeline: feeds sem novidade, tudo duplicado etc. — isso não é uma
-    falha real). Só retorna False em erro inesperado.
+    quando não havia novidade ou a publicação do dia já foi confirmada.
+    Uma reserva pendente/indeterminada sem publicação confirmada continua
+    sendo falha, para impedir uma segunda publicação no mesmo dia.
     """
     publicar_imediatamente = (
         PUBLICAR_IMEDIATAMENTE if publicar is None else publicar
@@ -240,12 +261,29 @@ def rodar_noticia(publicar: bool | None = None) -> bool:
             publicar_imediatamente=publicar_imediatamente
         )
         _log(f"Notícia OK: {resultado}")
-
         return True
 
     except SemNoticiaNova as e:
         _log(f"Sem notícia nova: {e}")
         return True
+
+    except LimiteDiarioAtingido as e:
+        try:
+            ja_publicada = _noticia_ja_publicada_hoje()
+        except Exception as consulta_erro:
+            _log(f"FALHA ao confirmar a cota diária da notícia: {consulta_erro}")
+            return False
+        if ja_publicada:
+            _log(
+                "Cota diária já consumida por notícia publicada; "
+                "execução de recuperação encerrada sem duplicar conteúdo."
+            )
+            return True
+        _log(
+            "FALHA: cota diária reservada ou indeterminada sem publicação "
+            f"confirmada; requer recuperação antes de nova tentativa: {e}"
+        )
+        return False
 
     except Exception as e:
         _log(f"FALHA ao gerar notícia: {e}")
