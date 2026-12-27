@@ -1384,6 +1384,8 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
         "phishing", "ransomware", "malware", "credential", "osint",
         "cybersecurity", "ciberseguranca", "darknet", "dark web",
         "vulnerabilidade", "vulnerability", "ameaca", "threat",
+        "dns", "passive dns", "registros dns", "domain", "dominio",
+        "dominios", "suspeito", "suspicious",
     )):
         return (
             "bleepingcomputer.com", "therecord.media", "securityweek.com",
@@ -1391,6 +1393,7 @@ def _dominios_secundarios_por_tema(tema: str) -> tuple[str, ...]:
             "helpnetsecurity.com", "infosecurity-magazine.com",
             "scmagazine.com", "csoonline.com", "arstechnica.com",
             "wired.com", "bellingcat.com", "osintcurio.us",
+            "unit42.paloaltonetworks.com", "cloudflare.com", "spamhaus.com",
         )
 
     if any(termo in texto for termo in (
