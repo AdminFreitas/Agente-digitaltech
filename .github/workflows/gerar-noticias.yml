@@ -16,12 +16,12 @@ on:
       - "services/llm_service.py"
       - ".github/workflows/gerar-noticias.yml"
   # GitHub Actions usa UTC; BRT é UTC-3 durante todo o ano.
-  # 07:00 BRT (10:00 UTC): horário principal da notícia diária.
-  # 08:00 BRT (11:00 UTC): segunda tentativa se a primeira não concluir.
+  # 07:05 BRT (10:05 UTC): horário principal da notícia diária.
+  # 08:05 BRT (11:05 UTC): segunda tentativa se a primeira não concluir.
   # A cota diária transacional torna a segunda execução um no-op após publicação.
   schedule:
-    - cron: "0 10 * * *"
-    - cron: "0 11 * * *"
+    - cron: "5 10 * * *"
+    - cron: "5 11 * * *"
   workflow_dispatch:
 
 concurrency:
