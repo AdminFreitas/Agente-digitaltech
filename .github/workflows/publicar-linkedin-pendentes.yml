@@ -50,6 +50,28 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Reconciliar artigos já publicados no blog
+        run: |
+          python - <<'PY'
+          import json
+          from services.site_content_recovery import sincronizar_artigos_publicados_recentes
+
+          resultados = sincronizar_artigos_publicados_recentes(limite=20, dias=14)
+          print(json.dumps(resultados, ensure_ascii=False, default=str))
+          falhas = [item for item in resultados if item.get("status") == "falha"]
+          for item in falhas:
+              print(
+                  "::warning::Artigo publicado no Neon não foi sincronizado "
+                  f"para o blog (id={item.get('artigo_id')}): {item.get('erro')}"
+              )
+          sincronizados = sum(item.get("status") == "sincronizado" for item in resultados)
+          existentes = sum(item.get("status") == "ja_existia" for item in resultados)
+          print(
+              f"Reconciliação concluída: {sincronizados} sincronizado(s), "
+              f"{existentes} já existente(s), {len(falhas)} pendência(s)."
+          )
+          PY
+
       - name: Validar configuração sem expor credenciais
         run: |
           python - <<'PY'
