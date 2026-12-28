@@ -34,7 +34,6 @@ def classificar_erro_banco(erro: object) -> str | None:
     if (
         "your account or project has exceeded the quota" in mensagem
         or "compute quota exceeded" in mensagem
-        or "quota exceeded" in mensagem
     ):
         return "neon_quota_exceeded"
     if "53300" in sqlstates or "too many connections" in mensagem:
