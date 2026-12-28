@@ -80,7 +80,7 @@ env:
   GITHUB_OWNER: "AdminFreitas"
   DIGITALTECH_GITHUB_REPOSITORY: "digitaltech"
 
-  # IA: Groq como primeiro fallback; Ollama local não é usado no runner hospedado
+  # IA: Groq e Gemini externos; Ollama é o terceiro fallback, iniciado pelo service container do job.
   GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
   GROQ_MODEL: "openai/gpt-oss-120b"
   GROQ_MAX_COMPLETION_TOKENS: "3000"
