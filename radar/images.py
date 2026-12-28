@@ -114,6 +114,11 @@ _CANONICAL_VISUAL_TOKENS = {
     "dominio": "domain", "dominios": "domain",
     "suspeito": "suspicious", "suspeitos": "suspicious",
     "suspicious": "suspicious",
+    "api": "api", "apis": "api", "openapi": "api", "swagger": "api",
+    "backend": "server", "server": "server", "servers": "server",
+    "documentar": "documentation", "documentacao": "documentation",
+    "documentation": "documentation", "docs": "documentation",
+    "exemplo": "example", "exemplos": "example", "example": "example", "examples": "example",
 }
 _GENERIC_VISUAL_TOKENS = {"technology", "technologies", "tech", "digital", "online", "photo", "image", "picture"}
 
@@ -738,18 +743,20 @@ def _consultar_openverse(termo: str, http_get, fontes: str = "", incluir_geral: 
     raise RuntimeError("limite_de_tentativas_openverse_atingido")
 
 
-def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None, validador=None) -> dict[str, str]:
-    """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
-    nome = " ".join(str(nome or "").split())[:180]
-    consulta = " ".join(str(consulta or nome).split())[:240]
-    tokens = _tokens(nome)
-    if not nome or not tokens:
-        raise RadarImageError("item_visual_sem_identificacao")
-
-    validar_url = (http_get is requests.get) if validar_url is None else bool(validar_url)
-    # Preserva o contexto editorial e cria consultas visuais específicas por assunto.
+def _consultas_visuais(nome: str, consulta: str) -> list[str]:
+    """Gera consultas específicas e uma alternativa semântica controlada."""
     contexto = _normalizar_texto(consulta)
-    if any(t in contexto for t in (
+    tokens = _tokens(nome)
+
+    if tokens.intersection({"api", "apis", "openapi", "swagger", "backend"}):
+        alternativas = [
+            consulta,
+            "OpenAPI Swagger API documentation interface",
+            "backend API documentation code editor",
+            "API schema documentation software screen",
+            nome,
+        ]
+    elif any(t in contexto for t in (
         "interface", "software", "dashboard", "aplicativo", "app", "api", "sdk",
         "framework", "biblioteca", "library", "package", "pacote", "cli",
         "ferramenta", "tool", "linguagem", "language", "logo", "logotipo",
@@ -835,7 +842,23 @@ def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_
         alternativas = [consulta, f"{nome} robot in operation", f"{nome} robotics", nome]
     else:
         alternativas = [consulta, nome]
-    consultas = list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))[:4]
+
+    # Quatro chamadas por provedor no máximo: mantém o limite operacional
+    # e substitui variantes redundantes por uma consulta semântica específica.
+    return list(dict.fromkeys(" ".join(x.split())[:240] for x in alternativas if x.strip()))[:4]
+
+
+def buscar_imagem_item(nome: str, consulta: str, http_get=requests.get, validar_url: bool | None = None, validador=None) -> dict[str, str]:
+    """Retorna a melhor imagem licenciada que identifica o produto/assunto."""
+    nome = " ".join(str(nome or "").split())[:180]
+    consulta = " ".join(str(consulta or nome).split())[:240]
+    tokens = _tokens(nome)
+    if not nome or not tokens:
+        raise RadarImageError("item_visual_sem_identificacao")
+
+    validar_url = (http_get is requests.get) if validar_url is None else bool(validar_url)
+    contexto = _normalizar_texto(consulta)
+    consultas = _consultas_visuais(nome, consulta)
     candidatos: list[tuple[tuple[int, int, int, int], dict[str, str]]] = []
     erro_servico: Exception | None = None
     fontes_adicionais = _fontes_openverse_adicionais(http_get)
