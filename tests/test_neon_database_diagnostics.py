@@ -44,6 +44,7 @@ class NeonDatabaseDiagnosticsTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             options = _database_engine_options("sqlite:///./test.db")
         self.assertNotIn("connect_args", options)
+        self.assertNotIn("pool_size", options)
 
     def test_neon_quota_error_is_classified(self):
         error = RuntimeError("Your account or project has exceeded the quota.")
@@ -57,6 +58,10 @@ class NeonDatabaseDiagnosticsTests(unittest.TestCase):
             classificar_erro_banco(PostgresError("too many connections")),
             "database_connection_limit",
         )
+
+
+    def test_generic_third_party_quota_is_not_classified_as_neon(self):
+        self.assertIsNone(classificar_erro_banco(RuntimeError("Provider quota exceeded")))
 
     def test_unrelated_error_is_not_misclassified(self):
         self.assertIsNone(classificar_erro_banco(RuntimeError("column does not exist")))
