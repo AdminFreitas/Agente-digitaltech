@@ -394,7 +394,8 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                 )
                 db.commit()
             except Exception:
-                db.rollback()
+                if db is not None:
+                    db.rollback()
         finally:
             if db is not None:
                 db.close()
