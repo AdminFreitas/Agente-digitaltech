@@ -51,6 +51,8 @@ A migration 011 está apenas versionada nesta branch. **Não foi aplicada ao Neo
 
 A migration não substitui os registros nativos do GitHub Actions; ela cria uma chave de ligação entre as duas fontes.
 
+Cada tentativa de recuperação também emite eventos estruturados `started`, `completed`, `failed` ou `deferred_daily_limit` nos logs do workflow. Os eventos incluem o ID do journal, slug, número sequencial da tentativa e IDs da execução/tentativa do GitHub Actions. Isso permite auditar tentativas sem depender de uma nova tabela no Neon; a retenção segue a política de logs do GitHub Actions. Se o Neon estiver indisponível antes da reserva de pendências, não há tentativa de recuperação iniciada para registrar.
+
 ## Imagens e gate editorial
 
 A publicação continua bloqueada quando não houver imagem aprovada, relevante e com licença compatível. Falha de disponibilidade de uma fonte deve ser registrada e investigada, mas não autoriza usar imagem genérica, sem licença comprovada ou sem relação com a pauta.
