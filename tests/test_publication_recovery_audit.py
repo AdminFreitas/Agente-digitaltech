@@ -79,10 +79,7 @@ class PublicationRecoveryAuditTests(unittest.TestCase):
                 "contexto_execucao_github",
                 return_value=contexto,
             ),
-            self.assertLogs(
-                "digitaltech.publication_recovery",
-                level="INFO",
-            ) as captured,
+            patch("builtins.print") as output,
         ):
             automatic_publication._registrar_evento_recuperacao(
                 "started", "artigo", item
@@ -91,12 +88,13 @@ class PublicationRecoveryAuditTests(unittest.TestCase):
                 "completed", "artigo", item
             )
 
-        self.assertEqual(len(captured.records), 2)
-        for record in captured.records:
-            self.assertIn("journal_run_id=81", record.getMessage())
-            self.assertIn("recovery_attempt=3", record.getMessage())
-            self.assertIn("github_run_id=52358910344", record.getMessage())
-            self.assertIn("github_run_attempt=2", record.getMessage())
+        self.assertEqual(output.call_count, 2)
+        for chamada in output.call_args_list:
+            message = chamada.args[0]
+            self.assertIn("journal_run_id=81", message)
+            self.assertIn("recovery_attempt=3", message)
+            self.assertIn("github_run_id=52358910344", message)
+            self.assertIn("github_run_attempt=2", message)
 
     def test_failed_event_redacts_secrets(self):
         item = {
@@ -110,10 +108,7 @@ class PublicationRecoveryAuditTests(unittest.TestCase):
                 "contexto_execucao_github",
                 return_value={},
             ),
-            self.assertLogs(
-                "digitaltech.publication_recovery",
-                level="ERROR",
-            ) as captured,
+            patch("builtins.print") as output,
         ):
             automatic_publication._registrar_evento_recuperacao(
                 "failed",
@@ -122,7 +117,7 @@ class PublicationRecoveryAuditTests(unittest.TestCase):
                 RuntimeError("provider failed api_key=super-secret"),
             )
 
-        message = captured.records[0].getMessage()
+        message = output.call_args.args[0]
         self.assertIn("publication_recovery_event=failed", message)
         self.assertIn("recovery_attempt=4", message)
         self.assertIn("[REDACTED]", message)
