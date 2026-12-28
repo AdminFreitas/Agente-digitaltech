@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from config.database import _database_engine_options
+from config.database import _database_engine_options, _registrar_falha_banco
 from services.database_errors import classificar_erro_banco
 
 
@@ -62,6 +62,23 @@ class NeonDatabaseDiagnosticsTests(unittest.TestCase):
 
     def test_generic_third_party_quota_is_not_classified_as_neon(self):
         self.assertIsNone(classificar_erro_banco(RuntimeError("Provider quota exceeded")))
+
+    def test_sqlalchemy_error_handler_logs_category_and_run_context(self):
+        class ExceptionContext:
+            original_exception = RuntimeError(
+                "Your account or project has exceeded the quota."
+            )
+
+        with patch.dict(os.environ, {
+            "GITHUB_RUN_ID": "12345",
+            "GITHUB_WORKFLOW": "Gerar Artigos DigitalTech",
+        }, clear=True):
+            with self.assertLogs("digitaltech.database", level="ERROR") as captured:
+                _registrar_falha_banco(ExceptionContext())
+
+        self.assertIn("database_failure_class=neon_quota_exceeded", captured.output[0])
+        self.assertIn("github_run_id=12345", captured.output[0])
+        self.assertIn("Gerar Artigos DigitalTech", captured.output[0])
 
     def test_unrelated_error_is_not_misclassified(self):
         self.assertIsNone(classificar_erro_banco(RuntimeError("column does not exist")))
