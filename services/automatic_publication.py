@@ -305,9 +305,10 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
 
     for item in pendentes:
         _registrar_evento_recuperacao("started", content_type, item)
-        db = SessionLocal()
+        db = None
         quota_id = None
         try:
+            db = SessionLocal()
             try:
                 # Em produção SessionLocal sempre retorna Session SQLAlchemy.
                 # Doubles usados por consumidores externos/testes não possuem
@@ -373,10 +374,13 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
             recuperadas.append(item["slug"])
             _registrar_evento_recuperacao("completed", content_type, item)
         except Exception as erro:
-            db.rollback()
+            if db is not None:
+                db.rollback()
             _registrar_evento_recuperacao("failed", content_type, item, erro)
             falhas.append({"slug": item["slug"], "erro": _sanitizar_erro(erro, limite=500)})
             try:
+                if db is None:
+                    raise RuntimeError("sessao_banco_indisponivel_para_atualizar_journal")
                 if quota_id is not None:
                     atualizar_reserva_cota(db, quota_id, "uncertain")
                 db.execute(
@@ -392,6 +396,7 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
             except Exception:
                 db.rollback()
         finally:
-            db.close()
+            if db is not None:
+                db.close()
 
     return {"recuperadas": recuperadas, "falhas": falhas}
