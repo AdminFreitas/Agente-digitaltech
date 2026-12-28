@@ -5,6 +5,7 @@ manual do CRM não importa nem chama este módulo.
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 
@@ -18,8 +19,40 @@ from services.daily_publication_limits import (
 )
 
 
+logger = logging.getLogger("digitaltech.publication_recovery")
+
 TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
 LEASE_MINUTOS = 60  # Maior que o timeout máximo de 45 min dos workflows.
+
+
+def _registrar_evento_recuperacao(
+    evento: str, content_type: str, item: dict, erro: object | None = None
+) -> None:
+    """Registra cada tentativa nos logs do GitHub Actions, sem depender do Neon."""
+    contexto = contexto_execucao_github()
+    campos = (
+        "publication_recovery_event=%s content_type=%s journal_run_id=%s "
+        "slug=%s recovery_attempt=%s github_run_id=%s github_run_attempt=%s "
+        "workflow=%s"
+    )
+    valores = (
+        evento,
+        content_type,
+        item.get("id"),
+        item.get("slug"),
+        item.get("recovery_attempt"),
+        contexto.get("github_run_id", "local"),
+        contexto.get("github_run_attempt", 1),
+        contexto.get("github_workflow") or "indefinido",
+    )
+    if erro is None:
+        logger.info(campos, *valores)
+    else:
+        logger.error(
+            "%s error=%s",
+            campos % valores,
+            _sanitizar_erro(erro, limite=500),
+        )
 
 
 def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
@@ -222,7 +255,7 @@ def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
         )
         rows = db.execute(
             text("""
-                SELECT id, content_id, slug
+                SELECT id, content_id, slug, attempts + 1 AS recovery_attempt
                 FROM automatic_publication_runs
                 WHERE content_type = :tipo
                   AND content_id IS NOT NULL
@@ -250,7 +283,7 @@ def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
                 {"id": row.id, "minutos": LEASE_MINUTOS},
             )
             reservados.append(
-                {"id": row.id, "content_id": row.content_id, "slug": row.slug}
+                {"id": row.id, "content_id": row.content_id, "slug": row.slug, "recovery_attempt": row.recovery_attempt}
             )
         db.commit()
         return reservados
@@ -271,6 +304,7 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
     falhas = []
 
     for item in pendentes:
+        _registrar_evento_recuperacao("started", content_type, item)
         db = SessionLocal()
         quota_id = None
         try:
@@ -295,6 +329,9 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                     {"id": item["id"], "erro": _sanitizar_erro(erro_limite)},
                 )
                 db.commit()
+                _registrar_evento_recuperacao(
+                    "deferred_daily_limit", content_type, item, erro_limite
+                )
                 falhas.append({
                     "slug": item["slug"],
                     "erro": _sanitizar_erro(erro_limite, limite=500),
@@ -334,8 +371,10 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
             )
             db.commit()
             recuperadas.append(item["slug"])
+            _registrar_evento_recuperacao("completed", content_type, item)
         except Exception as erro:
             db.rollback()
+            _registrar_evento_recuperacao("failed", content_type, item, erro)
             falhas.append({"slug": item["slug"], "erro": _sanitizar_erro(erro, limite=500)})
             try:
                 if quota_id is not None:
