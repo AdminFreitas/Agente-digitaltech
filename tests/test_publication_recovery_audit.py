@@ -96,6 +96,28 @@ class PublicationRecoveryAuditTests(unittest.TestCase):
             self.assertIn("github_run_id=52358910344", message)
             self.assertIn("github_run_attempt=2", message)
 
+    def test_session_creation_failure_is_recorded_as_failed_attempt(self):
+        db = _FakeRecoveryDatabase()
+        with (
+            patch.object(
+                automatic_publication,
+                "SessionLocal",
+                side_effect=[db, RuntimeError("connection setup failed")],
+            ),
+            patch.object(
+                automatic_publication,
+                "_registrar_evento_recuperacao",
+            ) as registrar,
+        ):
+            result = automatic_publication.recuperar_publicacoes_pendentes("artigo")
+
+        self.assertEqual(result["recuperadas"], [])
+        self.assertEqual(result["falhas"][0]["slug"], "artigo-pendente")
+        self.assertEqual(
+            [call.args[0] for call in registrar.call_args_list],
+            ["started", "failed"],
+        )
+
     def test_failed_event_redacts_secrets(self):
         item = {
             "id": 81,
