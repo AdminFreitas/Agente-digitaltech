@@ -5,7 +5,6 @@ manual do CRM não importa nem chama este módulo.
 """
 from __future__ import annotations
 
-import logging
 import os
 import re
 
@@ -18,8 +17,6 @@ from services.daily_publication_limits import (
     LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
 )
 
-
-logger = logging.getLogger("digitaltech.publication_recovery")
 
 TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
 LEASE_MINUTOS = 60  # Maior que o timeout máximo de 45 min dos workflows.
@@ -45,14 +42,12 @@ def _registrar_evento_recuperacao(
         contexto.get("github_run_attempt", 1),
         contexto.get("github_workflow") or "indefinido",
     )
-    if erro is None:
-        logger.info(campos, *valores)
-    else:
-        logger.error(
-            "%s error=%s",
-            campos % valores,
-            _sanitizar_erro(erro, limite=500),
-        )
+    linha = campos % valores
+    if erro is not None:
+        linha += f" error={_sanitizar_erro(erro, limite=500)}"
+    # stdout é capturado pelo GitHub Actions independentemente da configuração
+    # de logging do processo ou do nível efetivo do logger raiz.
+    print(linha, flush=True)
 
 
 def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
@@ -283,7 +278,12 @@ def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
                 {"id": row.id, "minutos": LEASE_MINUTOS},
             )
             reservados.append(
-                {"id": row.id, "content_id": row.content_id, "slug": row.slug, "recovery_attempt": row.recovery_attempt}
+                {
+                    "id": row.id,
+                    "content_id": row.content_id,
+                    "slug": row.slug,
+                    "recovery_attempt": row.recovery_attempt,
+                }
             )
         db.commit()
         return reservados
