@@ -37,19 +37,18 @@ def _int_env(name: str, default: int, minimum: int, maximum: int) -> int:
 
 def _database_engine_options(database_url: str) -> dict:
     """Opções conservadoras para limitar conexões e evitar conexões ociosas longas."""
-    options = {
-        "pool_pre_ping": True,
-        "pool_size": _int_env("DB_POOL_SIZE", 2, 1, 5),
-        "max_overflow": _int_env("DB_MAX_OVERFLOW", 0, 0, 2),
-        "pool_timeout": _int_env("DB_POOL_TIMEOUT", 10, 1, 30),
-        "pool_recycle": _int_env("DB_POOL_RECYCLE", 300, 60, 1800),
-        "pool_use_lifo": True,
-        "future": True,
-    }
+    options = {"pool_pre_ping": True, "future": True}
     if make_url(database_url).drivername.startswith("postgresql"):
-        options["connect_args"] = {
-            "connect_timeout": _int_env("DB_CONNECT_TIMEOUT", 10, 3, 30)
-        }
+        options.update({
+            "pool_size": _int_env("DB_POOL_SIZE", 2, 1, 5),
+            "max_overflow": _int_env("DB_MAX_OVERFLOW", 0, 0, 2),
+            "pool_timeout": _int_env("DB_POOL_TIMEOUT", 10, 1, 30),
+            "pool_recycle": _int_env("DB_POOL_RECYCLE", 300, 60, 1800),
+            "pool_use_lifo": True,
+            "connect_args": {
+                "connect_timeout": _int_env("DB_CONNECT_TIMEOUT", 10, 3, 30)
+            },
+        })
     return options
 
 
