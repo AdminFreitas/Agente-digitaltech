@@ -22,6 +22,34 @@ TIPOS_VALIDOS = {"artigo", "noticia", "investigacao"}
 LEASE_MINUTOS = 60  # Maior que o timeout máximo de 45 min dos workflows.
 
 
+def _registrar_evento_recuperacao(
+    evento: str, content_type: str, item: dict, erro: object | None = None
+) -> None:
+    """Registra cada tentativa nos logs do GitHub Actions, sem depender do Neon."""
+    contexto = contexto_execucao_github()
+    campos = (
+        "publication_recovery_event=%s content_type=%s journal_run_id=%s "
+        "slug=%s recovery_attempt=%s github_run_id=%s github_run_attempt=%s "
+        "workflow=%s"
+    )
+    valores = (
+        evento,
+        content_type,
+        item.get("id"),
+        item.get("slug"),
+        item.get("recovery_attempt"),
+        contexto.get("github_run_id", "local"),
+        contexto.get("github_run_attempt", 1),
+        contexto.get("github_workflow") or "indefinido",
+    )
+    linha = campos % valores
+    if erro is not None:
+        linha += f" error={_sanitizar_erro(erro, limite=500)}"
+    # stdout é capturado pelo GitHub Actions independentemente da configuração
+    # de logging do processo ou do nível efetivo do logger raiz.
+    print(linha, flush=True)
+
+
 def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
     texto = str(erro or "falha_sem_detalhe")
     categoria_banco = classificar_erro_banco(erro)
@@ -222,7 +250,7 @@ def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
         )
         rows = db.execute(
             text("""
-                SELECT id, content_id, slug
+                SELECT id, content_id, slug, attempts + 1 AS recovery_attempt
                 FROM automatic_publication_runs
                 WHERE content_type = :tipo
                   AND content_id IS NOT NULL
@@ -250,7 +278,12 @@ def _reservar_pendentes(content_type: str, limite: int = 20) -> list[dict]:
                 {"id": row.id, "minutos": LEASE_MINUTOS},
             )
             reservados.append(
-                {"id": row.id, "content_id": row.content_id, "slug": row.slug}
+                {
+                    "id": row.id,
+                    "content_id": row.content_id,
+                    "slug": row.slug,
+                    "recovery_attempt": row.recovery_attempt,
+                }
             )
         db.commit()
         return reservados
@@ -271,9 +304,11 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
     falhas = []
 
     for item in pendentes:
-        db = SessionLocal()
+        _registrar_evento_recuperacao("started", content_type, item)
+        db = None
         quota_id = None
         try:
+            db = SessionLocal()
             try:
                 # Em produção SessionLocal sempre retorna Session SQLAlchemy.
                 # Doubles usados por consumidores externos/testes não possuem
@@ -295,6 +330,9 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                     {"id": item["id"], "erro": _sanitizar_erro(erro_limite)},
                 )
                 db.commit()
+                _registrar_evento_recuperacao(
+                    "deferred_daily_limit", content_type, item, erro_limite
+                )
                 falhas.append({
                     "slug": item["slug"],
                     "erro": _sanitizar_erro(erro_limite, limite=500),
@@ -334,10 +372,15 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
             )
             db.commit()
             recuperadas.append(item["slug"])
+            _registrar_evento_recuperacao("completed", content_type, item)
         except Exception as erro:
-            db.rollback()
+            if db is not None:
+                db.rollback()
+            _registrar_evento_recuperacao("failed", content_type, item, erro)
             falhas.append({"slug": item["slug"], "erro": _sanitizar_erro(erro, limite=500)})
             try:
+                if db is None:
+                    raise RuntimeError("sessao_banco_indisponivel_para_atualizar_journal")
                 if quota_id is not None:
                     atualizar_reserva_cota(db, quota_id, "uncertain")
                 db.execute(
@@ -351,8 +394,10 @@ def recuperar_publicacoes_pendentes(content_type: str, limite: int = 20) -> dict
                 )
                 db.commit()
             except Exception:
-                db.rollback()
+                if db is not None:
+                    db.rollback()
         finally:
-            db.close()
+            if db is not None:
+                db.close()
 
     return {"recuperadas": recuperadas, "falhas": falhas}
