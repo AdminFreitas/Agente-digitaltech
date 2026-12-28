@@ -1,9 +1,27 @@
+import logging
 import os
 from urllib.parse import quote_plus
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker
 from dotenv import load_dotenv
+from services.database_errors import classificar_erro_banco
+
+logger = logging.getLogger("digitaltech.database")
+
+
+def _registrar_falha_banco(exception_context) -> None:
+    """Registra a categoria de falha sem ocultar nem repetir a exceção original."""
+    erro = exception_context.original_exception
+    categoria = classificar_erro_banco(erro)
+    if categoria:
+        logger.error(
+            "database_failure_class=%s github_run_id=%s workflow=%s",
+            categoria,
+            os.getenv("GITHUB_RUN_ID", "local"),
+            os.getenv("GITHUB_WORKFLOW", "indefinido"),
+        )
+
 
 if os.getenv("SKIP_DOTENV", "").lower() not in {"1", "true", "yes"}:
     load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"), override=False)
@@ -59,6 +77,7 @@ Base = declarative_base()
 
 if DATABASE_URL:
     engine = create_engine(DATABASE_URL, **_database_engine_options(DATABASE_URL))
+    event.listen(engine, "handle_error", _registrar_falha_banco)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
