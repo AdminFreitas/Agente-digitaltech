@@ -5,12 +5,14 @@ manual do CRM não importa nem chama este módulo.
 """
 from __future__ import annotations
 
+import os
 import re
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from config.database import SessionLocal
+from services.database_errors import classificar_erro_banco
 from services.daily_publication_limits import (
     LimiteDiarioAtingido, reservar_cota_diaria, atualizar_reserva_cota,
 )
@@ -22,6 +24,9 @@ LEASE_MINUTOS = 60  # Maior que o timeout máximo de 45 min dos workflows.
 
 def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
     texto = str(erro or "falha_sem_detalhe")
+    categoria_banco = classificar_erro_banco(erro)
+    if categoria_banco:
+        texto = f"{categoria_banco}: {texto}"
     texto = re.sub(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1[REDACTED]", texto)
     texto = re.sub(
         r"(?i)\b(api[_-]?key|token|password|secret|authorization)(\s*[:=]\s*)[^\s,;]+",
@@ -32,27 +37,97 @@ def _sanitizar_erro(erro: object, limite: int = 2000) -> str:
     texto = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", texto)
     return re.sub(r"\s+", " ", texto).strip()[:limite]
 
+def contexto_execucao_github(env: dict | None = None) -> dict:
+    """Extrai somente identificadores não secretos fornecidos pelo GitHub Actions."""
+    origem = os.environ if env is None else env
+    run_id = str(origem.get("GITHUB_RUN_ID") or "").strip()
+    if not run_id.isdigit():
+        return {}
+
+    tentativa = str(origem.get("GITHUB_RUN_ATTEMPT") or "1").strip()
+    if not tentativa.isdigit() or int(tentativa) < 1:
+        tentativa = "1"
+
+    return {
+        "github_run_id": int(run_id),
+        "github_run_attempt": int(tentativa),
+        "github_workflow": (origem.get("GITHUB_WORKFLOW") or "")[:255] or None,
+        "github_event_name": (origem.get("GITHUB_EVENT_NAME") or "")[:80] or None,
+        "github_sha": (origem.get("GITHUB_SHA") or "")[:40] or None,
+        "github_ref": (origem.get("GITHUB_REF") or "")[:255] or None,
+        "github_repository": (origem.get("GITHUB_REPOSITORY") or "")[:255] or None,
+    }
+
+
+def _rastreabilidade_github_disponivel(db) -> bool:
+    """Detecta a migration opcional sem quebrar produção antes de sua aplicação."""
+    quantidade = db.execute(
+        text("""
+            SELECT COUNT(*)
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'automatic_publication_runs'
+              AND column_name IN (
+                'github_run_id', 'github_run_attempt', 'github_workflow',
+                'github_event_name', 'github_sha', 'github_ref', 'github_repository'
+              )
+        """)
+    ).scalar_one()
+    return int(quantidade) == 7
+
+
 def iniciar_execucao(db, content_type: str, slug: str) -> int:
     if content_type not in TIPOS_VALIDOS:
         raise ValueError(f"Tipo de publicação automática inválido: {content_type}")
     if not isinstance(slug, str) or not slug.strip():
         raise ValueError("Slug obrigatório para registrar publicação automática.")
 
-    row = db.execute(
-        text("""
-            INSERT INTO automatic_publication_runs
-                (content_type, slug, status, attempts, created_at, updated_at)
-            VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
-            ON CONFLICT (content_type, slug) DO UPDATE
-            SET status = 'pending', attempts = 0, last_error = NULL,
-                lease_until = NULL, created_at = NOW(), updated_at = NOW()
-            WHERE automatic_publication_runs.content_type = EXCLUDED.content_type
-              AND automatic_publication_runs.status = 'failed'
-              AND automatic_publication_runs.content_id IS NULL
-            RETURNING id
-        """),
-        {"tipo": content_type, "slug": slug.strip()},
-    ).fetchone()
+    contexto = contexto_execucao_github()
+    if contexto and _rastreabilidade_github_disponivel(db):
+        row = db.execute(
+            text("""
+                INSERT INTO automatic_publication_runs
+                    (content_type, slug, status, attempts, created_at, updated_at,
+                     github_run_id, github_run_attempt, github_workflow,
+                     github_event_name, github_sha, github_ref, github_repository)
+                VALUES
+                    (:tipo, :slug, 'pending', 0, NOW(), NOW(),
+                     :github_run_id, :github_run_attempt, :github_workflow,
+                     :github_event_name, :github_sha, :github_ref, :github_repository)
+                ON CONFLICT (content_type, slug) DO UPDATE
+                SET status = 'pending', attempts = 0, last_error = NULL,
+                    lease_until = NULL, created_at = NOW(), updated_at = NOW(),
+                    github_run_id = EXCLUDED.github_run_id,
+                    github_run_attempt = EXCLUDED.github_run_attempt,
+                    github_workflow = EXCLUDED.github_workflow,
+                    github_event_name = EXCLUDED.github_event_name,
+                    github_sha = EXCLUDED.github_sha,
+                    github_ref = EXCLUDED.github_ref,
+                    github_repository = EXCLUDED.github_repository
+                WHERE automatic_publication_runs.content_type = EXCLUDED.content_type
+                  AND automatic_publication_runs.status = 'failed'
+                  AND automatic_publication_runs.content_id IS NULL
+                RETURNING id
+            """),
+            {"tipo": content_type, "slug": slug.strip(), **contexto},
+        ).fetchone()
+    else:
+        # Compatibilidade temporária: funciona antes da aplicação da migration 011.
+        row = db.execute(
+            text("""
+                INSERT INTO automatic_publication_runs
+                    (content_type, slug, status, attempts, created_at, updated_at)
+                VALUES (:tipo, :slug, 'pending', 0, NOW(), NOW())
+                ON CONFLICT (content_type, slug) DO UPDATE
+                SET status = 'pending', attempts = 0, last_error = NULL,
+                    lease_until = NULL, created_at = NOW(), updated_at = NOW()
+                WHERE automatic_publication_runs.content_type = EXCLUDED.content_type
+                  AND automatic_publication_runs.status = 'failed'
+                  AND automatic_publication_runs.content_id IS NULL
+                RETURNING id
+            """),
+            {"tipo": content_type, "slug": slug.strip()},
+        ).fetchone()
     if row is None:
         raise RuntimeError(
             "publicacao_automatica_ja_registrada_para_slug; "
