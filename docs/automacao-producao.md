@@ -2,38 +2,119 @@
 
 ## Rotinas de produção
 
-Os workflows `Gerar Notícias DigitalTech` e `Gerar Artigos DigitalTech` executam no GitHub Actions.
+Os workflows de produção executam no GitHub Actions. Os horários abaixo foram conferidos nos arquivos YAML da branch principal em 28/12/2026. O GitHub interpreta os campos `cron` em UTC; Brasília utiliza UTC-3.
 
-- Notícias: **10:27 UTC (07:27 em Brasília)** — uma execução agendada por dia.
-- Artigos: **12:41 UTC (09:41 em Brasília)** — tentativa principal diária; **15:41 UTC (12:41 em Brasília)** — segunda tentativa de recuperação no mesmo dia. A cota diária transacional mantém o máximo de um artigo publicado por dia e transforma a segunda execução em encerramento sem duplicação quando a primeira já publicou.
-- Execução manual: disponível em **Actions** por `workflow_dispatch`.
+| Pipeline | Cron UTC | Horário de Brasília | Função |
+|---|---:|---:|---|
+| Notícias | `5 10 * * *` | 07:05 | Tentativa principal diária |
+| Notícias | `5 11 * * *` | 08:05 | Segunda tentativa/recuperação |
+| Artigos | `41 12 * * *` | 09:41 | Tentativa principal diária |
+| Artigos | `41 15 * * *` | 12:41 | Segunda tentativa/recuperação |
+| Radar Tech | `13 8 * * *` | 05:13 | Uma atualização diária |
 
-Os horários dos workflows são definidos em UTC pelo GitHub Actions. Brasília utiliza UTC-3. As janelas históricas de quatro execuções diárias de notícias e os horários antigos de artigos foram substituídos pela tentativa principal e pela retentativa de recuperação descritas acima. A execução das 12:41 é uma retentativa, não uma segunda cota de publicação.
+Os segundos horários de Notícias e Artigos não representam uma segunda cota de publicação. As reservas transacionais em `services/daily_publication_limits.py` limitam cada categoria a uma publicação por dia local (`America/Sao_Paulo`):
 
-Os eventos `push` em `main` só executam as rotinas de produção quando a mensagem do commit contém `[production-publish]`. Commits comuns são ignorados para evitar geração acidental de conteúdo. Essa condição não bloqueia os horários agendados nem a execução manual.
+- notícia: 1;
+- artigo: 1;
+- investigação: 1;
+- Radar: 1 atualização.
 
-## Configuração necessária
+Uma tentativa posterior pode recuperar uma falha anterior, mas não autoriza duplicar uma publicação já confirmada ou de resultado incerto. O Radar também usa `RADAR_MAX_UPDATES_PER_RUN=1`.
 
-- `DATABASE_URL`: conexão com o Neon de produção.
-- `DIGITALTECH_PAT`: token com permissão de escrita no repositório `AdminFreitas/DigitalTech`.
-- Pelo menos uma chave de provedor de IA configurada. A cadeia de fallback é definida por `FALLBACK_ORDER`.
-- `GEMINI_API_KEY` e `GROQ_API_KEY` são atualmente fornecidas aos workflows. O limite TPM da Groq deve avançar para o próximo provedor sem retry curto.
+## Concorrência
 
-## Provedores de IA e deduplicação
-Os workflows de geração de notícias e artigos compartilham o mesmo grupo de concorrência (`digitaltech-geracao-conteudo`). Assim, não executam chamadas de IA em paralelo, reduzindo colisões nos limites TPM e de requisições dos provedores.
+Os workflows de Notícias e Artigos usam o mesmo grupo de concorrência, `digitaltech-geracao-conteudo`, para evitar sobreposição entre essas duas rotinas. `cancel-in-progress: false` impede cancelar a execução em andamento. O grupo de concorrência não substitui as cotas transacionais do Neon.
 
-A OpenRouter usa `nvidia/nemotron-3.5-lightning:free` como modelo primário e tenta, em sequência, `google/gemma-4-26b-a4b-it:free` e `openrouter/free` quando o provedor atual falha. A requisição desativa raciocínio para preservar a saída textual. Todos são modelos gratuitos, sujeitos a limites e disponibilidade dos provedores. A rotina `Validar OpenRouter gratuito` executa uma chamada real isolada, sem gravar conteúdo no Neon.
+O Radar possui grupo próprio (`digitaltech-radar-tech`). Portanto, a concorrência do Radar com Notícias/Artigos não é serializada por esse mecanismo.
 
+## Eventos e publicação
 
-- A cadeia de fallback prioriza Groq e OpenRouter; Gemini fica como alternativa seguinte, pois o limite gratuito diário foi atingido durante a validação. A OpenRouter usa NVIDIA Nemotron 3.5 Lightning (free) como modelo primário, com alternativas gratuitas do Google e do roteador OpenRouter. O limite de saída padrão é `OPENROUTER_MAX_TOKENS=1800`.
-- Antes de chamar o LLM, o pipeline de notícias consulta `url_fonte` no Neon para não reescrever uma matéria já processada com outro título ou slug.
+- Os agendamentos são os gatilhos regulares de produção.
+- Os workflows também declaram `workflow_dispatch`, mas uma execução manual não deve ser usada para simular validação operacional ou publicação natural.
+- Commits comuns em `main` não devem provocar publicação editorial. Os filtros de mensagem de commit definidos nos workflows precisam ser preservados.
+- Não usar `[production-publish]`, `[news-production-publish]`, `[radar-production-publish]` ou equivalentes para contornar a validação natural.
 
-## Confirmação de publicação
+## Provedores de IA
 
-A notícia só deve ser marcada como publicada depois da confirmação do commit no repositório do site. O campo `noticias.publicado_github_em` registra o momento dessa confirmação.
+A cadeia é definida por `FALLBACK_ORDER` em cada workflow; não existe uma ordem global única para todos os pipelines.
 
-A ausência de notícias novas é uma condição esperada. Erros de geração, revisão, persistência ou publicação devem encerrar o job com falha, para não apresentar execução sem conteúdo como sucesso.
+- Notícias e Artigos: `groq,gemini,ollama,openrouter`.
+- Radar: `groq,ollama,gemini,openrouter`.
+- Investigação Digital: conferir a variável do workflow correspondente antes de descrever sua ordem.
 
-## Testes
+O Ollama é executado como serviço Docker no runner hospedado quando declarado no workflow. O modelo configurado nos pipelines principais é `qwen2.5:3b`. O Last30Days é uma ferramenta externa fixada por commit, executada em ambiente Python 3.12 separado; o agente principal dos workflows utiliza Python 3.11.
 
-O workflow `Testes do Agente DigitalTech` executa os testes automatizados em pushes e pull requests.
+A presença de uma chave ou de um provedor na configuração não comprova disponibilidade, autorização, cota restante ou sucesso de inferência. Hugging Face não deve ser considerado fallback operacional enquanto não houver credencial com permissão válida e teste de acesso.
+
+## Neon: diagnóstico de indisponibilidade
+
+A etapa de validação do Neon verifica conexão, schema, autor padrão e permissões. Se a conexão falhar antes de executar as consultas, o schema e as permissões não foram avaliados.
+
+O erro `Your account or project has exceeded the quota` é uma resposta explícita de limite da conta/projeto Neon. Não deve ser classificado como schema incompatível ou falta de permissão. Nos incidentes registrados:
+
+- Artigos, execução 610: a conexão falhou por quota excedida antes da validação de schema/permissões.
+- Investigação Digital, execução 269: a conexão falhou por quota excedida antes da validação de schema.
+- Recuperação LinkedIn: houve falha de conexão/reconciliação associada ao mesmo bloqueio de quota.
+
+Quando esse erro ocorrer, não aplicar migrations, não alterar permissões e não repetir chamadas de IA. A execução deve parar antes da geração/persistência. A recuperação depende de a conta/projeto Neon voltar a aceitar conexões dentro da cota.
+
+## Imagens editoriais
+
+A capa é obrigatória. O fluxo consulta bancos de imagens e valida relevância, URL HTTPS, integridade, dimensões, licença e atribuição. Se não houver candidato aprovado, a publicação deve ser bloqueada.
+
+A execução 609 de Artigos demonstra esse comportamento: a pesquisa editorial chegou à geração, mas os provedores consultados não retornaram capa com relevância/licença verificável para a pauta. O pipeline encerrou sem publicar. Esse bloqueio é intencional e não deve ser removido para aumentar a taxa de publicação.
+
+A correção deve melhorar a diversidade e a qualidade das consultas visuais e registrar os motivos de descarte, sem aceitar imagens genéricas, licenças desconhecidas ou imagens artificiais não autorizadas.
+
+## Pesquisa, geração e recuperação
+
+Falhas na descoberta ou extração de fontes podem permitir que o pipeline tente outra pauta elegível, conforme as regras de seleção. Isso não equivale a repetir indiscriminadamente o processo.
+
+Depois que a geração editorial começa, falhas de revisão, imagem, persistência ou publicação devem preservar o estado e a idempotência. Uma falha posterior à geração não deve disparar nova redação sem verificar antes se já existe conteúdo persistido ou publicação de resultado incerto.
+
+## Rastreabilidade
+
+`automatic_publication_runs` registra o ciclo de publicação de conteúdo automático e permite recuperar conteúdos persistidos que ainda não foram publicados. Não é, por si só, um histórico completo do GitHub Actions e atualmente não identifica diretamente o `workflow_run_id`.
+
+A validação operacional deve correlacionar, com evidências independentes:
+
+1. execução do workflow e seus jobs/steps;
+2. pauta, geração e aprovação editorial;
+3. registro e status no Neon;
+4. commit/arquivo publicado no repositório do site;
+5. URL pública e conteúdo efetivamente exibido.
+
+Não classificar artigos sem journal como falha automaticamente: primeiro distinguir conteúdo manual, legado e gerado pelo agente. Qualquer alteração de schema para ampliar a rastreabilidade exige revisão própria e autorização explícita; nenhuma migration deve ser aplicada como parte desta correção sem autorização.
+
+## Ambientes Python
+
+- Workflows principais: Python 3.11 para o agente.
+- Last30Days: Python 3.12 isolado.
+- Dockerfile da aplicação: Python 3.13.
+
+Essa diferença deve ser tratada como ponto de compatibilidade e reprodutibilidade. Não há evidência de que ela tenha causado os incidentes de quota do Neon ou a reprovação de imagem. Antes de alterar a versão do Dockerfile, validar a finalidade do container, dependências e testes na versão-alvo.
+
+## Testes e critérios de aceitação
+
+O projeto possui testes automatizados em `tests/`. A correção deve ampliar os testes pertinentes sem substituir a suíte existente.
+
+Uma execução só pode ser considerada operacionalmente aprovada quando houver evidência separada de:
+
+1. workflow natural concluído;
+2. conteúdo gerado e aprovado pelos gates editoriais;
+3. persistência confirmada no Neon;
+4. publicação confirmada no GitHub;
+5. URL pública acessível;
+6. conteúdo exibido correspondente ao registro aprovado.
+
+CI verde comprova os testes executados no CI; não comprova, sozinho, disponibilidade do Neon, publicação em produção ou exibição pública.
+
+## Referências de configuração
+
+- `.github/workflows/gerar-noticias.yml`
+- `.github/workflows/gerar-artigos.yml`
+- `.github/workflows/gerar-radar.yml`
+- `services/daily_publication_limits.py`
+- `services/automatic_publication.py`
+- `services/llm_service.py`
+- `radar/images.py`
