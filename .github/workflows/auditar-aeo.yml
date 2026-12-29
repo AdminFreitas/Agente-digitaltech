@@ -1,0 +1,29 @@
+name: Auditar AEO do site
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 11 * * 1"
+permissions:
+  contents: read
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: AdminFreitas/DigitalTech
+          path: site
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Executar auditoria AEO
+        run: python -m scripts.rodar_aeo --site site --llms-txt output/aeo/llms.txt
+      - name: Resumo no GitHub Actions
+        run: head -20 output/aeo/relatorio.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-aeo
+          path: output/aeo/
