@@ -614,3 +614,191 @@ O documento estará pronto para orientar implementação quando:
 - a implementação for aprovada em etapa separada.
 
 A aprovação deste documento não autoriza automaticamente qualquer escrita no Neon, migration, publicação, workflow manual ou deploy.
+
+---
+
+## 18. Decisões técnicas da revisão — 29/12/2026
+
+Esta seção fecha decisões de arquitetura que podem ser tomadas com as evidências disponíveis e separa o que ainda depende de benchmark. Ela complementa as seções anteriores; não declara modelo visual aprovado nem correção implementada.
+
+### 18.1 Modelo visual: candidato principal para benchmark
+
+**Decisão:** usar `google/siglip2-base-patch16-224` como primeiro candidato do benchmark técnico, sem habilitá-lo em produção antes dos critérios desta seção.
+
+Justificativa:
+
+- O model card publica a licença Apache 2.0, apropriada como ponto de partida para avaliação em um portal que pode ter finalidade comercial.
+- O modelo é apresentado para classificação zero-shot e recuperação imagem-texto.
+- A variante Base possui aproximadamente 0,4 bilhão de parâmetros. A referência MTEB consultada estima cerca de 1,4 GB de memória para essa variante; o consumo real do processo deve ser medido no runner e não inferido apenas desse número.
+- A família SigLIP 2 é descrita na publicação técnica como uma família de encoders vision-language multilíngues. Isso não garante, por si só, precisão adequada em português brasileiro no domínio editorial DigitalTech.
+
+Referências do modelo e paper:
+- https://huggingface.co/google/siglip2-base-patch16-224
+- https://arxiv.org/abs/2502.14786
+- https://docs.mteb.org/overview/available_models/image_text/
+
+**Alternativas não escolhidas como padrão local gratuito:**
+
+- `jinaai/jina-clip-v2`: tem suporte multilíngue amplo, mas o checkpoint para download/self-host é CC BY-NC 4.0. A própria documentação da Jina diferencia o uso do checkpoint local da oferta comercial via API/marketplaces. Não adotar o checkpoint local para o portal sem revisão jurídica/licencial específica; API comercial exigiria avaliação de custo, credenciais e disponibilidade.
+- `visheratin/nllb-clip-base-siglip`: o model card também declara CC BY-NC 4.0. Não adotar como padrão local para uso comercial.
+
+Referências:
+- https://jina.ai/models/jina-clip-v2/
+- https://huggingface.co/jinaai/jina-clip-v2
+- https://huggingface.co/visheratin/nllb-clip-base-siglip
+
+### 18.2 Limitações e modo de uso do SigLIP 2
+
+O SigLIP 2 será usado como **avaliador de compatibilidade imagem-texto**, não como verificador universal de verdade.
+
+A avaliação deverá:
+
+1. Construir descrições positivas curtas e específicas do assunto visual esperado.
+2. Construir descrições negativas difíceis, incluindo imagens genéricas de tecnologia e assuntos próximos que não correspondem à pauta.
+3. Comparar cada imagem com variantes de consulta em português brasileiro e inglês, mantendo os resultados separados.
+4. Preservar os scores brutos por idioma e por prompt; não assumir que o maior score, a média ou uma tradução automática seja a agregação correta antes do benchmark.
+5. Registrar a versão exata do checkpoint, processor, biblioteca, precisão numérica e configuração de inferência.
+6. Usar a saída como uma evidência entre várias. Licença, autoria, contexto, URL, integridade e revisão editorial continuam sendo gates independentes.
+
+O score de similaridade não é probabilidade calibrada de que a imagem esteja correta. Tampouco comprova autenticidade, data, identidade de pessoa, local ou participação em evento. Para essas afirmações, exigir origem contextual verificável.
+
+### 18.3 Plano de execução e compatibilidade operacional
+
+A primeira avaliação deverá executar o modelo localmente, sem chave de API e sem dependência de serviço pago. O benchmark precisa medir:
+
+- tempo de download inicial e tamanho efetivo dos pesos;
+- memória máxima do processo;
+- latência de carregamento e inferência por imagem;
+- imagens por minuto no runner que executa os workflows;
+- estabilidade em CPU, sem presumir disponibilidade de GPU;
+- impacto no tempo total e no limite de execução do workflow;
+- compatibilidade de dependências com Python e bibliotecas já usadas pelo repositório.
+
+Não adicionar `torch`, `transformers`, `onnxruntime` ou pesos ao ambiente de produção antes desse teste. A exportação ONNX/quantização pode ser investigada como otimização posterior, mas não é pré-requisito nem decisão já tomada. O caminho de inferência escolhido deve ser reproduzível e manter equivalência de resultados dentro de tolerância medida.
+
+**Gate para avançar:** SigLIP 2 Base só poderá ser recomendado para produção se passar no benchmark em português e inglês, reduzir falsos positivos em relação à linha de base textual e couber no orçamento de memória/tempo do runner. Se não passar, comparar outro modelo com licença comercialmente compatível; não flexibilizar os critérios editoriais para acomodar o modelo.
+
+### 18.4 Calibração dos limiares
+
+**Decisão:** não fixar agora qualquer valor numérico de similaridade, margem entre positivo/negativo ou score mínimo. Os scores dependem do checkpoint, processor, prompts, idioma, domínio e conjunto de avaliação.
+
+Procedimento obrigatório:
+
+1. Congelar uma versão do dataset rotulado e separar desenvolvimento, validação e teste.
+2. Manter exemplos relacionados, mas incorretos, como hard negatives.
+3. Calcular distribuição dos scores para positivos e negativos, separada por idioma e categoria editorial.
+4. Gerar curvas precision-recall e ROC e matriz de confusão.
+5. Escolher o limiar no conjunto de validação conforme política de risco editorial: priorizar baixa taxa de falso positivo; não otimizar acurácia agregada se isso esconder falsos positivos em categorias críticas.
+6. Medir o resultado uma única vez no conjunto de teste reservado, sem reajustar o limiar usando esses exemplos.
+7. Registrar o limiar junto com checkpoint, processor, prompts, dataset, data e commit.
+8. Recalibrar quando houver mudança de modelo, processor, prompt, provedor ou distribuição editorial relevante.
+
+O limiar deve ser acompanhado de intervalo de confiança e tamanho da amostra. Resultados por idioma/categoria não podem ser substituídos somente por uma média global.
+
+**Critério de decisão:** o responsável editorial deverá aprovar previamente a taxa máxima aceitável de falsos positivos e a precisão mínima desejada, com base no risco. A equipe técnica então escolhe o limiar que satisfaz esses requisitos e preserva o maior recall possível. Se nenhum limiar satisfizer os requisitos, o modelo é reprovado para produção.
+
+Enquanto não houver benchmark suficiente, o sistema permanece em modo de avaliação e não pode usar o score do modelo para liberar publicação automaticamente.
+
+### 18.5 Dataset e rotulagem
+
+O benchmark inicial deve incluir exemplos extraídos de casos reais de erro conhecidos, desde que seu uso e armazenamento sejam permitidos, e novos exemplos licenciados ou criados para teste.
+
+Cada item deve conter:
+
+- identificador do exemplo;
+- assunto/briefing editorial;
+- idioma original e idioma da descrição usada;
+- categoria editorial;
+- referência da imagem e hash;
+- rótulo humano: correta, genérica, relacionada-mas-incorreta ou incompatível;
+- justificativa do rótulo;
+- licença/origem do exemplo;
+- divisão: desenvolvimento, validação ou teste.
+
+A rotulagem de casos ambíguos deve ser revisada por duas pessoas ou por uma pessoa com adjudicação registrada. O avaliador visual não pode produzir o próprio ground truth.
+
+Não versionar imagens de terceiros no Git sem autorização/licença. Quando o armazenamento do binário não for permitido, manter hash, metadados de referência e instruções de recuperação, reconhecendo que a URL externa pode deixar de funcionar.
+
+### 18.6 Auditoria independente do Neon — estratégia definida
+
+**Decisão:** implementar futuramente uma trilha local estruturada em JSON Lines (`image-audit.jsonl`) durante a execução e exportá-la como artefato do GitHub Actions. A tabela `imagem_auditoria` continua sendo um destino de sincronização quando o Neon estiver disponível, não o único local onde a evidência nasce.
+
+Cada evento deve ser acrescentado ao arquivo local antes de a etapa avançar e conter, no mínimo:
+
+- `schema_version`;
+- `event_id` determinístico ou único;
+- `execution_id`, `github_run_id`, `github_run_attempt`, `github_sha` e `github_ref`;
+- `content_type` e slug;
+- `candidate_id`, provedor e ID de ativo;
+- consulta e idioma;
+- URL de origem normalizada, sem tokens ou parâmetros secretos;
+- hash SHA-256 do arquivo avaliado, quando os bytes forem obtidos;
+- resultados técnicos, de licença, autoria, semântica, visão e contexto;
+- nome/versão do modelo e versão da política;
+- decisão e códigos de motivo;
+- timestamp UTC.
+
+Não gravar segredos, tokens, cookies, conteúdo integral de artigos, dados pessoais ou binários de imagem no JSONL. O hash e os metadados devem permitir correlação sem redistribuir indevidamente material protegido.
+
+**Fluxo operacional proposto:**
+
+1. Criar o arquivo no diretório temporário do runner no início da execução.
+2. Acrescentar cada evento imediatamente após a decisão correspondente.
+3. Calcular SHA-256 do arquivo final e incluir o digest no resumo da execução.
+4. Fazer upload de artefato com nome que inclua workflow, run ID e attempt, usando `actions/upload-artifact`.
+5. Usar uma etapa de finalização com condição `always()` para tentar exportar o relatório mesmo quando uma etapa anterior falhar.
+6. Manter logs estruturados no stdout como segundo canal de diagnóstico.
+7. Quando o Neon estiver disponível, sincronizar os eventos para `imagem_auditoria` por `event_id`, com operação idempotente.
+8. Não considerar o simples log de erro do banco como substituto da decisão detalhada de cada candidato.
+
+Documentação oficial:
+- https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
+- https://docs.github.com/en/actions/tutorials/store-and-share-data
+
+### 18.7 Retenção e limites da auditoria
+
+Artefatos e logs do GitHub Actions são independentes do Neon, mas não constituem arquivo permanente por padrão.
+
+- A documentação do GitHub informa retenção padrão de 90 dias.
+- Para repositórios públicos, o limite documentado é de até 90 dias; para privados, pode chegar a 400 dias, sujeito às políticas da organização/empresa.
+- A exclusão da execução do workflow também remove os artefatos associados.
+- O upload retorna digest SHA-256, útil para verificar integridade do artefato baixado.
+- A retenção consome armazenamento de Actions e pode estar sujeita às cotas/plano do repositório.
+
+Consequentemente, esta arquitetura garante uma trilha independente do Neon dentro da janela de retenção configurada, não preservação perpétua. Antes de produção, verificar visibilidade do repositório, política efetiva de retenção e limites de armazenamento. Para retenção além da janela disponível, será necessária decisão separada sobre arquivo durável; não presumir que um serviço gratuito ou armazenamento ilimitado exista.
+
+Se o runner terminar abruptamente ou o próprio GitHub Actions estiver indisponível, nenhum artefato poderá ser garantido. Nesses casos, o resultado deve ser classificado como evidência incompleta e nunca como validação aprovada.
+
+### 18.8 Política de bloqueio ligada à auditoria
+
+- Se a gravação local do evento falhar, o candidato não recebe aprovação.
+- Se o Neon falhar, os eventos já escritos localmente permanecem disponíveis para tentativa de upload; a falha continua classificada como infraestrutura.
+- Se o upload do artefato falhar, registrar explicitamente `audit_export_failed`; não afirmar que a evidência foi arquivada.
+- A publicação só pode prosseguir quando o gate de imagem tiver uma decisão aprovada e a evidência tiver sido registrada por um canal aceito pela política operacional.
+- Se a publicação depender do Neon para persistência e o Neon responder 402, a publicação permanece bloqueada, mesmo que o relatório de imagem tenha sido produzido e exportado.
+- A sincronização posterior com Neon não pode duplicar eventos nem alterar decisões já tomadas; correções devem gerar novo evento referenciando o anterior.
+
+### 18.9 Decisões fechadas e pendências remanescentes
+
+| Tema | Decisão nesta revisão | Estado |
+|---|---|---|
+| Primeiro modelo visual a avaliar | Google SigLIP 2 Base | Candidato definido; benchmark pendente |
+| Uso local de Jina CLIP v2 | Não adotar como padrão devido à licença CC BY-NC 4.0 do checkpoint | Decisão de arquitetura |
+| Uso local de NLLB-CLIP-SigLIP | Não adotar como padrão devido à licença CC BY-NC 4.0 | Decisão de arquitetura |
+| Português brasileiro | Exigir medição direta no benchmark | Pendente de evidência |
+| Limiar numérico | Calibrar em dataset rotulado, sem valor arbitrário pré-fixado | Pendente de benchmark e aprovação editorial |
+| Inferência | Começar por avaliação local/CPU; medir runner antes de escolher runtime final | Pendente de medição |
+| Auditoria fora do Neon | JSONL local + artefato GitHub Actions + logs estruturados | Estratégia definida |
+| Retenção permanente | Não garantida pelos artefatos Actions; decisão separada se necessário | Pendente de requisito de retenção |
+
+## 19. Referências técnicas consultadas
+
+- Google, model card SigLIP 2 Base: https://huggingface.co/google/siglip2-base-patch16-224
+- Paper SigLIP 2: https://arxiv.org/abs/2502.14786
+- MTEB, modelos image-text e estimativas publicadas: https://docs.mteb.org/overview/available_models/image_text/
+- Jina CLIP v2, modelo/licença: https://jina.ai/models/jina-clip-v2/
+- NLLB-CLIP-SigLIP, modelo/licença: https://huggingface.co/visheratin/nllb-clip-base-siglip
+- GitHub Actions, workflow artifacts: https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
+- GitHub Actions, upload/retention/digest: https://docs.github.com/en/actions/tutorials/store-and-share-data
+- GitHub Actions, políticas de retenção: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
+
