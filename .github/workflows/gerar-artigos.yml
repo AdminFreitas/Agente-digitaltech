@@ -27,9 +27,7 @@ on:
       - "repositories/**"
       - "social/**"
       - "rodar_agente.py"
-      - "tests/**"
       - "requirements.txt"
-      - ".github/workflows/gerar-artigos.yml"
   # Permite uma execução de produção quando o commit de recuperação é integrado.
   schedule:
     # 09:41 BRT (12:41 UTC): tentativa principal de publicação diária.
