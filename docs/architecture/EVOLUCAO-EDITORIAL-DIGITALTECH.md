@@ -802,3 +802,112 @@ Se o runner terminar abruptamente ou o próprio GitHub Actions estiver indispon�
 - GitHub Actions, workflow artifacts: https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
 - GitHub Actions, upload/retention/digest: https://docs.github.com/en/actions/tutorials/store-and-share-data
 - GitHub Actions, políticas de retenção: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
+
+
+---
+
+## 20. Revisão de executabilidade e segurança operacional — 29/12/2026
+
+Esta revisão confronta as decisões anteriores com o código e os workflows consultados na branch `main`, além das especificações públicas dos modelos e dos runners GitHub Actions. Ela não executou benchmark, não alterou código e não habilita o modelo em produção.
+
+### 20.1 Modelo escolhido para o primeiro benchmark
+
+**Decisão fechada para a etapa de avaliação:** manter `google/siglip2-base-patch16-224` como modelo de referência e executar o benchmark em CPU, em runner GitHub-hosted Linux `ubuntu-latest`, usando ambiente Python isolado. Não selecionar Jina CLIP v2 ou NLLB-CLIP-SigLIP para execução local no portal enquanto os checkpoints consultados mantiverem licença CC BY-NC 4.0.
+
+Justificativa baseada em evidência pública e no ambiente atual:
+
+- O model card do SigLIP 2 Base declara Apache 2.0 e indica zero-shot image classification e image-text retrieval como usos previstos.
+- O checkpoint específico consultado possui aproximadamente 0,4B parâmetros, tensor F32 e arquivo de pesos de aproximadamente 1,5 GB.
+- A publicação técnica descreve a família SigLIP 2 como multilingual vision-language encoders. Isso sustenta a escolha para benchmark multilíngue, mas não comprova desempenho suficiente em português brasileiro.
+- O repositório `AdminFreitas/Agente-digitaltech` está público. A documentação atual do GitHub informa que os runners Linux padrão `ubuntu-latest` para repositórios públicos oferecem 4 CPUs, 16 GB RAM e 14 GB SSD; o uso desses runners padrão é gratuito e ilimitado em repositórios públicos.
+- Os workflows ativos consultados já usam `ubuntu-latest`. O workflow de Artigos usa Python 3.12 no job de geração; o arquivo `requirements.txt` atual não inclui `torch`, `transformers` ou `onnxruntime`.
+
+**Conclusão de executabilidade:** o tamanho publicado dos pesos cabe, em princípio, no armazenamento e na memória declarados do runner padrão. Portanto, SigLIP 2 Base é uma escolha tecnicamente executável para um benchmark isolado em CPU, sem GPU e sem API paga. Isso não equivale a comprovar que o processo completo (dependências + modelo + imagens + demais tarefas do job) caberá no orçamento operacional, nem informa latência. Essas medidas continuam obrigatoriamente pendentes.
+
+A avaliação deve usar Python 3.12 para espelhar o job de geração de Artigos, em ambiente isolado e com dependências versionadas. Não adicionar dependências pesadas ao `requirements.txt` de produção nesta fase. Fixar o commit/revision do checkpoint, evitando que uma atualização do repositório do modelo altere silenciosamente os resultados.
+
+Não escolher uma variante apenas pelo nome Base ou patch size: conferir sempre o tamanho real do arquivo de pesos, a licença e a configuração do checkpoint. Uma resolução ou patch size diferente não deve ser presumida como redução de memória sem medir os pesos e o processo.
+
+### 20.2 Comparação de alternativas e limites da escolha
+
+| Modelo | Evidência relevante | Decisão |
+|---|---|---|
+| `google/siglip2-base-patch16-224` | Apache 2.0; zero-shot e image-text retrieval; família multilíngue; pesos F32 de ~1,5 GB | Primeiro benchmark local em CPU |
+| `jinaai/jina-clip-v2` | 94 idiomas listados no model card; checkpoint local CC BY-NC 4.0; uso comercial indicado via API/serviços próprios da Jina | Não usar checkpoint local como padrão comercial gratuito |
+| `visheratin/nllb-clip-base-siglip` | Model card declara 201 idiomas/Flores-200 e licença CC BY-NC 4.0 | Não usar como padrão local comercial |
+
+A decisão não afirma que SigLIP 2 seja mais preciso que Jina ou NLLB-CLIP em português. A seleção é por compatibilidade de licença, possibilidade de execução local e adequação funcional para o benchmark. Se falhar nos critérios editoriais ou operacionais, deve ser reaberta a seleção; não flexibilizar os gates para manter o modelo escolhido.
+
+### 20.3 Plano mínimo de medição operacional
+
+O benchmark isolado deverá registrar, sem extrapolar resultados:
+
+1. Tempo e bytes do download do checkpoint e dependências.
+2. Memória máxima residente do processo durante carregamento e inferência.
+3. Tempo de carregamento frio e inferência por imagem.
+4. Throughput em CPU com o número real de candidatos por pauta.
+5. Latência p50, p95 e pior caso observados, com tamanho de amostra.
+6. Tempo total do job, comparado ao timeout vigente.
+7. Falhas de instalação, download, cache, processamento e inferência.
+8. Diferença de resultados entre execução repetida com o mesmo checkpoint, processor e prompts.
+
+Não publicar médias de latência sem tamanho da amostra, configuração do runner, quantidade/resolução das imagens e estado do cache. O benchmark de desempenho não substitui o benchmark editorial rotulado da seção 7.
+
+### 20.4 Auditoria JSONL: ajuste obrigatório para repositório público
+
+**Decisão fechada:** o artefato de auditoria exportado pelo GitHub Actions deve ser considerado público. A documentação do GitHub determina que pessoas com acesso de leitura ao repositório podem baixar artefatos; como este repositório é público, não se deve presumir confidencialidade do artefato.
+
+Consequências para o schema do JSONL:
+
+- Manter `execution_id`, run ID/attempt, SHA/ref, `candidate_id`, provedor, identificador público do ativo, hash SHA-256, domínio de origem, licença, dimensões, resultados técnicos, versão do modelo/policy, scores e reason codes.
+- Usar referência opaca para o conteúdo (`content_ref`) em vez de título editorial, corpo, briefing ou slug ainda não publicado.
+- Não exportar consulta original, prompts completos, texto integral de metadados de terceiros, conteúdo editorial não publicado, tokens, cookies, cabeçalhos de autenticação ou parâmetros secretos de URL.
+- Para reproduzir a decisão, registrar IDs/versionamento de consulta e prompt, conceitos normalizados e scores por prompt; não é necessário expor o texto privado do briefing no artefato público.
+- Sanitizar URLs, preservando somente o que for necessário para localizar a origem pública e verificar a licença. Remover query strings e fragmentos que possam conter tokens, IDs de sessão ou dados pessoais.
+- Se uma investigação exigir detalhes editoriais não publicáveis, o artefato GitHub não poderá ser o repositório desses detalhes. Será necessária decisão separada por armazenamento privado com controle de acesso, ou mudança de visibilidade do repositório. Não contornar a restrição inserindo esses dados em logs.
+
+O arquivo local pode conter detalhes transitórios necessários durante o processamento, mas a etapa de exportação deve gerar uma projeção pública sanitizada. O publisher deve depender do sucesso da exportação sanitizada e do digest retornado, não da inclusão de conteúdo editorial sensível no artefato.
+
+### 20.5 Integridade e idempotência da trilha
+
+- Cada evento deve ter `event_id` estável e idempotente para permitir reenvio/sincronização sem duplicação.
+- Cada evento deve ser associado a `execution_id`, `github.run_id`, `github.run_attempt`, `github.sha` e `github.ref`.
+- A escrita local deve detectar erro de I/O; evento não persistido localmente significa candidato não aprovado.
+- Ao fechar o JSONL, calcular SHA-256 e registrar tamanho, quantidade de eventos e digest no manifesto de execução.
+- O upload do artefato deve ocorrer antes do publisher. A etapa de publicação só pode avançar após o passo de upload terminar com sucesso e o digest estar disponível no resumo da execução.
+- A etapa final com `always()` continua sendo tentativa de diagnóstico, não prova de que um runner encerrado abruptamente exportou a evidência.
+- A sincronização posterior com Neon deve usar `event_id` como chave idempotente. A falha do Neon não invalida o artefato já exportado, mas também não autoriza publicação se a persistência editorial obrigatória depender do banco.
+- O artefato tem retenção limitada e é público; não deve ser tratado como backup permanente nem como arquivo privado.
+
+### 20.6 Confronto com a implementação atual
+
+Na linha de base consultada:
+
+- `services/image_audit.py` grava diretamente em `imagem_auditoria` e trata indisponibilidade do banco como best effort; seus próprios logs informam que o fluxo continua. Portanto, o comportamento atual não satisfaz o gate de auditoria pré-publicação descrito nesta especificação.
+- `services/capa_original_service.py` usa Pillow para validar bytes, formato e dimensões; isso não avalia o conteúdo semântico dos pixels.
+- `services/imagem_service.py` encaminha a busca principal para `radar.images.buscar_imagem_item`, que utiliza normalização e correspondência textual/canônica. O módulo também contém helpers de provedores com seleção aleatória de resultados; o caminho efetivamente usado por cada fluxo deve ser confirmado durante a refatoração, antes de atribuir o comportamento de um helper a todos os fluxos.
+- `radar/images.py` é descrito no código como serviço compartilhado por Radar, Artigos e Notícias e implementa correspondência textual/canônica; não foi encontrada integração do SigLIP 2 ou outro encoder visual na linha de base consultada.
+- `requirements.txt` não contém atualmente PyTorch, Transformers ou ONNX Runtime. A instalação dessas dependências deve ficar restrita ao benchmark isolado até que custo operacional e compatibilidade sejam medidos.
+
+**Implicação:** o benchmark visual e a auditoria independente são capacidades novas ainda não implementadas. A existência de verificações textuais, Pillow e eventos no banco não pode ser apresentada como comparação visual real nem como trilha independente do Neon.
+
+### 20.7 Estado das decisões após o confronto
+
+| Decisão | Escolha técnica | Evidência ainda pendente |
+|---|---|---|
+| Modelo de referência | SigLIP 2 Base patch16-224, execução local em CPU no runner padrão | Benchmark PT-BR/EN, memória real, latência e impacto no job |
+| Runtime do benchmark | Ambiente Python isolado, alinhado a Python 3.12 do job de geração | Compatibilidade e versões exatas das dependências |
+| Limiar visual | Calibração em conjunto rotulado, sem score pré-fixado | Dataset, política de risco editorial e métricas |
+| Auditoria independente | JSONL local + projeção sanitizada como artefato GitHub Actions + stdout estruturado | Testes de falha de I/O/upload, retenção e validação do schema |
+| Confidencialidade | Artefato GitHub tratado como público | Se houver necessidade de detalhes privados, selecionar armazenamento privado separado |
+
+### Referências adicionais da revisão
+
+- SigLIP 2 Base model card e arquivo de pesos: https://huggingface.co/google/siglip2-base-patch16-224
+- Publicação técnica SigLIP 2: https://arxiv.org/abs/2502.14786
+- Jina CLIP v2, idiomas e licença do checkpoint: https://huggingface.co/jinaai/jina-clip-v2
+- NLLB-CLIP-SigLIP, idiomas e licença: https://huggingface.co/visheratin/nllb-clip-base-siglip
+- GitHub-hosted runners: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+- Workflow artifacts e acesso/armazenamento: https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
+- Download de artifacts por pessoas com acesso de leitura: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts
+- Retenção de artifacts: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
