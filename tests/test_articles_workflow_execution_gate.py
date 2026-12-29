@@ -48,11 +48,11 @@ class ArticlesWorkflowExecutionGateTests(unittest.TestCase):
 
     def test_tests_and_workflow_only_changes_do_not_trigger_production_push(self):
         pull_request = re.search(
-            r"(?ms)^  pull_request:\\n(.*?)(?=^  push:)",
+            r"(?ms)^  pull_request:\n(.*?)(?=^  push:)",
             self.workflow,
         )
         push = re.search(
-            r"(?ms)^  push:\\n(.*?)(?=^  # Permite una ejecución|^  schedule:)",
+            r"(?ms)^  push:\n(.*?)(?=^  # Permite una ejecución|^  schedule:)",
             self.workflow,
         )
         self.assertIsNotNone(pull_request)
