@@ -745,11 +745,12 @@ Não gravar segredos, tokens, cookies, conteúdo integral de artigos, dados pess
 1. Criar o arquivo no diretório temporário do runner no início da execução.
 2. Acrescentar cada evento imediatamente após a decisão correspondente.
 3. Calcular SHA-256 do arquivo final e incluir o digest no resumo da execução.
-4. Fazer upload de artefato com nome que inclua workflow, run ID e attempt, usando `actions/upload-artifact`.
-5. Usar uma etapa de finalização com condição `always()` para tentar exportar o relatório mesmo quando uma etapa anterior falhar.
-6. Manter logs estruturados no stdout como segundo canal de diagnóstico.
-7. Quando o Neon estiver disponível, sincronizar os eventos para `imagem_auditoria` por `event_id`, com operação idempotente.
-8. Não considerar o simples log de erro do banco como substituto da decisão detalhada de cada candidato.
+4. Antes do publisher, fazer upload do relatório de decisões de candidatos como artefato identificado por workflow, run ID e attempt, usando `actions/upload-artifact`. Esse checkpoint deve conter a decisão de imagem e seu digest SHA-256.
+5. O publisher só pode avançar após confirmação do upload do artefato de auditoria; se o upload falhar, bloquear publicação e registrar `audit_export_failed`.
+6. Usar uma etapa de finalização com condição `always()` para tentar exportar um segundo relatório de encerramento/diagnóstico, inclusive quando uma etapa anterior falhar. Esse relatório não substitui o checkpoint pré-publicação.
+7. Manter logs estruturados no stdout como segundo canal de diagnóstico.
+8. Quando o Neon estiver disponível, sincronizar os eventos para `imagem_auditoria` por `event_id`, com operação idempotente.
+9. Não considerar o simples log de erro do banco como substituto da decisão detalhada de cada candidato.
 
 Documentação oficial:
 - https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
@@ -773,8 +774,8 @@ Se o runner terminar abruptamente ou o próprio GitHub Actions estiver indispon�
 
 - Se a gravação local do evento falhar, o candidato não recebe aprovação.
 - Se o Neon falhar, os eventos já escritos localmente permanecem disponíveis para tentativa de upload; a falha continua classificada como infraestrutura.
-- Se o upload do artefato falhar, registrar explicitamente `audit_export_failed`; não afirmar que a evidência foi arquivada.
-- A publicação só pode prosseguir quando o gate de imagem tiver uma decisão aprovada e a evidência tiver sido registrada por um canal aceito pela política operacional.
+- Se o upload do checkpoint de auditoria falhar, registrar explicitamente `audit_export_failed` e bloquear publicação; não afirmar que a evidência foi arquivada.
+- A publicação só pode prosseguir quando o gate de imagem tiver uma decisão aprovada e o artefato de auditoria pré-publicação tiver sido confirmado pelo GitHub Actions.
 - Se a publicação depender do Neon para persistência e o Neon responder 402, a publicação permanece bloqueada, mesmo que o relatório de imagem tenha sido produzido e exportado.
 - A sincronização posterior com Neon não pode duplicar eventos nem alterar decisões já tomadas; correções devem gerar novo evento referenciando o anterior.
 
@@ -801,4 +802,3 @@ Se o runner terminar abruptamente ou o próprio GitHub Actions estiver indispon�
 - GitHub Actions, workflow artifacts: https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
 - GitHub Actions, upload/retention/digest: https://docs.github.com/en/actions/tutorials/store-and-share-data
 - GitHub Actions, políticas de retenção: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
-
