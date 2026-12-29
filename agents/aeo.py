@@ -10,7 +10,7 @@ TIPOS = ("artigos", "noticias")
 MIN_PALAVRAS = {"artigos": 300, "noticias": 120}
 PESOS = {"resposta":20,"hierarquia":10,"definicao":5,"resumo":15,"fontes":20,"autoria":10,"completo":10,"markdown":10}
 _VAZIAS = set("para como com sem sobre entre que uma uns umas dos das nos nas por seu sua seus suas mais este esta esse essa isso aqui entenda saiba aprenda guia pratico".split())
-_DEFINICAO = re.compile(r"(?<!\\w)(é|são) (um|uma|o|a|os|as) |consiste em|refere-se a|significa|trata-se de|é a (propriedade|técnica|prática)|é o (processo|conjunto)", re.I)
+_DEFINICAO = re.compile(r"(?<!\w)(é|são) (um|uma|o|a|os|as) |consiste em|refere-se a|significa|trata-se de|é a (propriedade|técnica|prática)|é o (processo|conjunto)", re.I)
 
 @dataclass
 class Pagina:
@@ -116,7 +116,7 @@ def relatorio_markdown(relatorios,piores=30):
 def relatorio_json(relatorios):
     return json.dumps({"resumo":resumo_geral(relatorios),"paginas":[asdict(r) for r in relatorios]},ensure_ascii=False,indent=2)
 def gerar_llms_txt(paginas,links_markdown=True,limite=50):
-    linhas=["# DigitalTech",""," > Portal brasileiro independente sobre tecnologia: IA, engenharia de software, dados e cibersegurança.","",f"Site: {SITE_URL}/","Idioma: pt-BR","Publisher: DigitalTech","Licença: conteúdo proprietário. Indexação para busca permitida. Reprodução requer atribuição e link canônico.",""]
+    linhas=["# DigitalTech","","> Portal brasileiro independente sobre tecnologia: IA, engenharia de software, dados e cibersegurança.","",f"Site: {SITE_URL}/","Idioma: pt-BR","Publisher: DigitalTech","Licença: conteúdo proprietário. Indexação para busca permitida. Reprodução requer atribuição e link canônico.",""]
     for tipo,rotulo in (("artigos","Artigos"),("noticias","Notícias")):
         lista=[p for p in paginas if p.tipo==tipo and p.titulo]
         lista.sort(key=lambda p:p.slug); lista.sort(key=lambda p:str(p.meta.get("date","")),reverse=True)
