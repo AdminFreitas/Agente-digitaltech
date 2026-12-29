@@ -911,3 +911,113 @@ Na linha de base consultada:
 - Workflow artifacts e acesso/armazenamento: https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
 - Download de artifacts por pessoas com acesso de leitura: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts
 - Retenção de artifacts: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
+
+---
+
+## 21. Fechamento da revisão documental e contratos — 29/12/2026
+
+Esta seção complementa e, nos pontos indicados, prevalece sobre as seções anteriores. A conferência foi feita contra os módulos e workflows da branch \`main\` consultada nesta revisão. Nenhum código, workflow, schema, dado do Neon ou publicação foi alterado.
+
+### 21.1 Correção da sequência de execução
+
+A sequência da seção 4.2 deve ser lida da seguinte forma, para corresponder aos pipelines existentes:
+
+1. Em execução automática, recuperar pendências elegíveis e consultar a disponibilidade da cota diária. A consulta é pré-checagem e não consome a reserva.
+2. Pesquisar pauta e reunir evidências.
+3. Validar suficiência, qualidade e independência das fontes.
+4. Redigir e revisar o conteúdo.
+5. Buscar e validar a imagem, incluindo licença, atribuição, integridade e relevância.
+6. Executar a validação editorial final.
+7. Somente depois dos gates anteriores, efetuar a reserva transacional da cota e criar o journal nos fluxos que utilizam \`automatic_publication_runs\`.
+8. Persistir o conteúdo e vincular o registro ao journal, quando aplicável.
+9. Publicar no repositório do portal e confirmar o resultado.
+10. Executar SEO/AEO pós-gate e distribuição em fluxos desacoplados.
+
+Isso reflete o código consultado: Artigos, Notícias e Investigação fazem a reserva efetiva e chamam \`iniciar_execucao\` depois da validação da imagem. O Radar possui reserva própria. Não antecipar a reserva para antes da geração apenas para fazer o código coincidir com um desenho genérico.
+
+### 21.2 Os quatro ajustes operacionais
+
+#### 1. Identidade idempotente dos eventos — decisão fechada
+
+O \`event_id\` será o SHA-256 de um JSON canônico UTF-8, com chaves ordenadas e separadores compactos, contendo:
+
+- \`schema_version\`;
+- \`execution_id\`;
+- \`candidate_id\`;
+- \`stage\`;
+- \`event_type\`;
+- \`event_revision\`.
+
+O \`candidate_id\` deve ser estável dentro da execução e derivado do provedor e do ID do ativo. Se o provedor não fornecer ID estável, usar a URL de origem normalizada; após o download, registrar também o SHA-256 dos bytes. Não incluir tokens, query strings, títulos, briefing ou outros dados sensíveis na chave.
+
+Repetir a mesma escrita com a mesma revisão deve produzir o mesmo \`event_id\`. Uma nova avaliação com mudança de entrada, modelo, versão, política ou decisão deve incrementar \`event_revision\` e gerar novo evento append-only. A sincronização no Neon deve usar \`event_id\` como chave de idempotência.
+
+#### 2. Retenção — decisão fechada para a primeira fase
+
+Solicitar \`retention-days: 90\` no upload do artefato do GitHub Actions. A retenção efetiva será limitada pela configuração do repositório/organização e poderá ser menor; a expiração ou exclusão da execução remove a evidência hospedada.
+
+A primeira implementação não criará arquivo externo permanente. A trilha independente do Neon fica garantida somente dentro da janela efetiva do artefato e dos logs. Se houver requisito de retenção superior a 90 dias, será necessária decisão separada sobre armazenamento durável, acesso, custo e privacidade antes de implementar.
+
+#### 3. Critério de aceitação do benchmark — método fechado; valores aguardam aprovação editorial
+
+Não definir agora números para score, taxa máxima de falsos positivos ou precisão mínima. Antes de abrir o conjunto de teste reservado, o responsável editorial deverá aprovar:
+
+- \`FP_max\`: taxa máxima aceitável de falsos positivos;
+- \`precision_min\`: precisão mínima de aprovação.
+
+O limiar do modelo será escolhido somente no conjunto de validação. O conjunto de teste será usado uma única vez para avaliação final, sem recalibração. O relatório deverá apresentar matriz de confusão, tamanho da amostra e intervalos de confiança de 95% pelo método de Wilson. A aprovação exige, no conjunto de teste, limite superior do intervalo de confiança da taxa de falsos positivos não superior a \`FP_max\` e limite inferior do intervalo de confiança da precisão não inferior a \`precision_min\`.
+
+Os resultados devem ser discriminados por idioma e categoria editorial sempre que houver amostra suficiente. Segmento sem amostra suficiente é inconclusivo, nunca aprovado por extrapolação da média global. Se nenhum limiar atender aos critérios aprovados, o modelo não poderá avançar para produção.
+
+#### 4. Limite de candidatos e orçamento de execução — método fechado; números aguardam medição
+
+A implementação deverá ter dois limites independentes e configuráveis por item:
+
+- \`IMAGE_MAX_CANDIDATES_PER_ITEM\`: máximo absoluto de candidatos que podem chegar à avaliação;
+- \`IMAGE_SEARCH_BUDGET_SECONDS_PER_ITEM\`: tempo máximo total de busca, download e avaliação por item.
+
+O orçamento deve valer globalmente entre consultas e provedores, não ser reiniciado em cada adaptador. Ao atingir qualquer limite, encerrar a busca com estado explícito de orçamento esgotado; nunca converter interrupção em aprovação.
+
+Não fixar valores numéricos antes de medir os provedores e o avaliador no runner real. Usar latência p50/p95, falhas por provedor, volume real de candidatos, resolução/tamanho dos arquivos e margem necessária para as demais etapas. Os jobs consultados têm timeout total de 45 minutos para geração de Notícias e Artigos e 30 minutos para Radar; esses valores são limites do job completo, não orçamento exclusivo de imagem.
+
+**Importante:** \`radar.images.MAX_VISUAL_ITEMS = 8\` limita a quantidade de itens visuais de uma atualização do Radar. Não limita candidatos por item e não pode ser reutilizado como se fosse esse controle.
+
+### 21.3 Matriz de contratos conferidos na linha de base
+
+Os contratos da seção 5 são interfaces-alvo. Os módulos atuais ainda não fornecem todos os campos, garantias ou retornos propostos.
+
+| Módulo/fluxo | Contrato observado na linha de base | Ajuste necessário na implementação futura |
+|---|---|---|
+| \`services/image_audit.py\` | \`registrar_evento_imagem(evento, slug, estado, detalhes, artigo_id)\`; retorna \`None\`; grava somente em \`imagem_auditoria\`; ausência de banco ou erro de escrita é best effort e não bloqueia o fluxo. | Criar contrato de auditoria que receba contexto de execução/candidato, grave JSONL local antes de avançar e propague falha de I/O. Neon passa a ser destino de sincronização. |
+| \`services/capa_original_service.py\` | \`criar_capa_artigo(slug, titulo, tema, categoria)\` retorna dicionário legado com URL pública, fonte, licença, autoria, crédito, alt e dimensões. Eventos atuais são de etapa/capa, não uma trilha completa de cada candidato. | Propagar contexto de execução e decisões por candidato por meio de adaptador; não exigir que os módulos consumidores manipulem diretamente o arquivo JSONL. |
+| \`services/imagem_service.py\` | \`buscar_imagem_capa(..., validador=None)\` usa até quatro consultas centrais e depois tenta Pixabay em até quatro consultas. Converte o resultado aprovado para o dicionário legado de capa. | Normalizar e auditar candidatos individualmente; aplicar limite global por item sobre consultas e provedores. |
+| \`radar/images.py\` | \`buscar_imagem_item(nome, consulta, http_get, validar_url, validador)\` consulta Openverse, ordena candidatos por evidência textual/dimensões, testa URLs e usa Commons/Pexels como alternativas. | Manter a linha de base textual identificada, adicionar limites globais por item e integrar o avaliador visual somente após benchmark. |
+| \`radar/images.py\` — adaptador Radar | \`buscar_imagens_radar(itens)\` aceita no máximo oito itens visuais por atualização e chama \`criar_capa_artigo\` para cada item. | Não confundir limite de itens Radar com limite de candidatos por imagem. |
+| Artigos, Notícias e Investigação | Os três pipelines chamam \`criar_capa_artigo\` antes da reserva efetiva e da criação do journal. A pré-checagem de cota ocorre antes, mas não consome reserva. | Propagar \`execution_id\` desde o orquestrador até o serviço de imagem e o gate final, preservando a ordem transacional existente. |
+| Radar | Usa \`buscar_imagens_radar\` e reserva de cota da categoria \`radar\`. \`automatic_publication.TIPOS_VALIDOS\` contém somente \`artigo\`, \`noticia\` e \`investigacao\`. | Ter \`execution_id\` próprio; \`journal_run_id\` deve ser nulo/ausente nesse fluxo até que uma integração explícita seja projetada e aprovada. |
+| \`agents/publisher.py\` | \`publicar(db, artigo_id)\` e \`publicar_noticia(db, noticia_id)\` verificam imagem persistida/vinculada, mas não recebem \`image_decision_id\` nem comprovante do artefato JSONL. | O gate de publicação deverá exigir referência verificável da decisão aprovada e do checkpoint de auditoria antes do commit no portal. |
+| \`services/daily_publication_limits.py\` | A reserva usa categoria e \`reservation_key\`; estados \`reserved\`, \`published\` e \`uncertain\` consomem cota. | Não criar contador local substituto nem permitir que auditoria independente contorne a autoridade transacional do banco para publicar. |
+
+#### Contexto de execução e journal
+
+\`execution_id\` será obrigatório em todos os quatro fluxos editoriais. \`journal_run_id\` será opcional porque o Radar não utiliza o journal geral na linha de base. Os campos GitHub de run, attempt, SHA e ref devem ser registrados quando disponíveis; execução local deve continuar identificável sem inventar IDs GitHub.
+
+O contexto não deve ser injetado por variável global mutável. Deve ser passado explicitamente entre orquestrador, serviço de imagem, auditoria e publisher. A adaptação não autoriza migration: a trilha local e o artefato devem funcionar sem nova tabela.
+
+#### Contrato de candidato versus formato legado
+
+O dicionário retornado hoje pelos serviços não equivale ao objeto normalizado da seção 5.2. A implementação deverá introduzir uma fronteira de normalização que preserve metadados originais, evidências e motivo de rejeição; só depois converter o candidato aprovado para o dicionário legado consumido pelos pipelines e repositories.
+
+O validador callback atual não substitui o avaliador visual. A ordenação textual/dimensional de candidatos também não deve ser descrita como comparação de pixels.
+
+### 21.4 Pendências que permanecem deliberadamente abertas
+
+1. Valores de \`FP_max\` e \`precision_min\`: exigem decisão explícita do responsável editorial, antes do teste reservado.
+2. Valores de \`IMAGE_MAX_CANDIDATES_PER_ITEM\` e \`IMAGE_SEARCH_BUDGET_SECONDS_PER_ITEM\`: exigem medição no runner e nos provedores reais.
+3. Lista final de licenças aceitas e regras de atribuição: exige aprovação editorial/licencial.
+4. Retenção além de 90 dias: fora do escopo da primeira fase e só necessária se houver requisito de arquivo durável.
+5. Representação de conteúdo recuperável sem imagem e reconciliação de estados indeterminados: precisam ser validadas contra os modelos e transações atuais antes de qualquer mudança de schema.
+
+Essas pendências não impedem aprovar a arquitetura como referência documental. Impedem, porém, declarar benchmark aprovado ou autorizar integração do avaliador visual em produção.
+
+**Limite desta revisão:** nenhuma alteração em código, workflow, migration, Neon, branch \`main\`, execução agendada, publicação ou deploy foi realizada.
