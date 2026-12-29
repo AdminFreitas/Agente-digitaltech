@@ -46,6 +46,22 @@ class ArticlesWorkflowExecutionGateTests(unittest.TestCase):
         self.assertRegex(self.workflow, r"(?m)^  schedule:$")
         self.assertRegex(self.workflow, r"(?m)^  workflow_dispatch:$")
 
+    def test_tests_and_workflow_only_changes_do_not_trigger_production_push(self):
+        pull_request = re.search(
+            r"(?ms)^  pull_request:\\n(.*?)(?=^  push:)",
+            self.workflow,
+        )
+        push = re.search(
+            r"(?ms)^  push:\\n(.*?)(?=^  # Permite una ejecución|^  schedule:)",
+            self.workflow,
+        )
+        self.assertIsNotNone(pull_request)
+        self.assertIsNotNone(push)
+        self.assertIn('"tests/**"', pull_request.group(1))
+        self.assertIn('".github/workflows/gerar-artigos.yml"', pull_request.group(1))
+        self.assertNotIn('"tests/**"', push.group(1))
+        self.assertNotIn('".github/workflows/gerar-artigos.yml"', push.group(1))
+
     def test_automatic_and_manual_paths_keep_existing_pipeline_entrypoints(self):
         self.assertIn("run: python rodar_agente.py --artigo", self.workflow)
         self.assertIn("gerar_e_processar_artigo(", self.workflow)
